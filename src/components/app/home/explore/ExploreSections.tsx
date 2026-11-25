@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, Loader2, Plus } from 'lucide-react';
@@ -7,7 +7,7 @@ import type { OmniCollection, OmniExploreItem, OmniExploreSection } from '../../
 import { useReducedMotionFor } from '../../../../hooks/useReducedMotionFor';
 import { LeadBody } from './ExploreLead';
 import { EXPLORE_PILL, EXPLORE_SERIF, keysOf } from './ExploreParts';
-import { RowBody, SoloBody } from './ExploreRow';
+import { FitRowBody, RowBody, SoloBody } from './ExploreRow';
 import { GridBody } from './ExploreGrid';
 import { RULE, SECTION, TITLE, sectionBase, sectionLeave, type Arrival } from './exploreMotion';
 
@@ -29,11 +29,15 @@ const FADE = '56px';
 // equal ones beside it (three columns, two rows), every page after it holds nine equal cards.
 const GRID_LEAD = 7;
 const GRID_PAGE = 9;
+// A 'row-fit' section fits as many cards of this width across as it can, then stretches them to fill
+// the row: the last one is never cut off, it turns over with the next page instead.
+const FIT_MIN = 150;
+const FIT_GAP = 20;
 
 /** How many pages a grid of `count` entries takes. */
 const gridPagesOf = (count: number): number => (count <= GRID_LEAD ? 1 : 1 + Math.ceil((count - GRID_LEAD) / GRID_PAGE));
 
-type Form = 'solo' | 'lead' | 'lead-grid' | 'row';
+type Form = 'solo' | 'lead' | 'lead-grid' | 'row' | 'row-fit';
 
 interface ShelfProps {
     section: OmniExploreSection;
@@ -63,19 +67,34 @@ interface ShelfProps {
 const Shelf: React.FC<ShelfProps> = ({ section, form, batch, arrival, base, leave, enters, isStale, isLoadingMore, pageControls, onSelect, onPlaySong, onEnqueue, onLoadMore }) => {
     const { t } = useTranslation();
     const keys = useMemo(() => keysOf(section.items), [section.items]);
-    // A grid shows its entries page by page; the arrows in the heading row turn them. Every other form
-    // shows all of them at once (a row scrolls sideways instead, see below).
+    // Two forms turn their entries page by page, their arrows in the heading row: a grid (7 then 9 a
+    // page) and a row whose cards are sized to fill its width. Every other form shows all of them at
+    // once (a plain row scrolls sideways instead, see below).
     const isGrid = form === 'lead-grid';
-    const gridPages = gridPagesOf(section.items.length);
-    const [gridPage, setGridPage] = useState(0);
+    const isFit = form === 'row-fit';
+    const fitBox = useRef<HTMLDivElement | null>(null);
+    const [fitWidth, setFitWidth] = useState(0);
+    // A row that fits measures itself: how many cards of its smallest width stand in it side by side.
+    useLayoutEffect(() => {
+        if (!isFit) return undefined;
+        const element = fitBox.current;
+        if (!element) return undefined;
+        setFitWidth(element.clientWidth);
+        const observer = new ResizeObserver(entries => setFitWidth(Math.round(entries[0]?.contentRect.width ?? 0)));
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, [isFit]);
+    const fitPerPage = Math.max(1, Math.floor((fitWidth + FIT_GAP) / (FIT_MIN + FIT_GAP)));
+    const pages = isGrid ? gridPagesOf(section.items.length) : isFit ? Math.max(1, Math.ceil(section.items.length / fitPerPage)) : 1;
+    const [page, setPage] = useState(0);
     // (Another read of the page, or the same section with other entries, opens at its first page again.
     // Depended on by count, not by array identity: a read hands in a new array each time.)
-    useEffect(() => { setGridPage(0); }, [batch, section.items.length]);
-    const gridAt = Math.min(gridPage, gridPages - 1);
-    const gridFrom = gridAt === 0 ? 0 : GRID_LEAD + (gridAt - 1) * GRID_PAGE;
-    const gridTo = gridAt === 0 ? Math.min(GRID_LEAD, section.items.length) : Math.min(section.items.length, gridFrom + GRID_PAGE);
-    const shownItems = isGrid ? section.items.slice(gridFrom, gridTo) : section.items;
-    const shownKeys = isGrid ? keys.slice(gridFrom, gridTo) : keys;
+    useEffect(() => { setPage(0); }, [batch, section.items.length, form]);
+    const pageAt = Math.min(page, pages - 1);
+    const from = isGrid ? (pageAt === 0 ? 0 : GRID_LEAD + (pageAt - 1) * GRID_PAGE) : isFit ? pageAt * fitPerPage : 0;
+    const to = isGrid ? (pageAt === 0 ? GRID_LEAD : from + GRID_PAGE) : isFit ? from + fitPerPage : section.items.length;
+    const shownItems = isGrid || isFit ? section.items.slice(from, to) : section.items;
+    const shownKeys = isGrid || isFit ? keys.slice(from, to) : keys;
     // The element that scrolls sideways (a band has none), and which of its ends hide further entries.
     const row = useRef<HTMLDivElement | null>(null);
     const [hidden, setHidden] = useState({ before: false, after: false });
@@ -117,17 +136,17 @@ const Shelf: React.FC<ShelfProps> = ({ section, form, batch, arrival, base, leav
                             <span>{t('home.exploreMore')}</span>
                         </button>
                     )}
-                    {/* A grid turns its pages here: round arrows at the row's end, the same place a row puts
-                        its scroll ones. Both are always drawn for a grid, greyed out at its ends. */}
-                    {isGrid && gridPages > 1 && (
+                    {/* A grid or a fitted row turns its pages here: round arrows at the row's end, the same place a
+                        row puts its scroll ones. Both are always drawn, greyed out at the ends. */}
+                    {(isGrid || isFit) && pages > 1 && (
                         <div data-explore-pager className="ml-1 flex shrink-0 items-center gap-1.5">
                             {([-1, 1] as const).map(direction => (
                                 <button
                                     key={direction}
                                     type="button"
                                     data-explore-page={direction < 0 ? 'back' : 'on'}
-                                    disabled={direction < 0 ? gridAt === 0 : gridAt >= gridPages - 1}
-                                    onClick={() => setGridPage(gridAt + direction)}
+                                    disabled={direction < 0 ? pageAt === 0 : pageAt >= pages - 1}
+                                    onClick={() => setPage(pageAt + direction)}
                                     aria-label={t(direction < 0 ? 'home.exploreScrollLeft' : 'home.exploreScrollRight')}
                                     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--ex-line)] text-[color:var(--ex-soft)] transition-colors hover:border-[var(--ex-soft)] hover:text-[color:var(--text-primary)] disabled:opacity-25 disabled:hover:border-[var(--ex-line)] disabled:hover:text-[color:var(--ex-soft)]"
                                 >
@@ -153,6 +172,7 @@ const Shelf: React.FC<ShelfProps> = ({ section, form, batch, arrival, base, leav
                 </div>
                 {/* The entries wait, dimmed and out of reach, while the ones that will take their place are read. */}
                 <motion.div
+                    ref={fitBox}
                     data-explore-waiting={isStale || undefined}
                     inert={isStale}
                     initial={false}
@@ -166,7 +186,8 @@ const Shelf: React.FC<ShelfProps> = ({ section, form, batch, arrival, base, leav
                         {/* (Where a body was left is kept apart for each form, a place among columns being none among pictures, and
                             for each read: a provider may name a section of its next page as it named one of this page.) */}
                         {form === 'row' ? <RowBody key={`${batch}:row`} {...body} sectionId={`${section.id}:${batch}:row`} holder={row} fade={fade} onMeasure={measure} />
-                            : form === 'lead-grid' ? <GridBody key={`${batch}:grid:${gridAt}`} {...body} leadFirst={gridAt === 0} onPlaySong={onPlaySong} {...(onEnqueue ? { onEnqueue } : {})} />
+                            : form === 'row-fit' ? <FitRowBody key={`${batch}:fit:${pageAt}`} {...body} columns={fitPerPage} onPlaySong={onPlaySong} {...(onEnqueue ? { onEnqueue } : {})} />
+                            : form === 'lead-grid' ? <GridBody key={`${batch}:grid:${pageAt}`} {...body} leadFirst={pageAt === 0} onPlaySong={onPlaySong} {...(onEnqueue ? { onEnqueue } : {})} />
                             : form === 'lead' ? <LeadBody key={`${batch}:lead`} {...body} sectionId={`${section.id}:${batch}:lead`} holder={row} fade={fade} onMeasure={measure} />
                                 : <SoloBody key={`${batch}:solo`} {...body} />}
                     </AnimatePresence>

@@ -35,7 +35,7 @@ export interface KugouExploreVirtual {
 export interface KugouExploreDeps {
     song(raw: unknown): FoliumSourceSong;
     collection(raw: unknown, type?: string): FoliumSourceCollection;
-    request(operation: 'rank_list' | 'rank_audio' | 'explore_recommend', params?: Record<string, unknown>): Promise<unknown>;
+    request(operation: 'rank_list' | 'rank_audio' | 'explore_recommend' | 'playlist_track_all', params?: Record<string, unknown>): Promise<unknown>;
     virtual: KugouExploreVirtual;
 }
 
@@ -48,6 +48,8 @@ const RANK_PREVIEW = 3;
 const RANK_PREVIEW_LARGE = 6;
 /** 预览歌曲一次读几个榜（十六个串着读太慢） */
 const RANK_PREVIEW_CONCURRENCY = 4;
+/** 推荐歌单的卡片指上去时露几首 */
+const RECOMMEND_PREVIEW = 3;
 
 const listOf = (response: unknown): Array<Record<string, unknown>> => {
     if (Array.isArray(response)) return response as Array<Record<string, unknown>>;
@@ -122,7 +124,44 @@ const asCollectionItem = (
         : null
 );
 
-export const createKugouExplore = ({ song, collection, request, virtual }: KugouExploreDeps): FoliumSourceExplore => ({
+export const createKugouExplore = (deps: KugouExploreDeps): FoliumSourceExplore => {
+    const { song, collection, request, virtual } = deps;
+    /** 一页歌的前几首：歌名、歌手、歌曲本体（能直接放）、它自己的封面。排行榜和推荐歌单共用。 */
+    const toPreviewLines = (raws: Array<Record<string, unknown>>, limit: number) => raws
+        .map(raw => {
+            const normalized = song(raw);
+            // playlist_track_all 的一条只有 name：「歌手 - 歌名」，没有分列的歌名/歌手字段，
+            // 这里按第一个 「 - 」 拆开（歌名里带连字符的情况少，平台自己的客户端也这么拆）。
+            let title = songTitle(raw);
+            let artist = songArtist(raw);
+            if (!artist) {
+                const cut = title.indexOf(' - ');
+                if (cut > 0) {
+                    artist = title.slice(0, cut).trim();
+                    title = title.slice(cut + 3).trim();
+                }
+            }
+            return {
+                title,
+                artist,
+                ...(normalized.id ? { song: normalized } : {}),
+                ...(normalized.album?.coverUrl ? { coverUrl: normalized.album.coverUrl } : {}),
+            };
+        })
+        .filter(line => Boolean(line.title))
+        .slice(0, limit);
+    /** 读一个歌单的前几首：一次 playlist_track_all（id 用 global_collection_id），失败就当没读到。 */
+    const readCollectionPreview = async (globalCollectionId: string, limit: number): Promise<Array<Record<string, unknown>>> => {
+        if (!globalCollectionId) return [];
+        try {
+            return listOf(await request('playlist_track_all', { id: globalCollectionId, page: 1, pagesize: limit }));
+        } catch (error) {
+            console.warn('[KugouExplore] collection preview failed', globalCollectionId, error instanceof Error ? error.message : error);
+            return [];
+        }
+    };
+
+    return {
     async getFeed(): Promise<FoliumSourceExplorePage> {
         const sections: FoliumSourceExploreSection[] = [];
         /** 预览前三首用的行内歌曲（rank_list 有些版本直接带回来） */
@@ -152,14 +191,21 @@ export const createKugouExplore = ({ song, collection, request, virtual }: Kugou
             console.warn('[KugouExplore] guess failed', error instanceof Error ? error.message : error);
         }
 
-        /* 3) 推荐歌单：主题歌单合集（横向卡片，封面上角压播放量） */
+        /* 3) 推荐歌单：主题歌单合集（卡片自适应宽度，指上去露前三首；超出一行的翻页） */
         try {
             const response = await request('explore_recommend');
-            const items = listOf(response)
-                .map(raw => asCollectionItem(collection(raw, 'playlist')))
-                .filter((item): item is FoliumSourceExploreItem => item !== null)
-                .slice(0, RECOMMEND_LIMIT);
-            if (items.length > 0) sections.push({ id: 'recommend', title: '推荐歌单', items, form: 'row' });
+            const raws = listOf(response).slice(0, RECOMMEND_LIMIT);
+            // 每个歌单一次 playlist_track_all 拿前三首（含首曲封面），并发读，失败的那张就不带前三首。
+            const previews = await mapLimited(raws, RANK_PREVIEW_CONCURRENCY, raw => readCollectionPreview(textOf(raw?.['global_collection_id']), RECOMMEND_PREVIEW));
+            const items = raws
+                .map((raw, index) => {
+                    const lines = toPreviewLines(previews[index] ?? [], RECOMMEND_PREVIEW);
+                    // 卡片指上去的那句前言，用它的第一首；没有前三首的就不写。
+                    const hook = lines[0]?.title ? `今天从《${lines[0].title}》听起` : undefined;
+                    return asCollectionItem(collection(raw, 'playlist'), hook, lines);
+                })
+                .filter((item): item is FoliumSourceExploreItem => item !== null);
+            if (items.length > 0) sections.push({ id: 'recommend', title: '推荐歌单', items, form: 'row-fit' });
         } catch (error) {
             console.warn('[KugouExplore] recommend failed', error instanceof Error ? error.message : error);
         }
@@ -196,18 +242,7 @@ export const createKugouExplore = ({ song, collection, request, virtual }: Kugou
             for (const [index, rank] of ranks.entries()) {
                 const want = index === 0 ? RANK_PREVIEW_LARGE : RANK_PREVIEW;
                 const preview = previews[index] ?? [];
-                const lines = preview
-                    .map(raw => {
-                        const normalized = song(raw);
-                        return {
-                            title: songTitle(raw),
-                            artist: songArtist(raw),
-                            ...(normalized.id ? { song: normalized } : {}),
-                            ...(normalized.album?.coverUrl ? { coverUrl: normalized.album.coverUrl } : {}),
-                        };
-                    })
-                    .filter(line => Boolean(line.title))
-                    .slice(0, want);
+                const lines = toPreviewLines(preview, want);
                 const top = lines.map((line, index) => `${index + 1} ${line.title}`).join(' · ');
                 const item = asCollectionItem(
                     virtual.rank({
@@ -231,4 +266,5 @@ export const createKugouExplore = ({ song, collection, request, virtual }: Kugou
         console.info('[KugouExplore] feed built', sections.map(section => `${section.id}:${section.items.length}`).join(' > '));
         return { sections, refreshReadsAnew: true };
     },
-});
+    };
+};

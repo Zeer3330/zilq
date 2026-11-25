@@ -37,6 +37,19 @@ export const morphSourceOf = (item: OmniExploreItem) => (
 /** The mark of an entry's title line, which flies with its cover. */
 export const MORPH_TITLE = { [CARD_TITLE_ATTR]: '' };
 
+/** 把一行里的第 index 个格子带到行首。只动这一行的横向位置：
+ *  scrollIntoView 会连带把整页滚到它那里（读下一页时页面会自己跳走），所以自己算偏移。 */
+export const scrollChildToStart = (holder: HTMLElement | null, child: Element | null | undefined, calm: boolean): void => {
+    if (!holder || !child) return;
+    const left = child.getBoundingClientRect().left - holder.getBoundingClientRect().left + holder.scrollLeft;
+    holder.scrollTo({ left, behavior: calm ? 'auto' : 'smooth' });
+};
+
+/** 一行里第 index 个格子。 */
+export const scrollPlaceToStart = (holder: HTMLElement | null, index: number, calm: boolean): void => {
+    scrollChildToStart(holder, holder?.querySelectorAll<HTMLElement>('[data-explore-place]')[index], calm);
+};
+
 /** A name for each entry that stays its own wherever the entry stands; one listed again is numbered. */
 export const keysOf = (items: OmniExploreItem[]): string[] => {
     const met = new Map<string, number>();

@@ -1096,7 +1096,7 @@ export interface ProviderExploreSection {
      */
     changesWithRead?: boolean;
     /** How the section is drawn; see FoliumSourceExploreSection.form. */
-    form?: 'lead' | 'lead-grid' | 'row' | 'solo';
+    form?: 'lead' | 'lead-grid' | 'row' | 'row-fit' | 'solo';
 }
 
 export interface ProviderExplorePage {

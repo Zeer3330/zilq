@@ -4117,7 +4117,7 @@ export interface FoliumSourceExploreSection {
      * 'row' is a row of equal cards, 'solo' a single band.
      * Left out, the host decides: the page's first section is the lead, a single entry makes a band.
      */
-    form?: 'lead' | 'lead-grid' | 'row' | 'solo';
+    form?: 'lead' | 'lead-grid' | 'row' | 'row-fit' | 'solo';
 }
 
 /** Folium 2: a recommendation page. */

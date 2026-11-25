@@ -120,7 +120,7 @@ export const buildExplore = (kit: SourceAdapterKit, explore: FoliumSourceExplore
                         items: exploreItems(kit, section.items),
                         ...(typeof section.moreCursor === 'string' ? { moreCursor: section.moreCursor } : {}),
                         ...(section.changesWithRead === true ? { changesWithRead: true } : {}),
-                        ...(section.form === 'lead' || section.form === 'lead-grid' || section.form === 'row' || section.form === 'solo' ? { form: section.form } : {}),
+                        ...(section.form === 'lead' || section.form === 'lead-grid' || section.form === 'row' || section.form === 'row-fit' || section.form === 'solo' ? { form: section.form } : {}),
                     }];
                 }),
                 ...(typeof page?.nextCursor === 'string' ? { nextCursor: page.nextCursor } : {}),

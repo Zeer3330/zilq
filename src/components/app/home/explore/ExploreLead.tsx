@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { OmniExploreItem } from '../../../../types/onlineMusic';
-import { ActionMark, DurationChip, EXPLORE_SERIF, FOCUS_RING, Hairline, Picture, Record, Sheen, Uncovered, MORPH_TITLE, formatDuration, morphSourceOf, useRow, type RowBodyProps } from './ExploreParts';
+import { ActionMark, DurationChip, EXPLORE_SERIF, FOCUS_RING, Hairline, Picture, Record, Sheen, Uncovered, MORPH_TITLE, formatDuration, morphSourceOf, scrollChildToStart, useRow, type RowBodyProps } from './ExploreParts';
 import { faceOf } from './exploreFace';
 import { BeatRing, LEVELS_CHIP, Levels, usePlaying, useSound } from './ExplorePlaying';
 import { BODY, CAPTION, LARGE, LINE, SETTLE, atOnce, fromAfar, useArrivals, useRevealGrowth, type Arrival } from './exploreMotion';
@@ -151,8 +151,7 @@ export const LeadBody: React.FC<RowBodyProps> = props => {
     // The column of the first place held is brought to the list's start (the large entry is no place of the list).
     // Places held only: entries also join this list unasked (a song that was just played here).
     useRevealGrowth(keys, isLoadingMore, before => {
-        own.current?.querySelectorAll('[data-explore-post]')[Math.floor((before - 1) / LEAD_LISTED)]
-            ?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'nearest', inline: 'start' });
+        scrollChildToStart(own.current, own.current?.querySelectorAll('[data-explore-post]')[Math.floor((before - 1) / LEAD_LISTED)], calm);
     }, true);
 
     return (
