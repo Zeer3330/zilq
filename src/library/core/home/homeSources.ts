@@ -33,7 +33,7 @@ export const isOnlineHomeTab = (tab: LibraryHomeTabKey): tab is LibraryHomeOnlin
 
 /** 这一页在哪个一级组里。 */
 export const homeGroupOfTab = (tab: LibraryHomeTabKey): LibraryHomeGroupKey => (
-    tab === 'folia' ? 'folia' : tab === 'local' ? 'local' : tab === 'navidrome' ? 'navidrome' : 'online'
+    tab === 'folia' ? 'folia' : tab === 'desk' ? 'desk' : tab === 'local' ? 'local' : tab === 'navidrome' ? 'navidrome' : 'online'
 );
 
 /** 翻译一条首页文案；翻译为空时用 fallback。 */
@@ -123,6 +123,8 @@ export const resolveHomeTabs = ({
     localAvailability: LibraryHomeLocalAvailability;
 }): LibraryHomeTab[] => [
     ...(visibility.folia ? [{ key: 'folia' as const, label: { key: 'home.foliaTab', fallback: 'Folia' } }] : []),
+    // 探索台：自建的跨平台探索页（fork 新增）。不进设置开关，常驻显示。
+    ...([{ key: 'desk' as const, label: { key: 'home.deskTab', fallback: '探索台' } }]),
     ...(visibility.playlist ? [{ key: 'playlist' as const, label: { key: 'home.playlists' }, disabledReason: resolveOnlineTabUnavailableReason(online, 'playlist') }] : []),
     ...(visibility.radio ? [{ key: 'radio' as const, label: { key: 'home.radioTab' }, disabledReason: resolveOnlineTabUnavailableReason(online, 'radio') }] : []),
     ...(visibility.explore && online.canUseExplore ? [{ key: 'explore' as const, label: { key: 'home.explore' } }] : []),
@@ -221,7 +223,7 @@ export const resolveHomeHiddenScope = (tab: LibraryHomeTabKey, providerId: strin
     tab === 'local' || tab === 'folia' ? 'local' : tab === 'navidrome' ? 'navidrome' : onlineHiddenScope(providerId)
 );
 
-const GROUP_ORDER: readonly LibraryHomeGroupKey[] = ['folia', 'online', 'local', 'navidrome'];
+const GROUP_ORDER: readonly LibraryHomeGroupKey[] = ['folia', 'desk', 'online', 'local', 'navidrome'];
 
 /**
  * 把全部的页分进一级组（两级页签的首页——网格与 Bravais——按它画一级那一排）。一页都没有的组不出现。

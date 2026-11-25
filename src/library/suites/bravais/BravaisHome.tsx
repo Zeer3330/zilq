@@ -11,6 +11,7 @@ import { setBravaisSearchOpen } from './bravaisHomeUiStore';
 import { useBravaisHomeChrome } from './useBravaisHomeChrome';
 import { BravaisHomeLocal, BravaisHomeNavidrome, BravaisHomeOnline } from './BravaisHomeSources';
 import BravaisHomeExplore from './BravaisHomeExplore';
+import DeskPanel from '../../../components/app/home/desk/DeskPanel';
 import { BravaisHomeNoSources } from './BravaisHomeNotice';
 import BravaisHomeFolia from './BravaisHomeFolia';
 
@@ -111,6 +112,8 @@ const BravaisHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                     onPlaySong={props.onPlaySong}
                     onOpenGridView={onOpenGridView}
                 />
+            ) : tab === 'desk' ? (
+                <DeskPanel className="absolute inset-0" />
             ) : isOnlineHomeTab(tab) ? (
                 <BravaisHomeOnline {...common} tab={tab} online={online} list={onlineList} account={account} />
             ) : tab === 'local' ? (
