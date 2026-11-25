@@ -2535,6 +2535,7 @@ export default {
     "dislikeRecommendationFailed": "This recommendation could not be replaced. Please try again later.",
     "removeTrackFailed": "Could not remove the song",
     "stage": "Stage",
+    "deskTab": "Explore Desk",
     "foliaTab": "Folia",
     "onlineGroup": "Online",
     "onlineTabsLabel": "Pages of {{source}}",

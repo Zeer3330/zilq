@@ -2535,6 +2535,7 @@ export default {
     "dislikeRecommendationFailed": "暂时无法更换这首推荐，请稍后重试",
     "removeTrackFailed": "移除失败",
     "stage": "舞台",
+    "deskTab": "探索台",
     "foliaTab": "Folia",
     "onlineGroup": "在线",
     "onlineTabsLabel": "{{source}} 的页签",

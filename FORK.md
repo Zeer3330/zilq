@@ -35,11 +35,13 @@
 
 ## 已登记的自定义改动
 
+> 探索页已从模组搬进核心：见 `src/components/app/home/desk/` 与提交 56a7982 / i18n 补充。
+
 | 文件 | 内容 |
 | --- | --- |
 | `electron/fork.config.cjs` | 新增：身份与开关 |
 | `electron/main.cjs` | 3 处：引入 fork.config；`FOLIA_RELEASES_URL` / `FOLIA_GITHUB_REPOSITORY` / `WINDOWS_APP_USER_MODEL_ID` 改读 fork 配置；`getCurrentReleaseChannel()` 在 `updatesEnabled=false` 时返回 `internal` 通道 |
-| `mods/explore/` | 新增：自建模组（homeTabs 整页）。fork 模式下它的角色降级为「原型」，后续探索页直接进 `src/`，这个目录可以删 |
+| ~~`mods/explore/`~~ | 已删除：原型使命结束，探索页已进 `src/`（见下一行） |
 
 ## 模组兼容（改源码也不弄丢社区模组）
 
