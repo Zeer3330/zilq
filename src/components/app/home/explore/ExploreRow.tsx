@@ -2,7 +2,8 @@ import React, { useRef } from 'react';
 import { motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import type { OmniExploreItem } from '../../../../types/onlineMusic';
-import { ActionMark, DurationChip, FOCUS_RING, Hairline, Picture, Record, Sheen, Uncovered, MORPH_TITLE, morphSourceOf, useRow, type BodyProps, type RowBodyProps } from './ExploreParts';
+import { RotateCw } from 'lucide-react';
+import { ActionMark, DurationChip, FOCUS_RING, Hairline, Picture, Record, Sheen, Uncovered, MORPH_TITLE, formatPlays, morphSourceOf, useRow, type BodyProps, type RowBodyProps } from './ExploreParts';
 import { faceOf, type Face } from './exploreFace';
 import { BeatRing, LEVELS_CHIP, Levels, usePlaying, useSound } from './ExplorePlaying';
 import { BAND, BODY, CAPTION, TILE, fromAfar, useArrivals, useRevealGrowth, type Arrival } from './exploreMotion';
@@ -32,6 +33,10 @@ const Card: React.FC<{ item: OmniExploreItem; arrival: Arrival; onSelect: () => 
     const own = useRef<HTMLButtonElement>(null);
     const playing = usePlaying(item);
     useSound(own, playing);
+    // 推荐歌单这类集合：封面上角压播放量，标题下的那行就不写了（参考平台自己的样子，
+    // 播放量已经说明分量，再挂一行「歌单 / 群星」只是噪音）。没有播放量的条目保持原样。
+    const plays = item.kind === 'collection' ? formatPlays(item.collection.playCount) : '';
+    const quietCaption = Boolean(plays);
     return (
         <Place shape={face.shape}>
         <motion.button
@@ -60,6 +65,13 @@ const Card: React.FC<{ item: OmniExploreItem; arrival: Arrival; onSelect: () => 
                             <ActionMark isSong className="explore-float h-11 w-11 bg-white text-black" />
                         </span>
                     )}
+                    {/* 集合的播放量：左上角一小条，和平台自己画的位置一致 */}
+                    {plays && (
+                        <span className="pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded-full bg-black/45 px-1.5 py-0.5 text-[10.5px] font-medium leading-none text-white backdrop-blur-[2px]">
+                            <RotateCw size={9} strokeWidth={2.6} className="opacity-85" />
+                            {plays}
+                        </span>
+                    )}
                     {playing
                         ? <Levels className={`bottom-2 right-2 ${LEVELS_CHIP}`} />
                         : <DurationChip durationMs={face.durationMs} className="bottom-2 right-2 transition-opacity duration-300 group-hover:opacity-0" />}
@@ -69,7 +81,7 @@ const Card: React.FC<{ item: OmniExploreItem; arrival: Arrival; onSelect: () => 
             </span>
             <motion.span variants={CAPTION} custom={arrival} className={`mt-3 block ${isRound ? 'text-center' : 'pr-2'}`}>
                 <span {...MORPH_TITLE} className="line-clamp-2 text-sm font-medium leading-snug">{face.title}</span>
-                {face.subtitle && <span className="mt-1 line-clamp-2 block text-xs text-[color:var(--ex-soft)]">{face.subtitle}</span>}
+                {face.subtitle && !quietCaption && <span className="mt-1 line-clamp-2 block text-xs text-[color:var(--ex-soft)]">{face.subtitle}</span>}
             </motion.span>
         </motion.button>
         </Place>

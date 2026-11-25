@@ -152,14 +152,14 @@ export const createKugouExplore = ({ song, collection, request, virtual }: Kugou
             console.warn('[KugouExplore] guess failed', error instanceof Error ? error.message : error);
         }
 
-        /* 3) 今日推荐：主题歌单合集 */
+        /* 3) 推荐歌单：主题歌单合集（横向卡片，封面上角压播放量） */
         try {
             const response = await request('explore_recommend');
             const items = listOf(response)
                 .map(raw => asCollectionItem(collection(raw, 'playlist')))
                 .filter((item): item is FoliumSourceExploreItem => item !== null)
                 .slice(0, RECOMMEND_LIMIT);
-            if (items.length > 0) sections.push({ id: 'recommend', title: '今日推荐', items, form: 'lead' });
+            if (items.length > 0) sections.push({ id: 'recommend', title: '推荐歌单', items, form: 'row' });
         } catch (error) {
             console.warn('[KugouExplore] recommend failed', error instanceof Error ? error.message : error);
         }

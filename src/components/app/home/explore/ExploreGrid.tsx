@@ -4,7 +4,7 @@ import { ListStart, Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { SongResult } from '../../../../types';
 import type { OmniExploreItem } from '../../../../types/onlineMusic';
-import { Picture, type BodyProps } from './ExploreParts';
+import { Picture, formatPlays, type BodyProps } from './ExploreParts';
 import { faceOf } from './exploreFace';
 
 // src/components/app/home/explore/ExploreGrid.tsx
@@ -36,14 +36,6 @@ const SMALL = {
     title: 'text-[13px]',
     line: 'text-[12px]',
     rows: '',
-};
-
-/** 播放量：10000 以上按万/亿，和平台的说法一致 */
-const formatPlays = (value: number | undefined): string => {
-    if (!value || value <= 0) return '';
-    if (value >= 100_000_000) return `${(value / 100_000_000).toFixed(1).replace(/\.0$/, '')}亿`;
-    if (value >= 10_000) return `${(value / 10_000).toFixed(1).replace(/\.0$/, '')}万`;
-    return String(value);
 };
 
 /** 封面 + 后面两层错位叠片 + 左下角播放量 */

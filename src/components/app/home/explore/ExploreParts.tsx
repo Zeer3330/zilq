@@ -55,6 +55,14 @@ export const formatDuration = (durationMs: number): string => {
     return minutes >= 60 ? `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
 };
 
+/** How a collection's play count reads: 万 above ten thousand, 亿 above a hundred million — the platforms' own wording. */
+export const formatPlays = (value: number | undefined): string => {
+    if (!value || value <= 0) return '';
+    if (value >= 100_000_000) return `${(value / 100_000_000).toFixed(1).replace(/\.0$/, '')}亿`;
+    if (value >= 10_000) return `${(value / 10_000).toFixed(1).replace(/\.0$/, '')}万`;
+    return String(value);
+};
+
 // An entry's picture, filling its box; a disc where the entry has none.
 export const Picture: React.FC<{ url: string; size: number; className?: string }> = ({ url, size, className = '' }) => (url
     ? <img src={getSizedCoverUrl(url, size)} alt="" loading="lazy" decoding="async" draggable={false} className={`select-none object-cover ${className}`} />
