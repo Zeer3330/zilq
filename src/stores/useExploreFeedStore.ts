@@ -147,12 +147,13 @@ const taken = (section: OmniExploreSection, batch: number): KeptSection => ({
     pool: withoutTakenOut(section.items), from: 0, size: section.items.length, batch, wentRound: false, ...(section.moreCursor ? { cursor: section.moreCursor } : {}),
 });
 /** The section as shown: `count` entries of the pool, from where the kept one stands. */
-const shownOf = (section: Pick<OmniExploreSection, 'id' | 'title' | 'changesWithRead'>, kept: KeptSection, count: number): OmniExploreSection => {
+const shownOf = (section: Pick<OmniExploreSection, 'id' | 'title' | 'changesWithRead' | 'form'>, kept: KeptSection, count: number): OmniExploreSection => {
     const end = kept.from + count;
     return {
         id: section.id, title: section.title, items: kept.pool.slice(kept.from, end),
         ...(end < kept.pool.length || kept.cursor ? { moreCursor: kept.cursor ?? READ_ALREADY } : {}),
         ...(section.changesWithRead ? { changesWithRead: true } : {}),
+        ...(section.form ? { form: section.form } : {}),
     };
 };
 /** Sections as they came, as the page takes them in: each as it is first shown, and what is kept of each. */

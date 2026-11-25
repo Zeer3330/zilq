@@ -759,13 +759,22 @@ export const createKugouSource = (env: KugouSourceTexts, transport: KugouTranspo
         kind: 'daily' | 'card' | 'rank',
         key: string,
         name: string,
-        extra: { coverUrl?: string; description?: string; cardId?: number; rankId?: string } = {},
+        extra: {
+            coverUrl?: string;
+            description?: string;
+            cardId?: number;
+            rankId?: string;
+            playCount?: number;
+            trackCount?: number;
+        } = {},
     ): FoliumSourceCollection => ({
         id: kind === 'card' ? `kugou-card-${key}` : `kugou-${kind}-${key}`,
         name,
         type: 'playlist',
         ...(extra.coverUrl ? { coverUrl: extra.coverUrl } : {}),
         ...(extra.description ? { description: extra.description } : {}),
+        ...(extra.playCount !== undefined ? { playCount: extra.playCount } : {}),
+        ...(extra.trackCount !== undefined ? { trackCount: extra.trackCount } : {}),
         data: {
             virtualRecommendation: true,
             kind,
@@ -1771,7 +1780,13 @@ export const createKugouSource = (env: KugouSourceTexts, transport: KugouTranspo
                             ...(songs[0]?.album?.coverUrl ? { coverUrl: songs[0].album.coverUrl } : {}),
                         });
                     },
-                    rank: (id, name, coverUrl) => kugouVirtualCollection('rank', id, name, { rankId: id, ...(coverUrl ? { coverUrl } : {}) }),
+                    rank: info => kugouVirtualCollection('rank', info.id, info.name, {
+                        rankId: info.id,
+                        ...(info.coverUrl ? { coverUrl: info.coverUrl } : {}),
+                        ...(info.playCount !== undefined ? { playCount: info.playCount } : {}),
+                        ...(info.trackCount !== undefined ? { trackCount: info.trackCount } : {}),
+                        ...(info.description ? { description: info.description } : {}),
+                    }),
                 },
             }),
             'catalog@1': {

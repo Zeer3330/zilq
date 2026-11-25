@@ -105,6 +105,7 @@ export const buildExplore = (kit: SourceAdapterKit, explore: FoliumSourceExplore
                         items: exploreItems(kit, section.items),
                         ...(typeof section.moreCursor === 'string' ? { moreCursor: section.moreCursor } : {}),
                         ...(section.changesWithRead === true ? { changesWithRead: true } : {}),
+                        ...(section.form === 'lead' || section.form === 'row' || section.form === 'solo' ? { form: section.form } : {}),
                     }];
                 }),
                 ...(typeof page?.nextCursor === 'string' ? { nextCursor: page.nextCursor } : {}),

@@ -1079,6 +1079,8 @@ export interface ProviderExploreSection {
      * new read brought, in the order they stand and came; it does not keep the one and add the other.
      */
     changesWithRead?: boolean;
+    /** How the section is drawn; see FoliumSourceExploreSection.form. */
+    form?: 'lead' | 'row' | 'solo';
 }
 
 export interface ProviderExplorePage {

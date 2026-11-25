@@ -199,7 +199,7 @@ export const ExploreSections: React.FC<ExploreSectionsProps> = ({ page, sections
                         <Shelf
                             key={names[index]}
                             section={section}
-                            form={section.items.length === 1 && !section.moreCursor ? 'solo' : index === 0 ? 'lead' : 'row'}
+                            form={section.form ?? (section.items.length === 1 && !section.moreCursor ? 'solo' : index === 0 ? 'lead' : 'row')}
                             batch={isOwn ? 'own' : String(batches[section.id]?.batch ?? 0)}
                             arrival={arrival}
                             // (One that opens its room shows its entries once the room is there.)

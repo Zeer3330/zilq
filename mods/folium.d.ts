@@ -4093,6 +4093,12 @@ export interface FoliumSourceExploreSection {
     moreCursor?: string;
     /** Made up anew for every read. */
     changesWithRead?: boolean;
+    /**
+     * How the host draws the section (optional, additive): 'lead' opens the page with one entry large
+     * and the others listed beside it, 'row' is a row of equal cards, 'solo' a single band.
+     * Left out, the host decides: the page's first section is the lead, a single entry makes a band.
+     */
+    form?: 'lead' | 'row' | 'solo';
 }
 
 /** Folium 2: a recommendation page. */

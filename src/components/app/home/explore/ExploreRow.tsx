@@ -69,7 +69,7 @@ const Card: React.FC<{ item: OmniExploreItem; arrival: Arrival; onSelect: () => 
             </span>
             <motion.span variants={CAPTION} custom={arrival} className={`mt-3 block ${isRound ? 'text-center' : 'pr-2'}`}>
                 <span {...MORPH_TITLE} className="line-clamp-2 text-sm font-medium leading-snug">{face.title}</span>
-                {face.subtitle && <span className="mt-1 block truncate text-xs text-[color:var(--ex-soft)]">{face.subtitle}</span>}
+                {face.subtitle && <span className="mt-1 line-clamp-2 block text-xs text-[color:var(--ex-soft)]">{face.subtitle}</span>}
             </motion.span>
         </motion.button>
         </Place>
