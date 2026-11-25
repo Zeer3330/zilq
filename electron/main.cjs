@@ -86,12 +86,15 @@ const { registerAlphaExportIpc } = require('./alphaExport/alphaExportIpc.cjs');
 const { createLyricApi } = require('./lyricApi.cjs');
 const { createLocalCoverAssetStore, getLocalCoverAssetDirectory } = require('./localCoverAssets.cjs');
 const {
+  RELEASE_CHANNELS,
   compareVersions,
   getReleaseUrl,
   getUpdateDiscoveryConfig,
   getUpdateProviderConfig,
   resolveReleaseChannel,
 } = require('./updateChannels.cjs');
+// 本 fork 的身份/开关：更新默认关、应用 id、发布页。见 fork.config.cjs 顶部的说明。
+const fork = require('./fork.config.cjs');
 const { discoverUpdateVersion, settleWithin } = require('./updateCheckMirrors.cjs');
 const { createUpdateDownloadPhase } = require('./updateDownloadPhase.cjs');
 const { createSourcePruneLimit, resolveCacheLimit, selectEvictions, sourceCacheEntries, sourceCacheEntryOf } = require('./audioCachePrune.cjs');
@@ -2663,12 +2666,12 @@ const MOD_SYSTEM_ENABLED_SETTING_KEY = 'MOD_SYSTEM_ENABLED';
 const DEFAULT_STAGE_API_PORT = 32107;
 const DEFAULT_OBS_BROWSER_SOURCE_PORT = 32108;
 const DEFAULT_LYRIC_API_PORT = 32109;
-const FOLIA_RELEASES_URL = 'https://github.com/chthollyphile/folia-major/releases';
-const FOLIA_GITHUB_REPOSITORY = {
+const FOLIA_RELEASES_URL = fork.releasesUrl || 'https://github.com/chthollyphile/folia-major/releases';
+const FOLIA_GITHUB_REPOSITORY = fork.updatesRepo || {
   owner: 'chthollyphile',
   repo: 'folia-major',
 };
-const WINDOWS_APP_USER_MODEL_ID = 'top.izuna.foliamajor';
+const WINDOWS_APP_USER_MODEL_ID = fork.appId;
 const REMOTE_CONTROL_WINDOW_TITLE = 'Folia Remote';
 const WINDOW_PLAYBACK_HANDOFF_REQUEST_TIMEOUT_MS = 800;
 const bundledAppIconPath = path.join(__dirname, '../build/icon.png');
@@ -3988,6 +3991,11 @@ function getPackagedReleaseChannel() {
 }
 
 function getCurrentReleaseChannel() {
+  // fork：更新默认关闭——上游通道查到的「新版本」是官方 Folia，装上就覆盖了自定义代码。
+  // internal 通道 updateEnabled=false，设置的更新分区会显示「该通道不可检查」，不会去碰 GitHub。
+  if (!fork.updatesEnabled) {
+    return RELEASE_CHANNELS.internal;
+  }
   return resolveReleaseChannel(
     app.getVersion(),
     store.get(UPDATE_CHANNEL_SETTING_KEY) || getPackagedReleaseChannel(),
