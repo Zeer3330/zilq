@@ -40,10 +40,12 @@ interface ExploreSurfaceProps {
     /** The account and the language the page is read for; another scope is another page. */
     scope: string;
     onPlaySong: (song: SongResult, queue: SongResult[]) => void;
+    /** 行内「下一首播放」；宿主没给时按钮不出现 */
+    onEnqueue?: (song: SongResult) => void;
     onOpenCollection: (collection: OmniCollection) => void;
 }
 
-export const ExploreSurface: React.FC<ExploreSurfaceProps> = ({ providerId, accountId, scope, onPlaySong, onOpenCollection }) => {
+export const ExploreSurface: React.FC<ExploreSurfaceProps> = ({ providerId, accountId, scope, onPlaySong, onEnqueue, onOpenCollection }) => {
     const { t } = useTranslation();
     const key = `${providerId}:${scope}`;
     const keptKey = useExploreFeedStore(state => state.key);
@@ -184,6 +186,7 @@ export const ExploreSurface: React.FC<ExploreSurfaceProps> = ({ providerId, acco
                                 isStale={Boolean(feed?.refreshing)}
                                 loadingSectionIds={feed?.loadingSectionIds ?? []}
                                 onPlaySong={onPlaySong}
+                                {...(onEnqueue ? { onEnqueue } : {})}
                                 onOpenCollection={onOpenCollection}
                                 onLoadMoreOf={sectionId => void loadMoreOf(sectionId)}
                                 // Room for the control that stands over this corner of the list.

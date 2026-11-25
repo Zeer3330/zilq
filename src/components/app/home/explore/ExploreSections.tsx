@@ -46,12 +46,13 @@ interface ShelfProps {
     pageControls?: React.ReactNode;
     onSelect: (item: OmniExploreItem, section: OmniExploreSection) => void;
     onPlaySong: (song: SongResult, queue: SongResult[]) => void;
+    onEnqueue?: (song: SongResult) => void;
     onLoadMore: (sectionId: string) => void;
 }
 
 // A section: its heading, with "more" beside it where the section has further entries, and
 // under it the entries of the read at hand.
-const Shelf: React.FC<ShelfProps> = ({ section, form, batch, arrival, base, leave, enters, isStale, isLoadingMore, pageControls, onSelect, onPlaySong, onLoadMore }) => {
+const Shelf: React.FC<ShelfProps> = ({ section, form, batch, arrival, base, leave, enters, isStale, isLoadingMore, pageControls, onSelect, onPlaySong, onEnqueue, onLoadMore }) => {
     const { t } = useTranslation();
     const keys = useMemo(() => keysOf(section.items), [section.items]);
     // The element that scrolls sideways (a band has none), and which of its ends hide further entries.
@@ -125,7 +126,7 @@ const Shelf: React.FC<ShelfProps> = ({ section, form, batch, arrival, base, leav
                         {/* (Where a body was left is kept apart for each form, a place among columns being none among pictures, and
                             for each read: a provider may name a section of its next page as it named one of this page.) */}
                         {form === 'row' ? <RowBody key={`${batch}:row`} {...body} sectionId={`${section.id}:${batch}:row`} holder={row} fade={fade} onMeasure={measure} />
-                            : form === 'lead-grid' ? <GridBody key={`${batch}:grid`} {...body} onPlaySong={onPlaySong} />
+                            : form === 'lead-grid' ? <GridBody key={`${batch}:grid`} {...body} onPlaySong={onPlaySong} {...(onEnqueue ? { onEnqueue } : {})} />
                             : form === 'lead' ? <LeadBody key={`${batch}:lead`} {...body} sectionId={`${section.id}:${batch}:lead`} holder={row} fade={fade} onMeasure={measure} />
                                 : <SoloBody key={`${batch}:solo`} {...body} />}
                     </AnimatePresence>
@@ -164,13 +165,15 @@ interface ExploreSectionsProps {
     isStale: boolean;
     loadingSectionIds: string[];
     onPlaySong: (song: SongResult, queue: SongResult[]) => void;
+    /** 行内「下一首播放」：宿主没给时按钮不出现 */
+    onEnqueue?: (song: SongResult) => void;
     onOpenCollection: (collection: OmniCollection) => void;
     onLoadMoreOf: (sectionId: string) => void;
     /** What the first heading row ends with: room for the page's own controls, which stand over it. */
     pageControls: React.ReactNode;
 }
 
-export const ExploreSections: React.FC<ExploreSectionsProps> = ({ page, sections, batches, ownSectionIds, isStale, loadingSectionIds, onPlaySong, onOpenCollection, onLoadMoreOf, pageControls }) => {
+export const ExploreSections: React.FC<ExploreSectionsProps> = ({ page, sections, batches, ownSectionIds, isStale, loadingSectionIds, onPlaySong, onEnqueue, onOpenCollection, onLoadMoreOf, pageControls }) => {
     const calm = useReducedMotionFor('uiMicroMotion');
     const [rises] = useState(() => page !== risenPage);
     useEffect(() => { risenPage = page; }, [page]);
@@ -214,6 +217,7 @@ export const ExploreSections: React.FC<ExploreSectionsProps> = ({ page, sections
                             pageControls={index === 0 ? pageControls : undefined}
                             onSelect={select}
                             onPlaySong={onPlaySong}
+                            {...(onEnqueue ? { onEnqueue } : {})}
                             onLoadMore={onLoadMoreOf}
                         />
                     );

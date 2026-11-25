@@ -152,7 +152,7 @@ export const createKugouExplore = ({ song, collection, request, virtual }: Kugou
                     name: textOf(raw?.['rankname'] ?? raw?.['rank_name'] ?? raw?.['name']),
                     cover: textOf(raw?.['imgurl'] ?? raw?.['album_img_9'] ?? raw?.['img'] ?? raw?.['pic'])
                         .replace('{size}', '240'),
-                    playCount: numberOf(raw?.['play_count'] ?? raw?.['total_play_count'] ?? raw?.['playcount']),
+                    playCount: numberOf(raw?.['play_times'] ?? raw?.['play_count'] ?? raw?.['total_play_count'] ?? raw?.['playcount']),
                     trackCount: numberOf(raw?.['songcount'] ?? raw?.['song_count'] ?? raw?.['total']),
                     update: textOf(raw?.['update_frequency'] ?? raw?.['updateFrequency'] ?? raw?.['update_type']),
                     inline: inlineSongs(raw),

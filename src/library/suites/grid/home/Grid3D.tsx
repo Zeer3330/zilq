@@ -9,6 +9,7 @@ import type { FoliaPlaylistSummary } from '../../../../types/foliaPlaylist';
 import LocalGrid3DView from './LocalGrid3DView';
 import NavidromeGrid3DView from './NavidromeGrid3DView';
 import { useGrid3DTabKeys } from './useGrid3DTabKeys';
+import type { LibraryPlaybackPort } from '../../../core/shared/ports.contract';
 import DesktopGrid3DSurface from './DesktopGrid3DSurface';
 import OnlineProviderAccountlessPanel from '../account/OnlineProviderAccountlessPanel';
 import HomeLoginPanel from '../../../../components/login/HomeLoginPanel';
@@ -47,6 +48,8 @@ import { useIsBottomLayoutCompact } from '../../../../stores/useBottomDockStore'
 // Supports cover sliding with auto-fading header controls and delegates GridView opening upward.
 
 interface Grid3DProps {
+    /** 播放端口：探索页行内的「下一首播放」用它 */
+    playback?: LibraryPlaybackPort;
     /** 在线账户 controller（宿主创建，见 LibraryHomeSurfaceProps）：登录按钮与右下角的切换器读它，换平台、登录、退出都在登录窗口里。 */
     account: LibraryAccountController;
     onPlaySong: (song: SongResult, playlistCtx?: SongResult[], isFmCall?: boolean) => void;
@@ -887,6 +890,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                             accountId={String(activeUser?.id ?? '')}
                             scope={`${activeUser?.id ?? ''}:${i18n.language}`}
                             onPlaySong={(song, queue) => onPlaySong(song, queue, false)}
+                            {...(props.playback ? { onEnqueue: song => props.playback!.enqueueTrack(song) } : {})}
                             onOpenCollection={collection => onOpenGridView?.(createOnlineGridViewCollection(collection, activeProviderId))}
                         />
                     )

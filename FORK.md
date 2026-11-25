@@ -68,6 +68,20 @@ fork 里请让 `version` 跟着上游基线走（合并 v0.8.1 就写 0.8.1）�
 只走公开 API，核心加页面/加后端能力不影响它们。反之亦然：想让某个能力同时给模组用，
 就往 foliumShared.json 里加权限、往注册表里加成员——这就是上游自己的扩展方式。
 
+
+## 音源的排行榜基础样式（'lead-grid'）
+
+任何音源想让自己的榜单/歌单区块长得像排行榜，只要两件事：
+
+1. section 写 `form: 'lead-grid'`（首项跨整行做大卡，其余三列等大卡）；
+2. 每个 collection 条目带 `preview: { title, artist?, song?, coverUrl? }[]`（前三首；首项最多六首）。
+
+宿主渲染规则（`src/components/app/home/explore/ExploreGrid.tsx`）：
+- 封面取第一个带 coverUrl 的 preview 行（没有才退回集合封面），正方形，后面两层错位叠片；
+- 左下角压播放量（collection.playCount，按万/亿格式化）；
+- 每行是歌曲行：点行进播放、右侧两个按钮「立即播放 / 下一首播放」（`playback.enqueueTrack`）；
+- 没有 preview 的条目退回封面 + 副标题，不破版。
+
 ## 许可（AGPL-3.0）
 
 - 自己用、改、部署：随便，没有义务。
