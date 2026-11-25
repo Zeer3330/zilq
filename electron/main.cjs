@@ -95,8 +95,6 @@ const {
 } = require('./updateChannels.cjs');
 // 本 fork 的身份/开关：更新默认关、应用 id、发布页。见 fork.config.cjs 顶部的说明。
 const fork = require('./fork.config.cjs');
-// 探索台（fork 自建页）的后端：平台凭据、网关请求、首页缓存。
-const { createDeskService } = require('./desk/index.cjs');
 const { discoverUpdateVersion, settleWithin } = require('./updateCheckMirrors.cjs');
 const { createUpdateDownloadPhase } = require('./updateDownloadPhase.cjs');
 const { createSourcePruneLimit, resolveCacheLimit, selectEvictions, sourceCacheEntries, sourceCacheEntryOf } = require('./audioCachePrune.cjs');
@@ -8296,31 +8294,3 @@ ipcMain.handle('segment-lyrics', firstParty('segment-lyrics', async (event, line
   }
 }));
 
-/* ==========================================================================
-   探索台（fork 自建页）
-   --------------------------------------------------------------------------
-   自己的平台凭据 + 自己出网，和宿主的 provider 会话完全分开。
-   服务实现在 electron/desk/，这里只做 IPC 注册。首次用到时才创建，
-   免得在 app 还没 ready 的时候就去读 userData 路径。
-   ========================================================================== */
-let deskService = null;
-function needDesk() {
-  if (!deskService) deskService = createDeskService({ app });
-  return deskService;
-}
-
-ipcMain.handle('desk-platforms', firstParty('desk-platforms', () => needDesk().platforms()));
-ipcMain.handle('desk-accounts', firstParty('desk-accounts', () => needDesk().accounts()));
-ipcMain.handle('desk-save-account', firstParty('desk-save-account', (_event, platform, cookie) => (
-  needDesk().saveAccount(platform, cookie)
-)));
-ipcMain.handle('desk-clear-account', firstParty('desk-clear-account', (_event, platform) => (
-  needDesk().clearAccount(platform)
-)));
-ipcMain.handle('desk-home', firstParty('desk-home', (_event, platform) => needDesk().home(platform)));
-ipcMain.handle('desk-collection', firstParty('desk-collection', (_event, platform, id, kind) => (
-  needDesk().collection(platform, id, kind)
-)));
-ipcMain.handle('desk-search', firstParty('desk-search', (_event, platform, keyword) => (
-  needDesk().search(platform, keyword)
-)));

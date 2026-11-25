@@ -157,7 +157,7 @@ export const resolveSearchSource = (
         return tab;
     }
     if (tab === UNSET_SEARCH_SOURCE) return activeProviderId;
-    if (tab !== 'playlist' && tab !== 'albums' && tab !== 'radio' && tab !== 'explore' && tab !== 'folia' && tab !== 'desk') return tab as OnlineProviderId;
+    if (tab !== 'playlist' && tab !== 'albums' && tab !== 'radio' && tab !== 'explore' && tab !== 'folia') return tab as OnlineProviderId;
     return activeProviderId;
 };
 

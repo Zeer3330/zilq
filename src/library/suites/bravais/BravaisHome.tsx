@@ -11,7 +11,6 @@ import { setBravaisSearchOpen } from './bravaisHomeUiStore';
 import { useBravaisHomeChrome } from './useBravaisHomeChrome';
 import { BravaisHomeLocal, BravaisHomeNavidrome, BravaisHomeOnline } from './BravaisHomeSources';
 import BravaisHomeExplore from './BravaisHomeExplore';
-import DeskPanel from '../../../components/app/home/desk/DeskPanel';
 import { BravaisHomeNoSources } from './BravaisHomeNotice';
 import BravaisHomeFolia from './BravaisHomeFolia';
 
@@ -90,7 +89,6 @@ const BravaisHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
     };
 
     return (
-        <>
         <div
             data-library-home="bravais"
             data-library-surface="home"
@@ -99,7 +97,7 @@ const BravaisHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
             className="pointer-events-none absolute inset-0"
         >
             {/* 探索台在 bravais 不画在墙上（3D 拼贴引擎装不下平板页面）：墙上留空，整页盖层画在外面。 */}
-            {tab === 'desk' ? null : tab === 'folia' ? (
+            {tab === 'folia' ? (
                 <BravaisHomeFolia {...common} meta={tabLabel('folia')} playlists={props.localPlaylists} localSongs={props.localSongs} />
             ) : isOnlineHomeTab(tab) && chrome.noSources ? (
                 <BravaisHomeNoSources chrome={chrome} isInteractive={isInteractive} meta={groups.find(group => group.key === 'online')?.label ?? ''} layerKey={`home:${tab}`} />
@@ -131,22 +129,6 @@ const BravaisHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                 <BravaisHomeNavidrome {...common} meta={tabLabel('navidrome')} overview={homeResources.navidromeOverview} />
             )}
         </div>
-        {tab === 'desk' && (
-            <DeskPanel
-                className="pointer-events-auto absolute inset-0 z-[60]"
-                nav={{
-                    groups: groups.map(group => ({
-                        // 点组去的是它的落点页（group.target），不是组 key：selectTab 只认页。
-                        key: group.target ?? group.key,
-                        label: group.label,
-                        active: group.active,
-                        disabled: group.target === null,
-                    })),
-                    onSelect: key => { selectTab(key); },
-                }}
-            />
-        )}
-        </>
     );
 };
 

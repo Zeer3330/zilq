@@ -6,17 +6,6 @@ contextBridge.exposeInMainWorld('electron', {
       // resolve the OS path of a dropped file from the renderer.
       getPathForFile: (file) => webUtils.getPathForFile(file),
     },
-    // 探索台（fork 自建页）：自己的平台凭据与自己出网，见 electron/desk/。
-    // 只回纯数据；cookie 只进不出（accounts 只给「有没有」的摘要）。
-    desk: {
-      platforms: () => ipcRenderer.invoke('desk-platforms'),
-      accounts: () => ipcRenderer.invoke('desk-accounts'),
-      saveAccount: (platform, cookie) => ipcRenderer.invoke('desk-save-account', platform, cookie),
-      clearAccount: (platform) => ipcRenderer.invoke('desk-clear-account', platform),
-      home: (platform) => ipcRenderer.invoke('desk-home', platform),
-      collection: (platform, id, kind) => ipcRenderer.invoke('desk-collection', platform, id, kind),
-      search: (platform, keyword) => ipcRenderer.invoke('desk-search', platform, keyword),
-    },
     // Beat This! on the CPU, automix's fallback when the renderer's GPU path cannot run. Returns null
     // whenever the weights are not there, which is the browser build's permanent answer.
     runBeatThis: (chunks) => ipcRenderer.invoke('automix-beat-this', chunks),

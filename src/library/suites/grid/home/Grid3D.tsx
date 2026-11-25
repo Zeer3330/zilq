@@ -14,7 +14,6 @@ import OnlineProviderAccountlessPanel from '../account/OnlineProviderAccountless
 import HomeLoginPanel from '../../../../components/login/HomeLoginPanel';
 import SwitcherPill from '../../../../components/login/SwitcherPill';
 import ExploreSurface from '../../../../components/app/home/explore/ExploreSurface';
-import DeskPanel from '../../../../components/app/home/desk/DeskPanel';
 import { createOnlineGridViewCollection } from '../../../../components/app/home/gridViewCollectionAdapters';
 import { hasExploreWallEntries } from '../../../../components/app/lattice/exploreWall';
 import type { ProviderCollection, ProviderUser } from '../../../../types/onlineMusic';
@@ -912,10 +911,6 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                         tabs={onlineTabs}
                         tabsLabel={onlineTabsLabel}
                     />
-                ) : homeViewTab === 'desk' ? (
-                    <div className="w-full h-full flex-1">
-                        <DeskPanel />
-                    </div>
                 ) : homeViewTab === 'local' ? (
                     <div className="w-full h-full flex-1">
                         <LocalGrid3DView

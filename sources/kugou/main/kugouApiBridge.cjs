@@ -88,6 +88,11 @@ const OPERATION_MODULES = {
     playlist_del: ['playlist_del'],
     playlist_tracks_add: ['playlist_tracks_add'],
     playlist_tracks_del: ['playlist_tracks_del'],
+    // 探索页（fork）：榜单与榜单曲目，走 KuGouMusicApi 自带的路由；
+    // explore_recommend 没有现成模块，invokeModule 里特判直连 gateway（见下方 kugouGatewayExploreRecommend）。
+    rank_list: ['rank_list'],
+    rank_audio: ['rank_audio'],
+    explore_recommend: [],
 };
 
 const randomUpperHex = (bytes) => crypto.randomBytes(bytes).toString('hex').toUpperCase();
@@ -281,6 +286,81 @@ function normalizeBridgeError(operation, error, unloaded = false) {
     return normalized;
 }
 
+/**
+ * 探索页「今日推荐」：PC 端 gateway 的 special_recommend，直连自签。
+ * 签名体系（实测 2026-11，与音乐管家同源）：md5( 盐 + "k=v"按 key 升序拼接 + body + 盐 )，
+ * 盐是安卓盐（appid=1005）；clienttime 用毫秒；userid/token 必须进 query 参数才会参与签名。
+ * 返回 { status:1, data:{ special_list:[…] } }，条目带 global_collection_id（探索页的卡片靠它打开）。
+ */
+const GATEWAY_SALT_ANDROID = 'OIlwieks28dk2k092lksi2UIkp';
+const GATEWAY_MID = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
+const GATEWAY_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36';
+
+async function kugouGatewayExploreRecommend({ userid, token, mid } = {}) {
+    const now = Date.now();
+    const effectiveMid = mid || GATEWAY_MID;
+    const queryBase = {
+        appid: 1005,
+        clienttime: now,
+        clientver: 20489,
+        dfid: '-',
+        mid: effectiveMid,
+        uuid: '',
+        platform: 'pc',
+        ...(userid ? { userid } : {}),
+        ...(token ? { token } : {}),
+    };
+    const body = JSON.stringify({
+        appid: 1005,
+        clientver: 20489,
+        u_info: '',
+        userid: userid || '0',
+        token: token || '',
+        mid: effectiveMid,
+        clienttime: now,
+        session: '',
+        key: '',
+        module_id: 1,
+        page: 1,
+        pagesize: 12,
+        apiver: 2,
+        platform: 'pc',
+        req_multi: 1,
+        special_recommend: {
+            withtag: 1,
+            withsong: 1,
+            sort: 3,
+            categoryid: 0,
+            ugc: 1,
+            is_selected: 0,
+            withrecommend: userid ? 1 : 0,
+        },
+    });
+    const sorted = Object.keys(queryBase).sort().map(key => `${key}=${queryBase[key]}`).join('');
+    queryBase.signature = crypto.createHash('md5')
+        .update(`${GATEWAY_SALT_ANDROID}${sorted}${body}${GATEWAY_SALT_ANDROID}`)
+        .digest('hex');
+    const query = Object.keys(queryBase).map(key => `${key}=${encodeURIComponent(String(queryBase[key]))}`).join('&');
+
+    const response = await fetch(`https://gateway.kugou.com/v2/special_recommend?${query}`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'KG-TID': '46',
+            'x-router': 'specialrec.service.kugou.com',
+            'User-Agent': GATEWAY_UA,
+        },
+        body,
+    });
+    const json = await response.json();
+    const status = String(json?.status ?? '');
+    const errcode = String(json?.errcode ?? json?.error_code ?? '0');
+    if (status !== '1' && errcode !== '0') {
+        throw new Error(`KuGouApi[operation=explore_recommend error_code=${json?.error_code ?? json?.errcode ?? '?'}]: gateway refused`);
+    }
+    return json;
+}
+
 function createKugouApiBridge({
     store,
     safeStorage,
@@ -422,6 +502,23 @@ function createKugouApiBridge({
 
     const invokeModule = async (operation, params = {}) => {
         const loaded = loadApi();
+        // 探索页的「今日推荐」走 PC 端 gateway 的 special_recommend：KuGouMusicApi 没有这个模块，
+        // 这里直连 gateway 自签（盐 appid=1005 / md5(盐+排序参数+body+盐)，clienttime 用毫秒）。
+        // 带账号凭据签名失败时退回匿名一次，失败原因不带凭据（和 explore 的降级约定一致）。
+        if (operation === 'explore_recommend') {
+            const sessionCookies = ensureCookies();
+            const withAccount = Boolean(sessionCookies.userid && sessionCookies.token);
+            if (withAccount) {
+                try {
+                    return await kugouGatewayExploreRecommend({ userid: sessionCookies.userid, token: sessionCookies.token, mid: sessionCookies.kg_mid });
+                } catch (error) {
+                    warn('[KuGouApi] explore_recommend with account failed, falling back to anonymous', {
+                        name: error instanceof Error ? error.name : 'Error',
+                    });
+                }
+            }
+            return await kugouGatewayExploreRecommend({});
+        }
         const candidates = OPERATION_MODULES[operation];
         if (!candidates) throw new Error(`Unsupported KuGou operation: ${operation}`);
         const moduleName = candidates.find(name => typeof loaded[name] === 'function');

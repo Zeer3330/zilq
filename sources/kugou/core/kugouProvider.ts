@@ -14,6 +14,7 @@ import type {
 } from '@folia/folium';
 import { errorFields } from '@folia/folium-source-kit';
 import { sizedKugouCover, kugouCovers } from './kugouCovers';
+import { createKugouExplore } from './kugouExplore';
 import type { KugouErrorFactory, KugouTransport } from './kugouTransport';
 import { describeKugouLoginFailure, kugouCheckFailure } from './kugouLoginFailure';
 import { describeKugouFailure, isKugouTimeout, kugouNoUrlError } from './kugouFailure';
@@ -735,6 +736,43 @@ export const createKugouSource = (env: KugouSourceTexts, transport: KugouTranspo
     const getKugouUserId = (): string => transport.userId();
 
     const kugouRecommendationTrackCache = new Map<number, FoliumSourceSong[]>();
+    // 探索页（fork）：每日推荐与榜单的曲目缓存（键 daily / rank:<id>），虚拟歌单的分页从这里切。
+    const virtualSongCache = new Map<string, FoliumSourceSong[]>();
+    const readVirtualSongs = async (key: string, rankId?: string): Promise<FoliumSourceSong[]> => {
+        const cached = virtualSongCache.get(key);
+        if (cached) return cached;
+        const response = rankId
+            ? await requestKugou('rank_audio', { rankid: rankId, page: 1, pagesize: KUGOU_MAX_PAGE_SIZE })
+            : await requestKugou('everyday_recommend');
+        const songs = songListOf(response).map(normalizeKugouSong).filter(song => song.id);
+        virtualSongCache.set(key, songs);
+        return songs;
+    };
+    const virtualPageOf = (songs: FoliumSourceSong[], limit: number, offset: number): FoliumSourcePage<FoliumSourceSong> => {
+        const items = songs.slice(offset, offset + limit);
+        return { items, total: songs.length, hasMore: offset + items.length < songs.length, nextOffset: offset + items.length };
+    };
+
+    // 探索页（fork）：三种虚拟歌单的构造器。data 上的标记决定 getPlaylistTracks 走哪条取曲路径：
+    // daily（每日推荐，everyday_recommend）、card（猜你喜欢，推荐卡片）、rank（榜单，rank_audio）。
+    const kugouVirtualCollection = (
+        kind: 'daily' | 'card' | 'rank',
+        key: string,
+        name: string,
+        extra: { coverUrl?: string; description?: string; cardId?: number; rankId?: string } = {},
+    ): FoliumSourceCollection => ({
+        id: kind === 'card' ? `kugou-card-${key}` : `kugou-${kind}-${key}`,
+        name,
+        type: 'playlist',
+        ...(extra.coverUrl ? { coverUrl: extra.coverUrl } : {}),
+        ...(extra.description ? { description: extra.description } : {}),
+        data: {
+            virtualRecommendation: true,
+            kind,
+            ...(extra.cardId !== undefined ? { cardId: extra.cardId } : {}),
+            ...(extra.rankId ? { rankId: extra.rankId } : {}),
+        },
+    });
     const kugouCatalogMetadataRequests = new Map<string, Promise<unknown>>();
     const kugouAnonymousSearchFallbackKeywords = new Set<string>();
     const kugouChorusRangesCache = new Map<string, Promise<Array<{ startTime: number; endTime: number }>>>();
@@ -768,8 +806,21 @@ export const createKugouSource = (env: KugouSourceTexts, transport: KugouTranspo
         limit: number,
         offset: number,
     ): Promise<FoliumSourcePage<FoliumSourceSong> | null> => {
+        if (!isKugouVirtualRecommendation(collection)) return null;
+        // 探索页（fork）的虚拟歌单分三种：卡片推荐（原有）、每日推荐、榜单。
+        const kind = String((collection as { data?: { kind?: unknown } })?.data?.kind ?? 'card');
+        if (kind === 'daily') {
+            const songs = virtualSongCache.get('daily') ?? (await readVirtualSongs('daily'));
+            return virtualPageOf(songs, limit, offset);
+        }
+        if (kind === 'rank') {
+            const rankId = String((collection as { data?: { rankId?: unknown } })?.data?.rankId ?? '');
+            if (!rankId) return null;
+            const songs = virtualSongCache.get(`rank:${rankId}`) ?? (await readVirtualSongs(`rank:${rankId}`, rankId));
+            return virtualPageOf(songs, limit, offset);
+        }
         const cardId = getKugouRecommendationCardId(collection);
-        if (!isKugouVirtualRecommendation(collection) || cardId === undefined) return null;
+        if (cardId === undefined) return null;
 
         const songs = kugouRecommendationTrackCache.get(cardId)
             ?? (await getKugouRecommendationCard(cardId)).songs;
@@ -1694,6 +1745,35 @@ export const createKugouSource = (env: KugouSourceTexts, transport: KugouTranspo
                     return entries;
                 },
             },
+            // 探索页（fork）：酷狗的原生推荐页。今日推荐是主题歌单（global_collection_id 在，
+            // 点开走现有 getPlaylistTracks），榜单做成歌曲架；每块独立降级，刷新整页重读。
+            'explore@1': createKugouExplore({
+                song: normalizeKugouSong,
+                collection: normalizeCollection,
+                request: requestKugou,
+                virtual: {
+                    // 每日推荐 / 猜你喜欢：顺手把曲目读出来，卡片就能有封面，点开也直接命中缓存。
+                    // 拿不到（没登录等）就退回没有封面的空卡，页面照常可用。
+                    daily: async () => {
+                        const songs = await readVirtualSongs('daily').catch(() => []);
+                        return kugouVirtualCollection('daily', 'daily', '每日推荐', {
+                            description: '按你的口味，每天换一批',
+                            ...(songs[0]?.album?.coverUrl ? { coverUrl: songs[0].album.coverUrl } : {}),
+                        });
+                    },
+                    guess: async () => {
+                        const cardId = 3001;
+                        const songs = kugouRecommendationTrackCache.get(cardId)
+                            ?? (await getKugouRecommendationCard(cardId).catch(() => ({ songs: [] as FoliumSourceSong[] }))).songs;
+                        return kugouVirtualCollection('card', String(cardId), '猜你喜欢', {
+                            cardId,
+                            description: '私人专属好歌',
+                            ...(songs[0]?.album?.coverUrl ? { coverUrl: songs[0].album.coverUrl } : {}),
+                        });
+                    },
+                    rank: (id, name, coverUrl) => kugouVirtualCollection('rank', id, name, { rankId: id, ...(coverUrl ? { coverUrl } : {}) }),
+                },
+            }),
             'catalog@1': {
                 canResolveSongCatalogRefs: song => Boolean(getKugouCatalogLookupId(song)),
                 resolveSongCatalogRefs: resolveKugouSongCatalogRefs,

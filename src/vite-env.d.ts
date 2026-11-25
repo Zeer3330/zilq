@@ -736,16 +736,6 @@ declare global {
         /** Resolves the OS path of a dropped File (File.path was removed in modern Electron). */
         getPathForFile: (file: File) => string;
       };
-      /** 探索台（fork 自建页）。见 electron/desk/：自己的平台凭据 + 自己出网。 */
-      desk?: {
-        platforms(): Promise<Array<{ id: DeskPlatformId; label: string }>>;
-        accounts(): Promise<Record<string, DeskAccountSummary>>;
-        saveAccount(platform: DeskPlatformId, cookie: string): Promise<Record<string, DeskAccountSummary>>;
-        clearAccount(platform: DeskPlatformId): Promise<Record<string, DeskAccountSummary>>;
-        home(platform: DeskPlatformId): Promise<DeskHomeView>;
-        collection(platform: DeskPlatformId, id: string, kind?: DeskCollectionKind): Promise<{ platform: DeskPlatformId; id: string; songs: DeskSong[] }>;
-        search(platform: DeskPlatformId, keyword: string): Promise<{ platform: DeskPlatformId; keyword: string; songs: DeskSong[] }>;
-      };
       /** Beat This! on the CPU in the analysis worker - automix's fallback only. Null when the weights are absent. */
       runBeatThis?: (
         chunks: Array<{ data: Float32Array; frames: number }>,

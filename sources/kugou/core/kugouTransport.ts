@@ -21,6 +21,8 @@ export const KUGOU_OPERATIONS = [
     'album_detail', 'album_songs', 'artist_detail', 'artist_albums', 'artist_audios',
     'everyday_recommend', 'everyday_history', 'personal_fm', 'top_card_youth', 'playlist_add',
     'playlist_del', 'playlist_tracks_add', 'playlist_tracks_del',
+    // 探索页（fork）：榜单列表 / 榜单曲目 / 今日推荐（bridge 特判直连 gateway）
+    'rank_list', 'rank_audio', 'explore_recommend',
 ] as const;
 
 export type KugouOperation = typeof KUGOU_OPERATIONS[number];
@@ -70,6 +72,10 @@ const ENDPOINTS: Record<KugouOperation, string> = {
     playlist_del: '/playlist/del',
     playlist_tracks_add: '/playlist/tracks/add',
     playlist_tracks_del: '/playlist/tracks/del',
+    // 探索页（fork）：网页版经 KuGouMusicApi 服务代理同名路由；桌面版走 bridge。
+    rank_list: '/rank/list',
+    rank_audio: '/rank/audio',
+    explore_recommend: '/special/recommend',
 };
 
 const isDeviceVerificationRequired = (body: any): boolean => {
