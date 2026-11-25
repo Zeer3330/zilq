@@ -4079,7 +4079,21 @@ export interface FoliumSourceRecommendations {
 /** Folium 2: one entry of a recommendation page. */
 export type FoliumSourceExploreItem =
     | { kind: 'song'; song: FoliumSourceSong; wideCoverUrl?: string; subtitle?: string }
-    | { kind: 'collection'; collection: FoliumSourceCollection; wideCoverUrl?: string; isMix?: boolean; subtitle?: string };
+    | {
+        kind: 'collection';
+        collection: FoliumSourceCollection;
+        wideCoverUrl?: string;
+        isMix?: boolean;
+        subtitle?: string;
+        /** A few of its entries, for a host that draws them beside its cover (optional, additive). */
+        preview?: FoliumSourcePreviewTrack[];
+    };
+
+/** One line of a collection's preview: what stands in it, and who made it. */
+export interface FoliumSourcePreviewTrack {
+    title: string;
+    artist?: string;
+}
 
 /** Folium 2: a section of a recommendation page. */
 export interface FoliumSourceExploreSection {
@@ -4095,10 +4109,11 @@ export interface FoliumSourceExploreSection {
     changesWithRead?: boolean;
     /**
      * How the host draws the section (optional, additive): 'lead' opens the page with one entry large
-     * and the others listed beside it, 'row' is a row of equal cards, 'solo' a single band.
+     * and the others listed beside it, 'lead-grid' is that first entry large with the others in a grid,
+     * 'row' is a row of equal cards, 'solo' a single band.
      * Left out, the host decides: the page's first section is the lead, a single entry makes a band.
      */
-    form?: 'lead' | 'row' | 'solo';
+    form?: 'lead' | 'lead-grid' | 'row' | 'solo';
 }
 
 /** Folium 2: a recommendation page. */

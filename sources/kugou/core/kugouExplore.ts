@@ -76,8 +76,27 @@ const songTitle = (raw: Record<string, unknown>): string => {
     return cut > 0 ? file.slice(cut + 3).trim() : file;
 };
 
-const asCollectionItem = (collection: FoliumSourceCollection, subtitle?: string): FoliumSourceExploreItem | null => (
-    collection.id ? { kind: 'collection', collection, ...(subtitle ? { subtitle } : {}) } : null
+const songArtist = (raw: Record<string, unknown>): string => {
+    const direct = textOf(raw?.['singername'] ?? raw?.['singer_name'] ?? raw?.['author_name']);
+    if (direct) return direct;
+    const authors = raw?.['authors'];
+    if (Array.isArray(authors)) {
+        const names = authors.map(author => textOf((author as Record<string, unknown>)?.['author_name'])).filter(Boolean);
+        if (names.length) return names.join(' / ');
+    }
+    const file = textOf(raw?.['filename']);
+    const cut = file.indexOf(' - ');
+    return cut > 0 ? file.slice(0, cut).trim() : '';
+};
+
+const asCollectionItem = (
+    collection: FoliumSourceCollection,
+    subtitle?: string,
+    preview?: Array<{ title: string; artist?: string }>,
+): FoliumSourceExploreItem | null => (
+    collection.id
+        ? { kind: 'collection', collection, ...(subtitle ? { subtitle } : {}), ...(preview && preview.length ? { preview } : {}) }
+        : null
 );
 
 export const createKugouExplore = ({ collection, request, virtual }: KugouExploreDeps): FoliumSourceExplore => ({
@@ -150,12 +169,11 @@ export const createKugouExplore = ({ collection, request, virtual }: KugouExplor
                         preview = [];
                     }
                 }
-                const top = preview
-                    .map(songTitle)
-                    .filter(Boolean)
-                    .slice(0, RANK_PREVIEW)
-                    .map((title, index) => `${index + 1} ${title}`)
-                    .join(' · ');
+                const lines = preview
+                    .map(raw => ({ title: songTitle(raw), artist: songArtist(raw) }))
+                    .filter(line => Boolean(line.title))
+                    .slice(0, RANK_PREVIEW);
+                const top = lines.map((line, index) => `${index + 1} ${line.title}`).join(' · ');
                 const item = asCollectionItem(
                     virtual.rank({
                         id: rank.id,
@@ -166,10 +184,11 @@ export const createKugouExplore = ({ collection, request, virtual }: KugouExplor
                         ...(rank.update ? { description: rank.update } : {}),
                     }),
                     top || undefined,
+                    lines,
                 );
                 if (item) items.push(item);
             }
-            if (items.length > 0) sections.push({ id: 'ranks', title: '排行榜', items, form: 'row' });
+            if (items.length > 0) sections.push({ id: 'ranks', title: '排行榜', items, form: 'lead-grid' });
         } catch (error) {
             console.warn('[KugouExplore] ranks failed', error instanceof Error ? error.message : error);
         }

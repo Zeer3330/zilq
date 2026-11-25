@@ -73,6 +73,12 @@ const exploreItem = (kit: SourceAdapterKit, value: unknown): ProviderExploreItem
     const extra = {
         ...(typeof item.wideCoverUrl === 'string' ? { wideCoverUrl: item.wideCoverUrl } : {}),
         ...(typeof item.subtitle === 'string' ? { subtitle: item.subtitle } : {}),
+        ...(Array.isArray(item.preview) ? { preview: item.preview.flatMap((line) => {
+            const entry = record(line);
+            const title = typeof entry?.title === 'string' ? entry.title.trim() : '';
+            if (!title) return [];
+            return [{ title, ...(typeof entry?.artist === 'string' && entry.artist.trim() ? { artist: entry.artist.trim() } : {}) }];
+        }) } : {}),
     };
     if (item.kind === 'song') {
         const song = kit.song(item.song);
@@ -105,7 +111,7 @@ export const buildExplore = (kit: SourceAdapterKit, explore: FoliumSourceExplore
                         items: exploreItems(kit, section.items),
                         ...(typeof section.moreCursor === 'string' ? { moreCursor: section.moreCursor } : {}),
                         ...(section.changesWithRead === true ? { changesWithRead: true } : {}),
-                        ...(section.form === 'lead' || section.form === 'row' || section.form === 'solo' ? { form: section.form } : {}),
+                        ...(section.form === 'lead' || section.form === 'lead-grid' || section.form === 'row' || section.form === 'solo' ? { form: section.form } : {}),
                     }];
                 }),
                 ...(typeof page?.nextCursor === 'string' ? { nextCursor: page.nextCursor } : {}),

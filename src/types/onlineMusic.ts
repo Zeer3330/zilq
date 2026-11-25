@@ -1064,7 +1064,21 @@ export interface OnlineRecommendationProvider {
  */
 export type ProviderExploreItem =
     | { kind: 'song'; song: UnifiedSong; wideCoverUrl?: string; subtitle?: string }
-    | { kind: 'collection'; collection: ProviderCollection; wideCoverUrl?: string; isMix?: boolean; subtitle?: string };
+    | {
+        kind: 'collection';
+        collection: ProviderCollection;
+        wideCoverUrl?: string;
+        isMix?: boolean;
+        subtitle?: string;
+        /** A few of its entries, drawn beside its cover where the host has a card for that. */
+        preview?: ProviderPreviewTrack[];
+    };
+
+/** One line of a collection's preview. */
+export interface ProviderPreviewTrack {
+    title: string;
+    artist?: string;
+}
 
 export interface ProviderExploreSection {
     id: string;
@@ -1080,7 +1094,7 @@ export interface ProviderExploreSection {
      */
     changesWithRead?: boolean;
     /** How the section is drawn; see FoliumSourceExploreSection.form. */
-    form?: 'lead' | 'row' | 'solo';
+    form?: 'lead' | 'lead-grid' | 'row' | 'solo';
 }
 
 export interface ProviderExplorePage {

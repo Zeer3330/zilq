@@ -8,6 +8,7 @@ import { useReducedMotionFor } from '../../../../hooks/useReducedMotionFor';
 import { LeadBody } from './ExploreLead';
 import { EXPLORE_PILL, EXPLORE_SERIF, keysOf } from './ExploreParts';
 import { RowBody, SoloBody } from './ExploreRow';
+import { GridBody } from './ExploreGrid';
 import { RULE, SECTION, TITLE, sectionBase, sectionLeave, type Arrival } from './exploreMotion';
 
 // src/components/app/home/explore/ExploreSections.tsx
@@ -24,7 +25,7 @@ export { EXPLORE_PILL, EXPLORE_TOKENS } from './ExploreParts';
 // How far a row's cards fade out at an end that hides more of them.
 const FADE = '56px';
 
-type Form = 'solo' | 'lead' | 'row';
+type Form = 'solo' | 'lead' | 'lead-grid' | 'row';
 
 interface ShelfProps {
     section: OmniExploreSection;
@@ -123,6 +124,7 @@ const Shelf: React.FC<ShelfProps> = ({ section, form, batch, arrival, base, leav
                         {/* (Where a body was left is kept apart for each form, a place among columns being none among pictures, and
                             for each read: a provider may name a section of its next page as it named one of this page.) */}
                         {form === 'row' ? <RowBody key={`${batch}:row`} {...body} sectionId={`${section.id}:${batch}:row`} holder={row} fade={fade} onMeasure={measure} />
+                            : form === 'lead-grid' ? <GridBody key={`${batch}:grid`} {...body} />
                             : form === 'lead' ? <LeadBody key={`${batch}:lead`} {...body} sectionId={`${section.id}:${batch}:lead`} holder={row} fade={fade} onMeasure={measure} />
                                 : <SoloBody key={`${batch}:solo`} {...body} />}
                     </AnimatePresence>
