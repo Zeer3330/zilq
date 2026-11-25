@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { LibraryHomeTabKey } from '../../../../library/core/home/homeModel.contract';
 
 // src/components/app/home/desk/DeskPanel.tsx
 // 探索台：首页新增的一级组（fork 自建页），跨平台的探索入口。
@@ -24,16 +25,54 @@ const SECTIONS = ['推荐', '排行榜', '乐库'] as const;
 const PLACEHOLDER_CARDS = 6;
 
 /**
- * 探索台主面板。占满首页内容区；父级负责外层 chrome（页签条、返回等），这里只画内容。
+ * Bravais 墙面用的是 3D 拼贴引擎，平板页面不适合画在墙上；desk 在 bravais 里以整页盖层出现
+ * （与模组首页页面同一套模式：盖住墙，顶部自带头，页头让出 32px 标题栏拖拽区）。
+ * nav 由 bravais 传入：组页签条 + 切回其它组的方法。
  */
-export default function DeskPanel({ className = '' }: { className?: string }) {
+export type DeskNavGroup = { key: string; label: string; active: boolean; disabled?: boolean };
+
+export type DeskNav = {
+    groups: readonly DeskNavGroup[];
+    onSelect(key: LibraryHomeTabKey): void;
+};
+
+/**
+ * 探索台主面板。占满首页内容区；父级负责外层 chrome（页签条、返回等），这里只画内容。
+ * nav 缺省（网格 / TUI）：宿主的页签条在外面，直接画内容。
+ */
+export default function DeskPanel({ className = '', nav }: { className?: string; nav?: DeskNav }) {
     const [platform, setPlatform] = useState<DeskPlatformId>('netease');
     const [section, setSection] = useState(0);
 
     const current = PLATFORMS.find(item => item.id === platform) ?? PLATFORMS[0];
 
     return (
-        <div className={`flex h-full w-full min-w-0 overflow-hidden ${className}`}>
+        <div
+            className={`flex h-full w-full min-w-0 flex-col overflow-hidden ${className || ''}`}
+            // 盖层模式（bravais）必须不透明：下面还垫着 3D 墙，透出去会花。
+            style={nav ? { background: 'var(--bg-color)' } : undefined}
+        >
+            {nav && (
+                <header className="flex shrink-0 items-center gap-2 px-4 pb-2 pt-9">
+                    <nav className="flex flex-wrap items-center gap-1" aria-label="首页分组">
+                        {nav.groups.map(group => (
+                            <button
+                                key={group.key}
+                                type="button"
+                                disabled={group.disabled}
+                                aria-pressed={group.active}
+                                onClick={() => nav.onSelect(group.key as LibraryHomeTabKey)}
+                                className={`max-w-40 truncate rounded-full px-3 py-1.5 text-sm transition-opacity ${
+                                    group.active ? 'bg-current/10 font-semibold' : 'opacity-70 hover:opacity-100 disabled:opacity-30'
+                                }`}
+                            >
+                                {group.label}
+                            </button>
+                        ))}
+                    </nav>
+                </header>
+            )}
+            <div className="flex min-h-0 flex-1">
             {/* 左栏：平台选择 */}
             <aside className="flex w-52 min-w-44 shrink-0 flex-col gap-4 border-r border-black/10 px-3.5 py-5 dark:border-white/10">
                 <div className="px-1.5">
@@ -121,6 +160,7 @@ export default function DeskPanel({ className = '' }: { className?: string }) {
                     </ol>
                 </div>
             </main>
+            </div>
         </div>
     );
 }
