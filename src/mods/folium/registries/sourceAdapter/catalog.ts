@@ -73,13 +73,22 @@ const exploreItem = (kit: SourceAdapterKit, value: unknown): ProviderExploreItem
     const extra = {
         ...(typeof item.wideCoverUrl === 'string' ? { wideCoverUrl: item.wideCoverUrl } : {}),
         ...(typeof item.subtitle === 'string' ? { subtitle: item.subtitle } : {}),
-        ...(Array.isArray(item.preview) ? { preview: item.preview.flatMap((line) => {
-            const entry = record(line);
-            const title = typeof entry?.title === 'string' ? entry.title.trim() : '';
-            if (!title) return [];
-            return [{ title, ...(typeof entry?.artist === 'string' && entry.artist.trim() ? { artist: entry.artist.trim() } : {}) }];
-        }) } : {}),
+        ...(Array.isArray(item.preview) ? {
+            preview: item.preview.flatMap((line) => {
+                const entry = record(line);
+                const title = typeof entry?.title === 'string' ? entry.title.trim() : '';
+                if (!title) return [];
+                const song = entry?.song ? kit.song(entry.song) : null;
+                return [{
+                    title,
+                    ...(typeof entry?.artist === 'string' && entry.artist.trim() ? { artist: entry.artist.trim() } : {}),
+                    ...(song ? { song } : {}),
+                    ...(typeof entry?.coverUrl === 'string' && entry.coverUrl ? { coverUrl: entry.coverUrl } : {}),
+                }];
+            }),
+        } : {}),
     };
+
     if (item.kind === 'song') {
         const song = kit.song(item.song);
         return song ? { kind: 'song', song, ...extra } : null;

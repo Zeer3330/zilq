@@ -40,9 +40,11 @@ export interface KugouExploreDeps {
 }
 
 const RECOMMEND_LIMIT = 12;
-const RANK_CARDS = 4;
+const RANK_CARDS = 9;
 /** 排行榜卡片上预览的歌数 */
 const RANK_PREVIEW = 3;
+/** 大卡（首项）占整行，能放六首 */
+const RANK_PREVIEW_LARGE = 6;
 
 const listOf = (response: unknown): Array<Record<string, unknown>> => {
     if (Array.isArray(response)) return response as Array<Record<string, unknown>>;
@@ -99,7 +101,7 @@ const asCollectionItem = (
         : null
 );
 
-export const createKugouExplore = ({ collection, request, virtual }: KugouExploreDeps): FoliumSourceExplore => ({
+export const createKugouExplore = ({ song, collection, request, virtual }: KugouExploreDeps): FoliumSourceExplore => ({
     async getFeed(): Promise<FoliumSourceExplorePage> {
         const sections: FoliumSourceExploreSection[] = [];
         /** 预览前三首用的行内歌曲（rank_list 有些版本直接带回来） */
@@ -159,20 +161,29 @@ export const createKugouExplore = ({ collection, request, virtual }: KugouExplor
                 .slice(0, RANK_CARDS);
 
             const items: FoliumSourceExploreItem[] = [];
-            for (const rank of ranks) {
+            for (const [index, rank] of ranks.entries()) {
+                const want = index === 0 ? RANK_PREVIEW_LARGE : RANK_PREVIEW;
                 let preview = rank.inline;
                 if (preview.length === 0) {
                     try {
-                        const audio = await request('rank_audio', { rankid: rank.id, page: 1, pagesize: RANK_PREVIEW });
+                        const audio = await request('rank_audio', { rankid: rank.id, page: 1, pagesize: want });
                         preview = listOf(audio);
                     } catch {
                         preview = [];
                     }
                 }
                 const lines = preview
-                    .map(raw => ({ title: songTitle(raw), artist: songArtist(raw) }))
+                    .map(raw => {
+                        const normalized = song(raw);
+                        return {
+                            title: songTitle(raw),
+                            artist: songArtist(raw),
+                            ...(normalized.id ? { song: normalized } : {}),
+                            ...(normalized.album?.coverUrl ? { coverUrl: normalized.album.coverUrl } : {}),
+                        };
+                    })
                     .filter(line => Boolean(line.title))
-                    .slice(0, RANK_PREVIEW);
+                    .slice(0, want);
                 const top = lines.map((line, index) => `${index + 1} ${line.title}`).join(' · ');
                 const item = asCollectionItem(
                     virtual.rank({

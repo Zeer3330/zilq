@@ -4093,6 +4093,10 @@ export type FoliumSourceExploreItem =
 export interface FoliumSourcePreviewTrack {
     title: string;
     artist?: string;
+    /** The entry itself, where the host may play it from the card (optional, additive). */
+    song?: FoliumSourceSong;
+    /** Its own cover, where it has one of its own (optional, additive). */
+    coverUrl?: string;
 }
 
 /** Folium 2: a section of a recommendation page. */

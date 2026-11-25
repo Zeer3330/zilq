@@ -1078,6 +1078,8 @@ export type ProviderExploreItem =
 export interface ProviderPreviewTrack {
     title: string;
     artist?: string;
+    song?: UnifiedSong;
+    coverUrl?: string;
 }
 
 export interface ProviderExploreSection {
