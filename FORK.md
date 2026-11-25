@@ -76,7 +76,11 @@ fork 里请让 `version` 跟着上游基线走（合并 v0.8.1 就写 0.8.1）�
 1. section 写 `form: 'lead-grid'`（首项跨整行做大卡，其余三列等大卡）；
 2. 每个 collection 条目带 `preview: { title, artist?, song?, coverUrl? }[]`（前三首；首项最多六首）。
 
-宿主渲染规则（`src/components/app/home/explore/ExploreGrid.tsx`）：
+宿主渲染规则（`src/components/app/home/explore/ExploreSections.tsx` 的 `GRID_LEAD` / `GRID_PAGE`
+＋ `ExploreGrid.tsx`）：
+- **翻页**：第一页放 7 项（首项大卡 + 六个等大卡，三列正好两行），之后每页 9 项全是等大卡；
+  标题行右侧两个圆形箭头翻页，到头变灰。区块条目超过 7 个才出箭头。音源给多少项都行，
+  越多翻页越多（酷狗现在是 16 个榜，两页）。
 - 封面取第一个带 coverUrl 的 preview 行（没有才退回集合封面），正方形，后面两层错位叠片；
 - 左下角压播放量（collection.playCount，按万/亿格式化）；
 - 每行是歌曲行：点行进播放、右侧两个按钮「立即播放 / 下一首播放」（`playback.enqueueTrack`）；

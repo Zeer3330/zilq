@@ -25,6 +25,14 @@ export { EXPLORE_PILL, EXPLORE_TOKENS } from './ExploreParts';
 // How far a row's cards fade out at an end that hides more of them.
 const FADE = '56px';
 
+// A 'lead-grid' section turns one page at a time: the first one opens with the big card and six
+// equal ones beside it (three columns, two rows), every page after it holds nine equal cards.
+const GRID_LEAD = 7;
+const GRID_PAGE = 9;
+
+/** How many pages a grid of `count` entries takes. */
+const gridPagesOf = (count: number): number => (count <= GRID_LEAD ? 1 : 1 + Math.ceil((count - GRID_LEAD) / GRID_PAGE));
+
 type Form = 'solo' | 'lead' | 'lead-grid' | 'row';
 
 interface ShelfProps {
@@ -55,6 +63,19 @@ interface ShelfProps {
 const Shelf: React.FC<ShelfProps> = ({ section, form, batch, arrival, base, leave, enters, isStale, isLoadingMore, pageControls, onSelect, onPlaySong, onEnqueue, onLoadMore }) => {
     const { t } = useTranslation();
     const keys = useMemo(() => keysOf(section.items), [section.items]);
+    // A grid shows its entries page by page; the arrows in the heading row turn them. Every other form
+    // shows all of them at once (a row scrolls sideways instead, see below).
+    const isGrid = form === 'lead-grid';
+    const gridPages = gridPagesOf(section.items.length);
+    const [gridPage, setGridPage] = useState(0);
+    // (Another read of the page, or the same section with other entries, opens at its first page again.
+    // Depended on by count, not by array identity: a read hands in a new array each time.)
+    useEffect(() => { setGridPage(0); }, [batch, section.items.length]);
+    const gridAt = Math.min(gridPage, gridPages - 1);
+    const gridFrom = gridAt === 0 ? 0 : GRID_LEAD + (gridAt - 1) * GRID_PAGE;
+    const gridTo = gridAt === 0 ? Math.min(GRID_LEAD, section.items.length) : Math.min(section.items.length, gridFrom + GRID_PAGE);
+    const shownItems = isGrid ? section.items.slice(gridFrom, gridTo) : section.items;
+    const shownKeys = isGrid ? keys.slice(gridFrom, gridTo) : keys;
     // The element that scrolls sideways (a band has none), and which of its ends hide further entries.
     const row = useRef<HTMLDivElement | null>(null);
     const [hidden, setHidden] = useState({ before: false, after: false });
@@ -75,7 +96,7 @@ const Shelf: React.FC<ShelfProps> = ({ section, form, batch, arrival, base, leav
     const firstBatch = useRef(batch);
     const isFirstBatch = batch === firstBatch.current;
     const body = {
-        items: section.items, keys, base: isFirstBatch ? base : 0, leave, calm: arrival.calm, there: !enters && isFirstBatch, turns: !isFirstBatch, isLoadingMore,
+        items: shownItems, keys: shownKeys, base: isFirstBatch ? base : 0, leave, calm: arrival.calm, there: !enters && isFirstBatch, turns: !isFirstBatch, isLoadingMore,
         onSelect: (item: OmniExploreItem) => onSelect(item, section),
     };
 
@@ -95,6 +116,25 @@ const Shelf: React.FC<ShelfProps> = ({ section, form, batch, arrival, base, leav
                             {isLoadingMore ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
                             <span>{t('home.exploreMore')}</span>
                         </button>
+                    )}
+                    {/* A grid turns its pages here: round arrows at the row's end, the same place a row puts
+                        its scroll ones. Both are always drawn for a grid, greyed out at its ends. */}
+                    {isGrid && gridPages > 1 && (
+                        <div data-explore-pager className="ml-1 flex shrink-0 items-center gap-1.5">
+                            {([-1, 1] as const).map(direction => (
+                                <button
+                                    key={direction}
+                                    type="button"
+                                    data-explore-page={direction < 0 ? 'back' : 'on'}
+                                    disabled={direction < 0 ? gridAt === 0 : gridAt >= gridPages - 1}
+                                    onClick={() => setGridPage(gridAt + direction)}
+                                    aria-label={t(direction < 0 ? 'home.exploreScrollLeft' : 'home.exploreScrollRight')}
+                                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--ex-line)] text-[color:var(--ex-soft)] transition-colors hover:border-[var(--ex-soft)] hover:text-[color:var(--text-primary)] disabled:opacity-25 disabled:hover:border-[var(--ex-line)] disabled:hover:text-[color:var(--ex-soft)]"
+                                >
+                                    {direction < 0 ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
+                                </button>
+                            ))}
+                        </div>
                     )}
                     {(hidden.before || hidden.after) && ([-1, 1] as const).map(direction => (
                         <button
@@ -126,7 +166,7 @@ const Shelf: React.FC<ShelfProps> = ({ section, form, batch, arrival, base, leav
                         {/* (Where a body was left is kept apart for each form, a place among columns being none among pictures, and
                             for each read: a provider may name a section of its next page as it named one of this page.) */}
                         {form === 'row' ? <RowBody key={`${batch}:row`} {...body} sectionId={`${section.id}:${batch}:row`} holder={row} fade={fade} onMeasure={measure} />
-                            : form === 'lead-grid' ? <GridBody key={`${batch}:grid`} {...body} onPlaySong={onPlaySong} {...(onEnqueue ? { onEnqueue } : {})} />
+                            : form === 'lead-grid' ? <GridBody key={`${batch}:grid:${gridAt}`} {...body} leadFirst={gridAt === 0} onPlaySong={onPlaySong} {...(onEnqueue ? { onEnqueue } : {})} />
                             : form === 'lead' ? <LeadBody key={`${batch}:lead`} {...body} sectionId={`${section.id}:${batch}:lead`} holder={row} fade={fade} onMeasure={measure} />
                                 : <SoloBody key={`${batch}:solo`} {...body} />}
                     </AnimatePresence>

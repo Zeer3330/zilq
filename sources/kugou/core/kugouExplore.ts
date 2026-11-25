@@ -40,11 +40,14 @@ export interface KugouExploreDeps {
 }
 
 const RECOMMEND_LIMIT = 12;
-const RANK_CARDS = 9;
+/** 排行榜区的榜数：探索页第一面七个（首项大卡 + 六个等大卡），翻一页再放九个 */
+const RANK_CARDS = 16;
 /** 排行榜卡片上预览的歌数 */
 const RANK_PREVIEW = 3;
 /** 大卡（首项）占整行，能放六首 */
 const RANK_PREVIEW_LARGE = 6;
+/** 预览歌曲一次读几个榜（十六个串着读太慢） */
+const RANK_PREVIEW_CONCURRENCY = 4;
 
 const listOf = (response: unknown): Array<Record<string, unknown>> => {
     if (Array.isArray(response)) return response as Array<Record<string, unknown>>;
@@ -61,6 +64,24 @@ const listOf = (response: unknown): Array<Record<string, unknown>> => {
 };
 
 const textOf = (value: unknown): string => String(value ?? '').trim();
+/** 限流的 map：最多同时 limit 个，结果按原顺序返回（一个失败由调用方自己兜住） */
+const mapLimited = async <T, R>(
+    list: readonly T[],
+    limit: number,
+    task: (item: T, index: number) => Promise<R>,
+): Promise<R[]> => {
+    const results = new Array<R>(list.length);
+    let next = 0;
+    const workers = Array.from({ length: Math.min(Math.max(1, limit), list.length) }, async () => {
+        for (;;) {
+            const index = next++;
+            if (index >= list.length) return;
+            results[index] = await task(list[index] as T, index);
+        }
+    });
+    await Promise.all(workers);
+    return results;
+};
 const numberOf = (value: unknown): number | undefined => {
     const parsed = Number(value);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
@@ -160,18 +181,21 @@ export const createKugouExplore = ({ song, collection, request, virtual }: Kugou
                 .filter(rank => rank.id && rank.name)
                 .slice(0, RANK_CARDS);
 
+            // 先并行把每个榜的预览读回来（一次四个），再按榜单顺序组装卡片。
+            const previews = await mapLimited(ranks, RANK_PREVIEW_CONCURRENCY, async (rank, index) => {
+                const want = index === 0 ? RANK_PREVIEW_LARGE : RANK_PREVIEW;
+                if (rank.inline.length > 0) return rank.inline;
+                try {
+                    return listOf(await request('rank_audio', { rankid: rank.id, page: 1, pagesize: want }));
+                } catch {
+                    return [];
+                }
+            });
+
             const items: FoliumSourceExploreItem[] = [];
             for (const [index, rank] of ranks.entries()) {
                 const want = index === 0 ? RANK_PREVIEW_LARGE : RANK_PREVIEW;
-                let preview = rank.inline;
-                if (preview.length === 0) {
-                    try {
-                        const audio = await request('rank_audio', { rankid: rank.id, page: 1, pagesize: want });
-                        preview = listOf(audio);
-                    } catch {
-                        preview = [];
-                    }
-                }
+                const preview = previews[index] ?? [];
                 const lines = preview
                     .map(raw => {
                         const normalized = song(raw);

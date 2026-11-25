@@ -200,13 +200,15 @@ const RankCard: React.FC<{
 export const GridBody: React.FC<BodyProps & {
     onPlaySong?: (song: SongResult, queue: SongResult[]) => void;
     onEnqueue?: (song: SongResult) => void;
-}> = ({ items, keys, onSelect, onPlaySong, onEnqueue }) => (
+    /** 首页的第一项做大卡；之后每页全是等大卡 */
+    leadFirst?: boolean;
+}> = ({ items, keys, onSelect, onPlaySong, onEnqueue, leadFirst = true }) => (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((item, index) => (
             <RankCard
                 key={keys[index] ?? index}
                 item={item}
-                large={index === 0}
+                large={leadFirst && index === 0}
                 onSelect={() => onSelect(item)}
                 {...(onPlaySong ? { onPlaySong } : {})}
                 {...(onEnqueue ? { onEnqueue } : {})}
