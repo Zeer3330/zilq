@@ -4114,10 +4114,11 @@ export interface FoliumSourceExploreSection {
     /**
      * How the host draws the section (optional, additive): 'lead' opens the page with one entry large
      * and the others listed beside it, 'lead-grid' is that first entry large with the others in a grid,
-     * 'row' is a row of equal cards, 'solo' a single band.
+     * 'row' is a row of equal cards, 'row-fit' fills the width with playlist cards, 'song-grid' draws a
+     * section of songs as an equal-sized two-column grid (eight a page), 'solo' a single band.
      * Left out, the host decides: the page's first section is the lead, a single entry makes a band.
      */
-    form?: 'lead' | 'lead-grid' | 'row' | 'row-fit' | 'solo';
+    form?: 'lead' | 'lead-grid' | 'row' | 'row-fit' | 'song-grid' | 'solo';
 }
 
 /** Folium 2: a recommendation page. */
@@ -4128,6 +4129,12 @@ export interface FoliumSourceExplorePage {
     nextCursor?: string;
     /** "Refresh" reads the page anew. */
     refreshReadsAnew?: boolean;
+    /**
+     * The sections stand in the order this page gives them, read after read: the app re-orders
+     * none of them by the order it remembers from an earlier read. For a page whose own order is
+     * the rule (its sections are the same headings in the same places every time).
+     */
+    keepsOrder?: boolean;
 }
 
 /** Folium 2: `explore@1`, the source's own recommendation page. */

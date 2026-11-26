@@ -23,7 +23,7 @@ import '../../dev/probes/accountBehavior/probeApi';
 // 登录、切换、退出登录都在共用的登录窗口里（src/components/login：App 挂一个 LoginHost，探针照着挂；窗口左边是平台那一列
 // `listbox "Online music provider"`，右边是选中那一行的账号 / 登录）。各 suite 只是进这个窗口的门不同，用例按 suite 参数化的
 // 就是这道门，集中在下面的驱动里：
-// - grid：右下角的切换器（data-testid="online-provider-switcher"）只是一个按钮，点了打开登录窗口、开在正在用的平台上；
+// - grid：右下角的切换器（data-testid="online-provider-switcher"）的头像按钮点了打开登录窗口；指针停在头像上会向上滚出其余已登录平台的头像（角上带各自平台记号），点一个直接切过去并进该平台的探索页；
 //   当前平台未登录时首页还有一个「Login」按钮，打开窗口但不替用的人选平台。选一行：已登录 / 不用登录的平台给「Switch to …」，
 //   未登录的平台当场开始登录。全部用鼠标点。
 // - tui：首页在线页签的平台列表（未登录时就是页签内容，已登录时 F2 打开），用按键（↑↓ / Home 移动、Enter 选、Delete 登出）。

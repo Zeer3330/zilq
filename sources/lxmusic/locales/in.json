@@ -4,7 +4,7 @@
         "short": "LX"
     },
     "availability": {
-        "noScript": "Belum ada skrip sumber kustom yang diimpor. Jalankan “LX Music Source: Impor skrip sumber kustom…” dari palet perintah."
+        "noScript": "Belum ada skrip sumber kustom yang diimpor. Jalankan “LX Music Source: Impor skrip sumber kustom…” (berkas) atau “LX Music Source: Impor skrip sumber kustom dari tautan” (alamat) dari palet perintah."
     },
     "platform": {
         "kw": "Kuwo",
@@ -31,7 +31,9 @@
             "no-platform": "Skrip tidak menyatakan dukungan untuk Kuwo, Kugou, QQ Music, maupun NetEase",
             "too-many": "Terlalu banyak skrip: hapus satu sebelum mengimpor lagi",
             "load-failed": "Skrip tidak berjalan (tidak melaporkan platform yang didukungnya)",
-            "unreadable": "Berkas tidak dapat dibaca"
+            "unreadable": "Berkas tidak dapat dibaca",
+            "invalid-url": "Alamat skrip tidak benar: harus tautan http(s)",
+            "download-failed": "Skrip gagal diunduh: periksa alamat dan jaringan; untuk alamat GitHub, coba aktifkan mirror"
         }
     },
     "select": {

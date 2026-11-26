@@ -1,6 +1,6 @@
 import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, History, ListPlus, Music2, NotebookPen, Play, Star, Tag, Trash2 } from 'lucide-react';
+import { Check, History, ListEnd, ListPlus, Music2, NotebookPen, Play, Star, Tag, Trash2 } from 'lucide-react';
 import type { SongResult } from '../../../types';
 import { forgetPlays, type RecentPlay } from '../home/explore/recentPlays';
 import { collectToScratchpad, useScratchpadStore } from '../../../stores/useScratchpadStore';
@@ -24,6 +24,7 @@ import { PHOTO_SPACING } from './canvasLayout';
 import type { ScratchpadPlayback } from './ScratchpadHost';
 import { SCRATCHPAD_TILT_DEG } from './scratchpadTilt';
 import ScratchpadShape from './ScratchpadShape';
+import ScratchpadLikeButton from './ScratchpadLikeButton';
 
 // src/components/app/scratchpad/ScratchpadHistory.tsx
 // 速记簿的第二页：播放历史。最近七天在这台设备上放过的歌（Folia 自己的播放记录 recentPlays：在线平台、本地、
@@ -55,16 +56,16 @@ const HistoryRow: React.FC<HistoryRowProps> = memo(({ song, collected, timeLabel
     const coverUrl = scratchpadCoverUrl(song, 96);
     const playLabel = t('scratchpad.play');
     const buttons = [
-        { id: 'enqueue', label: t('scratchpad.enqueue'), icon: ListPlus, run: () => playback.enqueue(song), disabled: false },
+        { id: 'play-next', label: t('scratchpad.playNext'), icon: ListEnd, run: () => playback.playNext(song), disabled: false },
+        ...(canOpenPlaylistPickerFor(song)
+            ? [{ id: 'save-to-playlist', label: t('scratchpad.addToPlaylist'), icon: ListPlus, run: () => openAddSongsToPlaylist([song]), disabled: false }]
+            : []),
         collected
             ? { id: 'collected', label: t('scratchpad.alreadyInOne'), icon: Check, run: () => undefined, disabled: true }
             : { id: 'collect', label: t('scratchpad.collect'), icon: NotebookPen, run: () => collectToScratchpad([song], { label: t('scratchpad.originHistory') }), disabled: false },
-        ...(canOpenPlaylistPickerFor(song)
-            ? [{ id: 'save-to-playlist', label: t('playlist.saveToPlaylist'), icon: Star, run: () => openAddSongsToPlaylist([song]), disabled: false }]
-            : []),
     ];
     return (
-        <li className="scratchpad-row" data-scratchpad-history-key={getPlaybackSongKey(song)}>
+        <li className="scratchpad-row has-like" data-scratchpad-history-key={getPlaybackSongKey(song)}>
             <span className="scratchpad-cover scratchpad-photo" aria-hidden="true">
                 {coverUrl && !coverFailed
                     ? <img src={coverUrl} alt="" loading="lazy" decoding="async" onError={() => setCoverFailed(true)} />
@@ -103,6 +104,8 @@ const HistoryRow: React.FC<HistoryRowProps> = memo(({ song, collected, timeLabel
                     </button>
                 ))}
             </span>
+            {/* 常驻的收藏红心，固定在行尾最右。 */}
+            <ScratchpadLikeButton song={song} />
         </li>
     );
 });

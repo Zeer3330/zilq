@@ -13,8 +13,8 @@ import { OWN_SECTION_IDS, listenedSongsOf, useOwnExploreSections } from './ownSe
 // src/components/app/home/explore/ExploreSurface.tsx
 // The explore tab of the home screen, as sections one under another. A section is the same
 // thing wherever it comes from (`OmniExploreSection`), and comes from one of two places:
-//  - the app's own sections (ownSections.ts), made of what was played here: they stand first,
-//    are the same under every provider, and are shown whatever state the provider's page is in
+//  - the app's own section (ownSections.ts), made of what was played here: it stands first,
+//    is the same under every provider, and is shown whatever state the provider's page is in
 //    (being read, not read, empty), with that state under them;
 //  - the active provider's recommendation page (useExploreFeedStore, behind it the provider's
 //    `OnlineExploreProvider`). Reaching the end of the list reads the page's further sections.
@@ -136,7 +136,7 @@ export const ExploreSurface: React.FC<ExploreSurfaceProps> = ({ providerId, acco
                     className="group pointer-events-none absolute inset-x-0 top-2 z-10"
                     style={{ paddingRight: barWidth }}
                 >
-                    <div className="mx-auto flex w-full max-w-7xl justify-end px-4 md:px-8">
+                    <div className="page-measure mx-auto flex w-full justify-end px-4 md:px-8">
                         <button
                             type="button"
                             data-explore-refresh
@@ -168,7 +168,7 @@ export const ExploreSurface: React.FC<ExploreSurfaceProps> = ({ providerId, acco
                 className="h-full w-full overflow-y-auto"
                 style={{ maskImage: 'linear-gradient(to bottom, transparent, black var(--ex-top-fade, 0px))' }}
             >
-                <div className="mx-auto w-full max-w-7xl px-4 pb-12 pt-2 md:px-8">
+                <div className="page-measure mx-auto w-full px-4 pb-12 pt-2 md:px-8">
                     {sections.length === 0 ? (
                         // No section to show: the state of the provider's page stands alone.
                         isLoading ? (

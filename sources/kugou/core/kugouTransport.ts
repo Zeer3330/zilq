@@ -23,6 +23,10 @@ export const KUGOU_OPERATIONS = [
     'playlist_del', 'playlist_tracks_add', 'playlist_tracks_del',
     // 探索页（fork）：榜单列表 / 榜单曲目 / 今日推荐（bridge 特判直连 gateway）
     'rank_list', 'rank_audio', 'explore_recommend',
+    // 探索页的个性化卡：经典怀旧金曲、热门好歌精选、新歌速递、主题歌单、相似歌曲。
+    'top_card', 'top_song', 'theme_music', 'theme_music_detail', 'audio_related', 'playlist_similar',
+    // 探索页（fork）：曲风盲盒（无需 card_id，动态给标题的一组歌曲栏）。
+    'top_tag_card_youth',
 ] as const;
 
 export type KugouOperation = typeof KUGOU_OPERATIONS[number];
@@ -76,6 +80,14 @@ const ENDPOINTS: Record<KugouOperation, string> = {
     rank_list: '/rank/list',
     rank_audio: '/rank/audio',
     explore_recommend: '/special/recommend',
+    top_card: '/top/card',
+    top_song: '/top/song',
+    theme_music: '/theme/music',
+    theme_music_detail: '/theme/music/detail',
+    audio_related: '/audio/related',
+    playlist_similar: '/playlist/similar',
+    // 探索页（fork）：曲风盲盒。网页版经 KuGouMusicApi 代理同名路由；桌面版走 bridge。
+    top_tag_card_youth: '/top/tag_card_youth',
 };
 
 const isDeviceVerificationRequired = (body: any): boolean => {

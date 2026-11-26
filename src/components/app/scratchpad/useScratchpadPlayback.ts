@@ -3,6 +3,7 @@ import type { SongResult } from '../../../types';
 import type { PlaybackNavigationOptions } from '../../../types/appPlayback';
 import { usePlaybackStore } from '../../../stores/usePlaybackStore';
 import { createLibraryPlaybackPort } from '../../../library/app/createLibraryPlaybackPort';
+import { playNextInQueue } from '../../../services/playback/explorePlayback';
 import type { HomeSurfaceProps } from '../home/homeSurfaceTypes';
 import type { ScratchpadPlayback, ScratchpadQueuePort } from './ScratchpadHost';
 
@@ -18,6 +19,7 @@ export const useScratchpadPlayback = (
     const port = createLibraryPlaybackPort(surfaceProps);
     return {
         playNow,
+        playNext: playNextInQueue,
         enqueue: port.enqueueTrack,
         enqueueAll: songs => {
             port.enqueueAll(songs);

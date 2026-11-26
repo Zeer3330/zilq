@@ -77,6 +77,7 @@ import { Album, Artist, LyricData, Theme, PlayerState, SongResult, ReplayGainMod
 import type { LocalSong } from './types';
 import { getLocalSongArrayBuffer } from './services/localMusicService';
 import { registerLocalTrackFileReader } from './services/analysis/trackAudio';
+import { registerExplorePlayback } from './services/playback/explorePlayback';
 import type { MediaId } from './types/onlineMusic';
 import { resolveSongCatalogRef } from './services/onlineMusic/catalogRefs';
 import { omni } from './services/onlineMusic/omni';
@@ -145,6 +146,7 @@ import { useSongThemeAutoGeneration } from './hooks/useSongThemeAutoGeneration';
 import { useThemeController } from './hooks/useThemeController';
 import { useOnlineSongMetadataHydration } from './hooks/useOnlineSongMetadataHydration';
 import { isLibrarySearchCollection, resolveCommandPaletteSearchSource, resolveSearchSource, type SearchCollectionResult, useSearchNavigationStore } from './stores/useSearchNavigationStore';
+import { useLibraryHomeSurfaceStore } from './library/core/home/useLibraryHomeSurfaceStore';
 import { useOnlineProviderAccountStore } from './stores/useOnlineProviderAccountStore';
 import { useShallow } from 'zustand/react/shallow';
 import { clampMediaVolume, toSafeRemoteUrl } from './utils/appPlaybackHelpers';
@@ -739,6 +741,15 @@ export default function App() {
         popCollectionTo,
         backCollection,
     } = useAppNavigation();
+    // 右下角音源切换器选中平台后走这里：先让当前 suite 的页签条切到探索，再回首页。
+    // 和命令面板的 home-explore 是同一条规则（surface 的 tabs 在就交给它，否则落回 store）。
+    const openExploreTab = useCallback(() => {
+        // 先让当前 suite 的页签条切过去（顺带关掉模组首页）；无论它当时有没有句柄，都把 store 写到探索，
+        // 免得切换平台后仍停在歌单这条旧记忆上。
+        useLibraryHomeSurfaceStore.getState().tabs?.setTab('explore');
+        setHomeViewTab('explore');
+        navigateToHome();
+    }, [navigateToHome, setHomeViewTab]);
     const reduceLatticeMotion = useReducedMotionFor('lattice');
     const visualizerAroundWall = useVisualizerAroundWall();
 
@@ -1122,6 +1133,22 @@ export default function App() {
         registerLocalTrackFileReader(getLocalStemBytes);
         return () => registerLocalTrackFileReader(null);
     }, [getLocalStemBytes]);
+
+    // 探索页歌曲栏的播放桥：把整栏插入队列并从第一首播起、插队播放交给这里的控制器（下一首播放桥内自己处理）。
+    // 先用 addOnlineSongsToQueue 按用户的加入队列位置插入整栏，再把第一首交给 handleQueueAddAndPlay——
+    // 它发现这首歌已在队列里就原地播（queueForPlayingNow 的第一个分支），不会重复插入。
+    useEffect(() => {
+        registerExplorePlayback(
+            songs => {
+                const inserted = addOnlineSongsToQueue(songs);
+                // 即便整栏都已在同一队列里（重复点）也从第一首播起——queueForPlayingNow 会让它原地播、不重复插入。
+                if (songs.length > 0) handleQueueAddAndPlay(songs[0]!);
+                return inserted;
+            },
+            song => handleQueueAddAndPlay(song),
+        );
+        return () => registerExplorePlayback(() => 0, () => {});
+    }, [addOnlineSongsToQueue, handleQueueAddAndPlay]);
 
     // mpv is not one of the two decks a blend needs: off while this song or the next one plays on HiFi.
     const hifiBlocksAutomix = useHifiAutomixGate();
@@ -2786,6 +2813,7 @@ export default function App() {
                             model={homeModel}
                             isHomeFullyHidden={isHomeFullyHidden && !wallHandoff.keepsHome}
                             isInteractive={shouldShowHomeSurface}
+                            onOpenExploreTab={openExploreTab}
                         />
                     ) : null}
                 </motion.div>
@@ -2956,6 +2984,8 @@ export default function App() {
                 isOpen={commandPalette.isOpen}
                 matches={commandPalette.matches}
                 pinnedCommands={commandPalette.pinnedCommands}
+                favoriteCommands={commandPalette.favoriteCommands}
+                favoriteCommandIds={commandPalette.favoriteCommandIds}
                 query={commandPalette.query}
                 theme={theme}
                 onActiveCommandChange={commandPalette.setActiveCommand}
@@ -2969,6 +2999,8 @@ export default function App() {
                 onExecuteActive={commandPalette.executeActive}
                 onExecuteMatch={commandPalette.executeMatch}
                 onExecutePinnedCommand={commandPalette.executePinnedCommand}
+                onToggleFavorite={(command) => commandPalette.toggleFavoriteCommand(command.id)}
+                onRemoveFavorite={commandPalette.removeFavoriteCommand}
                 onQueryChange={commandPalette.setQuery}
                 onQueryCommit={commandPalette.commitQuery}
             />

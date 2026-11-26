@@ -1,6 +1,6 @@
 import React from 'react';
 import { List, useListRef, type RowComponentProps } from 'react-window';
-import { ListEnd, ListMusic, ListPlus, NotebookPen, PanelsTopLeft, Shuffle, Trash2 } from 'lucide-react';
+import { Heart, ListEnd, ListMusic, ListPlus, NotebookPen, PanelsTopLeft, Play, Shuffle, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { SongResult } from '../../types';
 import TextInputDialog from '../shared/TextInputDialog';
@@ -10,6 +10,10 @@ import { getSongTag, isSongShownUnplayable } from '../../services/onlineMusic/so
 import { getSongArtistLabel } from '../../services/onlineMusic/songMetadata';
 import { getPlaybackSongKey } from '../../utils/appPlaybackGuards';
 import { queueIndexOfKey } from '../../utils/playbackNeighbors';
+import { useUnifiedSongLike } from '../../hooks/useUnifiedSongLike';
+import { pressUnifiedSongLike } from '../../services/songLike/unifiedSongLike';
+import { canOpenPlaylistPickerFor, openAddSongsToPlaylist } from '../../stores/useAddToPlaylistStore';
+import { collectToScratchpad } from '../../stores/useScratchpadStore';
 import { EmptyState } from './shell/EmptyState';
 import { PanelIconButton } from './shell/PanelIconButton';
 
@@ -17,8 +21,9 @@ import { PanelIconButton } from './shell/PanelIconButton';
 // The panel's queue tab: a line with the number of songs and the queue's own buttons, then the
 // queue as a list that scrolls inside itself. The list is as tall as its rows, seven and a half
 // of them at most, and lower where the window leaves less (--pn-tab-room, from the panel's frame);
-// while more rows follow it fades at the bottom. A row plays its song; its three actions show
-// under the pointer and when the keyboard reaches them.
+// while more rows follow it fades at the bottom. A row plays its song; the heart stays at its right
+// end, and the rest of the actions (play, play next, save to playlist, scratchpad, remove) show
+// under the pointer over a gradient that keeps the title readable.
 
 const ROW_PX = 48;
 /** The line above the list. */
@@ -52,12 +57,17 @@ type QueueRowProps = {
     currentSongKey: string | null;
     onPlaySong: QueueTabProps['onPlaySong'];
     onMoveSongToNext: QueueTabProps['onMoveSongToNext'];
-    onMoveSongToEnd: QueueTabProps['onMoveSongToEnd'];
     onRemoveSong: QueueTabProps['onRemoveSong'];
     labels: {
         unavailable: string;
         video: string;
+        play: string;
         playNext: string;
+        saveToPlaylist: string;
+        collect: string;
+        queueOrigin: string;
+        like: string;
+        unlike: string;
         moveToEnd: string;
         remove: string;
     };
@@ -72,7 +82,6 @@ const QueueRow = ({
     currentSongKey,
     onPlaySong,
     onMoveSongToNext,
-    onMoveSongToEnd,
     onRemoveSong,
     labels,
 }: RowComponentProps<QueueRowProps>): React.ReactElement => {
@@ -80,6 +89,16 @@ const QueueRow = ({
     const isActive = currentSongKey === getPlaybackSongKey(song);
     const isUnavailable = isSongShownUnplayable(song);
     const tag = getSongTag(song, labels);
+    const liked = useUnifiedSongLike(song);
+    const actions: Array<{ id: string; label: string; icon: typeof Play; run: () => void }> = [
+        { id: 'play', label: labels.play, icon: Play, run: () => onPlaySong(song, playQueue) },
+        { id: 'play-next', label: labels.playNext, icon: ListEnd, run: () => onMoveSongToNext(index) },
+        ...(canOpenPlaylistPickerFor(song)
+            ? [{ id: 'save-to-playlist', label: labels.saveToPlaylist, icon: ListPlus, run: () => openAddSongsToPlaylist([song]) }]
+            : []),
+        { id: 'collect', label: labels.collect, icon: NotebookPen, run: () => collectToScratchpad([song], { label: labels.queueOrigin }) },
+        { id: 'remove', label: labels.remove, icon: Trash2, run: () => onRemoveSong(index) },
+    ];
 
     return (
         <div
@@ -87,7 +106,7 @@ const QueueRow = ({
             onClick={() => onPlaySong(song, playQueue)}
             data-active={isActive}
             {...ariaAttributes}
-            className={`st-t-fast group flex cursor-pointer items-center rounded-lg pl-3 pr-1.5 transition-colors ${isActive ? 'bg-[var(--st-fill)]' : 'hover:bg-[var(--st-fill)] focus-within:bg-[var(--st-fill)]'}`}
+            className={`st-t-fast group relative flex cursor-pointer items-center rounded-lg pl-3 pr-9 transition-colors ${isActive ? 'bg-[var(--st-fill)]' : 'hover:bg-[var(--st-fill)] focus-within:bg-[var(--st-fill)]'}`}
         >
             {isActive && <span aria-hidden className="absolute inset-y-3.5 left-0 w-[3px] rounded-r-sm bg-[var(--st-accent)]" />}
             <div className={`min-w-0 flex-1 ${isUnavailable ? 'opacity-55' : ''}`}>
@@ -101,15 +120,11 @@ const QueueRow = ({
                 </div>
                 <div className="truncate text-xs leading-[17px] text-[color:var(--st-t3)]">{getSongArtistLabel(song)}</div>
             </div>
-            {/* No width until the pointer or the keyboard is on the row, so a long name has the whole row. Tab changes the panel's tab, so the keyboard does not walk into a row: the actions are the pointer's, as before. */}
-            <div className="st-t-fast flex w-0 shrink-0 items-center gap-0.5 overflow-hidden opacity-0 transition-opacity group-focus-within:ml-2 group-focus-within:w-auto group-focus-within:opacity-100 group-hover:ml-2 group-hover:w-auto group-hover:opacity-100">
-                {[
-                    { label: labels.playNext, icon: ListPlus, action: onMoveSongToNext },
-                    { label: labels.moveToEnd, icon: ListEnd, action: onMoveSongToEnd },
-                    { label: labels.remove, icon: Trash2, action: onRemoveSong },
-                ].map(({ label, icon: Icon, action }) => (
+            {/* 悬浮功能组：左边一段渐变压住歌名，右边给常驻红心留位。顺序与速记簿队列一致。 */}
+            <div className="st-t-fast pointer-events-none absolute inset-y-0 right-7 flex items-center gap-0.5 bg-gradient-to-l from-[var(--st-fill)] via-[var(--st-fill)] to-transparent pl-6 opacity-0 transition-opacity group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100">
+                {actions.map(({ id, label, icon: Icon, run }) => (
                     <PanelIconButton
-                        key={label}
+                        key={id}
                         size="s"
                         label={label}
                         onClick={(event) => {
@@ -117,12 +132,28 @@ const QueueRow = ({
                             if (event.detail > 0) {
                                 event.currentTarget.blur();
                             }
-                            action(index);
+                            run();
                         }}
                     >
                         <Icon size={15} />
                     </PanelIconButton>
                 ))}
+            </div>
+            {/* 和播放器、探索页同一颗红心，固定钉在行尾最右；悬浮功能组在它左边收住。 */}
+            <div className="absolute inset-y-0 right-0 flex items-center">
+                <PanelIconButton
+                    size="s"
+                    label={liked ? labels.unlike : labels.like}
+                    pressed={liked}
+                    style={liked ? { color: 'var(--pn-like)' } : undefined}
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        if (event.detail > 0) event.currentTarget.blur();
+                        pressUnifiedSongLike(song);
+                    }}
+                >
+                    <Heart size={15} fill={liked ? 'currentColor' : 'none'} aria-hidden="true" />
+                </PanelIconButton>
             </div>
         </div>
     );
@@ -136,7 +167,6 @@ const QueueTab: React.FC<QueueTabProps> = ({
     shouldScrollToCurrent = false,
     onShuffle,
     onRemoveSong,
-    onMoveSongToEnd,
     onMoveSongToNext,
     canSavePlaylist = false,
     onOpenLattice,
@@ -163,18 +193,22 @@ const QueueTab: React.FC<QueueTabProps> = ({
         currentSongKey,
         onPlaySong,
         onMoveSongToNext,
-        onMoveSongToEnd,
         onRemoveSong,
         labels: {
             unavailable: t('status.songUnavailableTag'),
             video: t('status.songVideoTag'),
+            play: t('player.play'),
             playNext: t('queue.playNext'),
+            saveToPlaylist: t('playlist.saveToPlaylist'),
+            collect: t('scratchpad.collect'),
+            queueOrigin: t('scratchpad.originQueue'),
+            like: t('player.like'),
+            unlike: t('player.unlike'),
             moveToEnd: t('queue.moveToEnd'),
             remove: t('queue.remove'),
         },
     }), [
         currentSongKey,
-        onMoveSongToEnd,
         onMoveSongToNext,
         onPlaySong,
         onRemoveSong,

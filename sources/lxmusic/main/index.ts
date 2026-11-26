@@ -12,8 +12,8 @@ import { hostnameBlockReason } from './egressGuard.ts';
 import { createLxSandbox, SANDBOX_PARTITION } from './sandboxHost.ts';
 import type { LxSandboxScript } from './sandboxHost.ts';
 import {
-    createScriptLibrary, isLxPlatform, LxImportError, MAX_SCRIPT_BYTES, normalizeLxScript, parseLxHeader,
-    sanitizeDeclaredSources, validateLxScript,
+    createScriptLibrary, downloadAddressFor, isLxPlatform, LxImportError, MAX_SCRIPT_BYTES, normalizeLxScript,
+    parseLxHeader, parseScriptAddress, sanitizeDeclaredSources, validateLxScript,
 } from './scripts.ts';
 import type { LxScriptRecord } from './scripts.ts';
 
@@ -125,6 +125,65 @@ export default function activate(api: FoliumSourceMainApi): void {
         };
     };
 
+    /**
+     * 脚本原文 → 校验 → 沙箱里跑一遍 → 入库。选文件和从链接下载共用这一段，只是原文与文件名怎么来的不同。
+     */
+    const importScriptText = async (raw: string, fileName: string) => {
+        const code = normalizeLxScript(raw);
+        validateLxScript(code);
+        const record: LxScriptRecord = {
+            id: crypto.randomUUID(),
+            info: parseLxHeader(code, fileName.replace(/\.[^.]+$/, '')),
+            sources: {},
+            importedAt: Date.now(),
+            fileName,
+        };
+        // 先在沙箱里跑一遍：它得声明自己支持哪几家，才算一个能用的脚本。
+        let declared: unknown;
+        try {
+            declared = await sandbox.load({ id: record.id, code, info: record.info });
+        } catch (error) {
+            sandbox.destroy();
+            throw new LxImportError('load-failed', error instanceof Error ? error.message : String(error));
+        }
+        record.sources = sanitizeDeclaredSources(declared);
+        if (Object.keys(record.sources).length === 0) {
+            sandbox.destroy();
+            throw new LxImportError('no-platform');
+        }
+        try {
+            await library.add(record, code);
+        } catch (error) {
+            sandbox.destroy();
+            throw error;
+        }
+        return publicState();
+    };
+
+    /** 从地址下载脚本原文；非 2xx、超时、超过大小上限都换成导入失败的原因。 */
+    const downloadScriptText = async (address: string): Promise<string> => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), CATALOG_TIMEOUT_MS);
+        try {
+            const response = await api.net.fetch(address, {
+                credentials: 'omit',
+                signal: controller.signal,
+                headers: { accept: 'text/plain, application/javascript, */*' },
+            });
+            if (!response.ok) throw new LxImportError('download-failed', `HTTP ${response.status}`);
+            const length = Number(response.headers.get('content-length'));
+            if (Number.isFinite(length) && length > MAX_SCRIPT_BYTES) throw new LxImportError('too-large');
+            const text = await response.text();
+            if (Buffer.byteLength(text, 'utf8') > MAX_SCRIPT_BYTES) throw new LxImportError('too-large');
+            return text;
+        } catch (error) {
+            if (error instanceof LxImportError) throw error;
+            throw new LxImportError('download-failed', error instanceof Error ? error.message : String(error));
+        } finally {
+            clearTimeout(timer);
+        }
+    };
+
     const activeScript = async (): Promise<{ script: LxSandboxScript; record: LxScriptRecord }> => {
         const { active } = await library.state();
         const code = active ? await library.code(active.id) : null;
@@ -168,36 +227,20 @@ export default function activate(api: FoliumSourceMainApi): void {
             } catch (error) {
                 throw error instanceof LxImportError ? error : new LxImportError('unreadable');
             }
-            const code = normalizeLxScript(raw);
-            validateLxScript(code);
-            const fileName = path.basename(file).slice(0, 120);
-            const record: LxScriptRecord = {
-                id: crypto.randomUUID(),
-                info: parseLxHeader(code, fileName.replace(/\.[^.]+$/, '')),
-                sources: {},
-                importedAt: Date.now(),
-                fileName,
-            };
-            // 先在沙箱里跑一遍：它得声明自己支持哪几家，才算一个能用的脚本。
-            let declared: unknown;
+            return importScriptText(raw, path.basename(file).slice(0, 120));
+        },
+
+        /** 「从链接导入」：地址 →（GitHub 可走镜像）下载 → 与选文件同一条入库路径。 */
+        async importScriptFromUrl(address: unknown, mirror: unknown) {
+            const url = parseScriptAddress(address);
+            const raw = await downloadScriptText(downloadAddressFor(url, mirror === true));
+            // 文件名只是给人看的：地址的最后一段，解不出来的百分号编码就原样留着。
+            const last = url.pathname.split('/').filter(Boolean).pop() ?? '';
+            let name = last;
             try {
-                declared = await sandbox.load({ id: record.id, code, info: record.info });
-            } catch (error) {
-                sandbox.destroy();
-                throw new LxImportError('load-failed', error instanceof Error ? error.message : String(error));
-            }
-            record.sources = sanitizeDeclaredSources(declared);
-            if (Object.keys(record.sources).length === 0) {
-                sandbox.destroy();
-                throw new LxImportError('no-platform');
-            }
-            try {
-                await library.add(record, code);
-            } catch (error) {
-                sandbox.destroy();
-                throw error;
-            }
-            return publicState();
+                name = decodeURIComponent(last);
+            } catch { /* 留原样 */ }
+            return importScriptText(raw, (name || 'script.js').slice(0, 120));
         },
 
         async selectScript(id: unknown) {

@@ -44,11 +44,16 @@ const PANEL_SLIM_HEIGHT = 28;
 
 /** 左缘面板：宽 min(368px, 窗口宽 − 24px)（与 scratchpad.css 的 --scratchpad-width 一致）。 */
 export const panelWidthFor = (viewWidth: number) => Math.min(368, viewWidth - 24);
-/** 面板顶上那条信息条：离窗口顶 40px（让开标题栏），64px 高；纸都比面板宽 36px，探出面板。 */
-export const PANEL_BAND_TOP = 40;
+/**
+ * 面板的上下留白（scratchpad.css 的 .scratchpad-drawer.is-panel top / bottom，2026-11-26 用户要的：
+ * 不再从窗口顶贴到底）。纸条坐标改为相对面板本身算，面板是它们的定位父级。
+ */
+export const PANEL_DRAWER_INSET_Y = 64;
+/** 面板顶上那条信息条：离面板顶 12px，64px 高；纸条不再探出面板（原来宽 36px，用户要收回）。 */
+export const PANEL_BAND_TOP = 12;
 export const PANEL_BAND_HEIGHT = 64;
-const PANEL_PROTRUDE = 36;
-/** 面板底部三格细纸带的上沿离窗口底边多远（从上往下；隔 6px，最下面一格离底边 16px）。 */
+const PANEL_PROTRUDE = 0;
+/** 面板底部三格细纸带的上沿离面板底边多远（从上往下；隔 6px，最下面一格离底边 16px）。 */
 const PANEL_SLIM_FROM_BOTTOM = [112, 78, 44] as const;
 /** 面板下面那一页给细纸带让出来的高度（scratchpad.css 的 .scratchpad-sheet 底边距）。 */
 export const PANEL_SLIM_ROOM = PANEL_SLIM_FROM_BOTTOM[0];
@@ -58,11 +63,12 @@ export const PANEL_SLIM_ROOM = PANEL_SLIM_FROM_BOTTOM[0];
  */
 export const PANEL_SLIM_SHIFT = 160;
 
-/** 面板里一条纸的框（窗口坐标）：slot 是 'band'（顶上那条）或细纸带的第几格（0 最上）。 */
+/** 面板里一条纸的框（面板内坐标，面板上下各离窗口边 PANEL_DRAWER_INSET_Y）：slot 是 'band'（顶上那条）或细纸带的第几格（0 最上）。 */
 export const panelPaperFrame = (slot: 'band' | number, viewWidth: number, viewHeight: number): PaperFrame => {
     const width = panelWidthFor(viewWidth) + PANEL_PROTRUDE;
     if (slot === 'band') return { top: PANEL_BAND_TOP, left: 0, width, height: PANEL_BAND_HEIGHT };
-    return { top: viewHeight - PANEL_SLIM_FROM_BOTTOM[Math.max(0, Math.min(PANEL_SLIM_FROM_BOTTOM.length - 1, slot))], left: 0, width, height: PANEL_SLIM_HEIGHT };
+    const panelHeight = viewHeight - PANEL_DRAWER_INSET_Y * 2;
+    return { top: panelHeight - PANEL_SLIM_FROM_BOTTOM[Math.max(0, Math.min(PANEL_SLIM_FROM_BOTTOM.length - 1, slot))], left: 0, width, height: PANEL_SLIM_HEIGHT };
 };
 
 /** 窗口的宽高（跟着窗口变）。 */

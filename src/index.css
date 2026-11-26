@@ -462,3 +462,30 @@ html[data-click-through='active'] body .click-through-interactive * {
     animation: none;
     opacity: 0.9;
 }
+
+/* ---- 内容的宽度：跟着窗口走，宽屏不再只占中间一条 -------------------------------
+   在线探索首页、搜索页和本地网格首页的内容原本卡在 1280 / 1024，窗口开到 2560 时两侧空出
+   一半。这里改成台阶式放宽：界面元素本身不变大，只是容器跟着窗口变宽，行内自适应排版（推荐
+   歌单的 row-fit、歌单/歌曲网格）会自己多排几列，同样一条内容在大屏上少翻页。
+   挡位与窗口的 CSS 宽度对齐（高清屏按缩放后的逻辑宽度算），和 Tailwind 断点同一个思路。 */
+.page-measure {
+    max-width: 1280px;
+}
+.page-measure-sm {
+    max-width: 1024px;
+}
+
+@media (min-width: 1536px) {
+    .page-measure { max-width: 1440px; }
+    .page-measure-sm { max-width: 1152px; }
+}
+
+@media (min-width: 1800px) {
+    .page-measure { max-width: 1680px; }
+    .page-measure-sm { max-width: 1320px; }
+}
+
+@media (min-width: 2100px) {
+    .page-measure { max-width: 1920px; }
+    .page-measure-sm { max-width: 1440px; }
+}

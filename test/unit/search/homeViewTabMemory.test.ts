@@ -32,19 +32,19 @@ describe('home view tab memory', () => {
         expect((await loadStore()).getState().homeOnlineTab).toBe('albums');
     });
 
-    it('and on the playlists when the stored page is in another group', async () => {
+    it('and on explore when the stored page is in another group', async () => {
         localStorage.setItem('last_home_view_tab', 'local');
         const store = await loadStore();
         expect(store.getState().homeViewTab).toBe('local');
-        expect(store.getState().homeOnlineTab).toBe('playlist');
+        expect(store.getState().homeOnlineTab).toBe('explore');
     });
 
-    it('an unknown stored value falls back to the playlists', async () => {
+    it('an unknown stored value falls back to explore', async () => {
         localStorage.setItem('last_home_view_tab', 'somewhere');
         localStorage.setItem('last_home_online_tab', 'local');
         const store = await loadStore();
-        expect(store.getState().homeViewTab).toBe('playlist');
-        expect(store.getState().homeOnlineTab).toBe('playlist');
+        expect(store.getState().homeViewTab).toBe('explore');
+        expect(store.getState().homeOnlineTab).toBe('explore');
     });
 
     it('remembers the online page across a visit to another group, and keeps the Folia page', async () => {

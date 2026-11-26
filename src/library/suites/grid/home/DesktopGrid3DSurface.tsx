@@ -148,13 +148,13 @@ export const DesktopGrid3DSurface: React.FC<DesktopGrid3DSurfaceProps> = ({
 
     return (
         <div data-ponder-page-scope="grid-page" className="w-full h-full min-h-0 flex flex-col justify-center relative">
-            {/* One row under the home header, on the header's own max-w-7xl grid so it shares its
+            {/* One row under the home header, on the header's own page-measure grid so it shares its
                 centre line: the second-level capsule (the map of all cards, then the collection
                 types) sits right under the header's view capsule, the library actions on the right
                 under the search box. The row itself lets clicks through to the grid; only the
                 controls take them. */}
             <div className="pointer-events-none absolute inset-x-0 top-2 z-10">
-                <div className="mx-auto grid w-full max-w-7xl grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 md:px-8">
+                <div className="page-measure mx-auto grid w-full grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 md:px-8">
                     <div />
                     <div className="flex justify-center">
                         {(!isLoading || tabs.length > 0) && (

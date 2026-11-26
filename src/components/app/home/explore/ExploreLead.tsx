@@ -1,8 +1,12 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Play } from 'lucide-react';
+import { Heart, ListEnd, ListPlus, Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { OmniExploreItem } from '../../../../types/onlineMusic';
+import { useUnifiedSongLike } from '../../../../hooks/useUnifiedSongLike';
+import { pressUnifiedSongLike } from '../../../../services/songLike/unifiedSongLike';
+import { canOpenPlaylistPickerFor, openAddSongsToPlaylist } from '../../../../stores/useAddToPlaylistStore';
+import { playNextInQueue, playNowInQueue } from '../../../../services/playback/explorePlayback';
 import { ActionMark, DurationChip, EXPLORE_SERIF, FOCUS_RING, Hairline, Picture, Record, Sheen, Uncovered, MORPH_TITLE, formatDuration, morphSourceOf, scrollChildToStart, useRow, type RowBodyProps } from './ExploreParts';
 import { faceOf } from './exploreFace';
 import { BeatRing, LEVELS_CHIP, Levels, usePlaying, useSound } from './ExplorePlaying';
@@ -33,13 +37,19 @@ const cellOf = (place: number): React.CSSProperties => ({ gridColumn: Math.floor
 const LeadLine: React.FC<{ item: OmniExploreItem; place: number; hasWideSlot: boolean; arrival: Arrival; onSelect: () => void }> = ({ item, place, hasWideSlot, arrival, onSelect }) => {
     const { t } = useTranslation();
     const face = faceOf(item, t);
-    const own = useRef<HTMLButtonElement>(null);
+    const song = item.kind === 'song' ? item.song : null;
+    const own = useRef<HTMLDivElement>(null);
     const playing = usePlaying(item);
+    // 和探索页其他歌曲行、播放器、速记簿同一颗红心：只看 Folia「我喜欢的音乐」。
+    const liked = useUnifiedSongLike(song);
     useSound(own, playing);
+    const action = `grid h-7 w-7 shrink-0 place-items-center rounded-md text-[color:var(--ex-soft)] transition-colors hover:bg-[var(--ex-tint-strong)] hover:text-[color:var(--text-primary)] ${FOCUS_RING}`;
+    const timing = playing
+        ? <Levels className="shrink-0" />
+        : face.durationMs > 0 && <span className="shrink-0 font-mono text-[11px] text-[color:var(--ex-faint)]">{formatDuration(face.durationMs)}</span>;
     return (
-        <motion.button
+        <motion.div
             ref={own}
-            type="button"
             layout={arrival.calm ? false : 'position'}
             transition={{ layout: SETTLE }}
             variants={LINE}
@@ -51,28 +61,83 @@ const LeadLine: React.FC<{ item: OmniExploreItem; place: number; hasWideSlot: bo
             aria-current={playing ? 'true' : undefined}
             title={face.title}
             onClick={onSelect}
-            className={`group flex w-full items-center gap-4 rounded-2xl px-2.5 py-2 text-left transition-colors hover:bg-[var(--ex-tint)] ${FOCUS_RING}`}
+            className={`group/lead-line relative flex w-full cursor-pointer items-center rounded-2xl px-2.5 py-2 text-left transition-colors hover:bg-[var(--ex-tint)]`}
             style={cellOf(place)}
         >
-            <span className={`flex shrink-0 justify-center ${hasWideSlot ? 'w-24' : 'w-[54px]'}`}>
-                <span data-explore-beat className={`relative block h-[54px] overflow-hidden bg-[var(--ex-tint)] ${face.shape === 'wide' ? 'w-24 rounded-xl' : face.shape === 'round' ? 'w-[54px] rounded-full' : 'w-[54px] rounded-xl'}`}>
-                    <Picture url={face.pictureUrl} size={200} className="h-full w-full" />
-                    {item.kind === 'song' && (
-                        <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100">
-                            <Play size={16} fill="currentColor" />
-                        </span>
-                    )}
-                    <Hairline />
+            {/* 封面和歌名仍是一整块可点的播放入口；键盘 Enter/Space 冒泡给上面这一行。 */}
+            <button
+                type="button"
+                className={`flex min-w-0 flex-1 items-center gap-4 pr-[8.5rem] text-left ${FOCUS_RING}`}
+            >
+                <span className={`flex shrink-0 justify-center ${hasWideSlot ? 'w-24' : 'w-[54px]'}`}>
+                    <span data-explore-beat className={`relative block h-[54px] overflow-hidden bg-[var(--ex-tint)] ${face.shape === 'wide' ? 'w-24 rounded-xl' : face.shape === 'round' ? 'w-[54px] rounded-full' : 'w-[54px] rounded-xl'}`}>
+                        <Picture url={face.pictureUrl} size={200} className="h-full w-full" />
+                        {item.kind === 'song' && (
+                            <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-white opacity-0 transition-opacity duration-200 group-hover/lead-line:opacity-100 group-focus-within/lead-line:opacity-100">
+                                <Play size={16} fill="currentColor" />
+                            </span>
+                        )}
+                        <Hairline />
+                    </span>
                 </span>
-            </span>
-            <span className="block min-w-0 flex-1">
-                <span {...MORPH_TITLE} className="block truncate text-sm font-medium">{face.title}</span>
-                {face.subtitle && <span className="mt-0.5 block truncate text-xs text-[color:var(--ex-soft)]">{face.subtitle}</span>}
-            </span>
-            {playing
-                ? <Levels className="shrink-0" />
-                : face.durationMs > 0 && <span className="shrink-0 font-mono text-[11px] text-[color:var(--ex-faint)]">{formatDuration(face.durationMs)}</span>}
-        </motion.button>
+                <span className="block min-w-0 flex-1">
+                    <span {...MORPH_TITLE} className="block truncate text-sm font-medium">{face.title}</span>
+                    {face.subtitle && <span className="mt-0.5 block truncate text-xs text-[color:var(--ex-soft)]">{face.subtitle}</span>}
+                </span>
+            </button>
+            {song ? (
+                <>
+                    {/* 没悬浮时仍显示时长/声波，指上去让位给操作组。 */}
+                    <span className="pointer-events-none absolute right-10 top-1/2 flex -translate-y-1/2 items-center transition-opacity duration-200 group-hover/lead-line:opacity-0 group-focus-within/lead-line:opacity-0">
+                        {timing}
+                    </span>
+                    {/* 指上去才浮出：播放 → 下一首播放 → 加入歌单。不另垫渐变底色，整行共用同一个悬浮底色。 */}
+                    <span className="pointer-events-none absolute right-10 top-1/2 flex -translate-y-1/2 items-center gap-0.5 opacity-0 transition-opacity duration-200 group-hover/lead-line:pointer-events-auto group-hover/lead-line:opacity-100 group-focus-within/lead-line:pointer-events-auto group-focus-within/lead-line:opacity-100">
+                        <button
+                            type="button"
+                            onClick={event => { event.stopPropagation(); playNowInQueue(song); }}
+                            title={t('player.play')}
+                            aria-label={t('player.play')}
+                            className={action}
+                        >
+                            <Play size={15} fill="currentColor" strokeWidth={1.5} />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={event => { event.stopPropagation(); playNextInQueue(song); }}
+                            title={t('queue.playNext')}
+                            aria-label={t('queue.playNext')}
+                            className={action}
+                        >
+                            <ListEnd size={15} strokeWidth={1.8} />
+                        </button>
+                        {canOpenPlaylistPickerFor(song) && (
+                            <button
+                                type="button"
+                                onClick={event => { event.stopPropagation(); openAddSongsToPlaylist([song]); }}
+                                title={t('playlist.saveToPlaylist')}
+                                aria-label={t('playlist.saveToPlaylist')}
+                                className={action}
+                            >
+                                <ListPlus size={15} strokeWidth={1.8} />
+                            </button>
+                        )}
+                    </span>
+                    {/* 常驻最右：只看 Folia 喜爱歌单，点击沿用统一红心语义。 */}
+                    <button
+                        type="button"
+                        onClick={event => { event.stopPropagation(); pressUnifiedSongLike(song); }}
+                        title={t(liked ? 'player.unlike' : 'player.like')}
+                        aria-label={t(liked ? 'player.unlike' : 'player.like')}
+                        aria-pressed={liked}
+                        style={liked ? { color: 'var(--ex-like)' } : undefined}
+                        className={`absolute right-1 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-md transition-colors hover:bg-[var(--ex-tint-strong)] ${FOCUS_RING}`}
+                    >
+                        <Heart size={16} fill={liked ? 'currentColor' : 'none'} />
+                    </button>
+                </>
+            ) : timing}
+        </motion.div>
     );
 };
 

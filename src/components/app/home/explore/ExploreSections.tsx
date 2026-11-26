@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
-import { ChevronLeft, ChevronRight, Loader2, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, Play, Plus } from 'lucide-react';
 import type { SongResult } from '../../../../types';
 import type { OmniCollection, OmniExploreItem, OmniExploreSection } from '../../../../types/onlineMusic';
 import { useReducedMotionFor } from '../../../../hooks/useReducedMotionFor';
@@ -9,6 +9,8 @@ import { LeadBody } from './ExploreLead';
 import { EXPLORE_PILL, EXPLORE_SERIF, keysOf } from './ExploreParts';
 import { FitRowBody, RowBody, SoloBody } from './ExploreRow';
 import { GridBody } from './ExploreGrid';
+import { SongGridBody } from './ExploreSongGrid';
+import { playWholeSection } from '../../../../services/playback/explorePlayback';
 import { RULE, SECTION, TITLE, sectionBase, sectionLeave, type Arrival } from './exploreMotion';
 
 // src/components/app/home/explore/ExploreSections.tsx
@@ -33,11 +35,15 @@ const GRID_PAGE = 9;
 // the row: the last one is never cut off, it turns over with the next page instead.
 const FIT_MIN = 150;
 const FIT_GAP = 20;
+// A 'song-grid' section is a grid of equal song tiles, two columns and four rows a page.
+const SONG_GRID_COLUMNS = 2;
+const SONG_GRID_ROWS = 4;
+const SONG_GRID_PAGE = SONG_GRID_COLUMNS * SONG_GRID_ROWS;
 
 /** How many pages a grid of `count` entries takes. */
 const gridPagesOf = (count: number): number => (count <= GRID_LEAD ? 1 : 1 + Math.ceil((count - GRID_LEAD) / GRID_PAGE));
 
-type Form = 'solo' | 'lead' | 'lead-grid' | 'row' | 'row-fit';
+type Form = 'solo' | 'lead' | 'lead-grid' | 'row' | 'row-fit' | 'song-grid';
 
 interface ShelfProps {
     section: OmniExploreSection;
@@ -62,8 +68,8 @@ interface ShelfProps {
     onLoadMore: (sectionId: string) => void;
 }
 
-// A section: its heading, with "more" beside it where the section has further entries, and
-// under it the entries of the read at hand.
+// A section: its heading, with "more" beside it where the section has further entries (unless it
+// already turns pages with its own arrows), and under it the entries of the read at hand.
 const Shelf: React.FC<ShelfProps> = ({ section, form, batch, arrival, base, leave, enters, isStale, isLoadingMore, pageControls, onSelect, onPlaySong, onEnqueue, onLoadMore }) => {
     const { t } = useTranslation();
     const keys = useMemo(() => keysOf(section.items), [section.items]);
@@ -72,6 +78,7 @@ const Shelf: React.FC<ShelfProps> = ({ section, form, batch, arrival, base, leav
     // once (a plain row scrolls sideways instead, see below).
     const isGrid = form === 'lead-grid';
     const isFit = form === 'row-fit';
+    const isSongGrid = form === 'song-grid';
     const fitBox = useRef<HTMLDivElement | null>(null);
     const [fitWidth, setFitWidth] = useState(0);
     // A row that fits measures itself: how many cards of its smallest width stand in it side by side.
@@ -85,16 +92,25 @@ const Shelf: React.FC<ShelfProps> = ({ section, form, batch, arrival, base, leav
         return () => observer.disconnect();
     }, [isFit]);
     const fitPerPage = Math.max(1, Math.floor((fitWidth + FIT_GAP) / (FIT_MIN + FIT_GAP)));
-    const pages = isGrid ? gridPagesOf(section.items.length) : isFit ? Math.max(1, Math.ceil(section.items.length / fitPerPage)) : 1;
+    const pages = isGrid ? gridPagesOf(section.items.length) : isSongGrid ? Math.max(1, Math.ceil(section.items.length / SONG_GRID_PAGE))
+        : isFit ? Math.max(1, Math.ceil(section.items.length / fitPerPage)) : 1;
+    // A section that turns pages has its own arrows in the heading: it needs no "more" button beside them.
+    const hasPager = (isGrid || isFit || isSongGrid) && pages > 1;
     const [page, setPage] = useState(0);
     // (Another read of the page, or the same section with other entries, opens at its first page again.
     // Depended on by count, not by array identity: a read hands in a new array each time.)
     useEffect(() => { setPage(0); }, [batch, section.items.length, form]);
     const pageAt = Math.min(page, pages - 1);
-    const from = isGrid ? (pageAt === 0 ? 0 : GRID_LEAD + (pageAt - 1) * GRID_PAGE) : isFit ? pageAt * fitPerPage : 0;
-    const to = isGrid ? (pageAt === 0 ? GRID_LEAD : from + GRID_PAGE) : isFit ? from + fitPerPage : section.items.length;
-    const shownItems = isGrid || isFit ? section.items.slice(from, to) : section.items;
-    const shownKeys = isGrid || isFit ? keys.slice(from, to) : keys;
+    const from = isGrid ? (pageAt === 0 ? 0 : GRID_LEAD + (pageAt - 1) * GRID_PAGE) : isSongGrid ? pageAt * SONG_GRID_PAGE
+        : isFit ? pageAt * fitPerPage : 0;
+    const to = isGrid ? (pageAt === 0 ? GRID_LEAD : from + GRID_PAGE) : isSongGrid ? from + SONG_GRID_PAGE
+        : isFit ? from + fitPerPage : section.items.length;
+    const paged = isGrid || isFit || isSongGrid;
+    const shownItems = paged ? section.items.slice(from, to) : section.items;
+    const shownKeys = paged ? keys.slice(from, to) : keys;
+    // 一栏歌曲的「播放全部」：用整栏的歌新建队列，从第一首播起。
+    const songQueue = useMemo(() => (isSongGrid
+        ? section.items.flatMap(item => (item.kind === 'song' ? [item.song] : [])) : []), [isSongGrid, section.items]);
     // The element that scrolls sideways (a band has none), and which of its ends hide further entries.
     const row = useRef<HTMLDivElement | null>(null);
     const [hidden, setHidden] = useState({ before: false, after: false });
@@ -130,15 +146,29 @@ const Shelf: React.FC<ShelfProps> = ({ section, form, batch, arrival, base, leav
                         <motion.span variants={TITLE} custom={arrival} className="block truncate">{section.title}</motion.span>
                     </h2>
                     <motion.span aria-hidden variants={RULE} custom={arrival} data-explore-rule className="ml-1 h-px min-w-6 flex-1 origin-left bg-[var(--ex-line)]" />
-                    {section.moreCursor && (
+                    {section.moreCursor && !hasPager && (
                         <button type="button" data-explore-more disabled={isLoadingMore || isStale} onClick={() => onLoadMore(section.id)} className={`flex h-8 shrink-0 items-center gap-1.5 px-3.5 ${EXPLORE_PILL}`}>
                             {isLoadingMore ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
                             <span>{t('home.exploreMore')}</span>
                         </button>
                     )}
+                    {/* 一栏歌曲的「播放全部」：把整栏歌插进唯一的播放队列（按加入队列设置的位置），不新建队列。 */}
+                    {isSongGrid && songQueue.length > 0 && (
+                        <button
+                            type="button"
+                            data-explore-play-all
+                            disabled={isStale}
+                            onClick={() => playWholeSection(songQueue)}
+                            title={t('playAll')}
+                            aria-label={t('playAll')}
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--text-primary)] text-[color:var(--bg-color)] transition-transform hover:scale-105 disabled:cursor-default disabled:opacity-40 disabled:hover:scale-100"
+                        >
+                            <Play size={16} fill="currentColor" className="translate-x-px" />
+                        </button>
+                    )}
                     {/* A grid or a fitted row turns its pages here: round arrows at the row's end, the same place a
                         row puts its scroll ones. Both are always drawn, greyed out at the ends. */}
-                    {(isGrid || isFit) && pages > 1 && (
+                    {hasPager && (
                         <div data-explore-pager className="ml-1 flex shrink-0 items-center gap-1.5">
                             {([-1, 1] as const).map(direction => (
                                 <button
@@ -187,6 +217,7 @@ const Shelf: React.FC<ShelfProps> = ({ section, form, batch, arrival, base, leav
                             for each read: a provider may name a section of its next page as it named one of this page.) */}
                         {form === 'row' ? <RowBody key={`${batch}:row`} {...body} sectionId={`${section.id}:${batch}:row`} holder={row} fade={fade} onMeasure={measure} />
                             : form === 'row-fit' ? <FitRowBody key={`${batch}:fit:${pageAt}`} {...body} columns={fitPerPage} onPlaySong={onPlaySong} {...(onEnqueue ? { onEnqueue } : {})} />
+                            : form === 'song-grid' ? <SongGridBody key={`${batch}:songs:${pageAt}`} {...body} queue={songQueue} onPlaySong={onPlaySong} {...(onEnqueue ? { onEnqueue } : {})} />
                             : form === 'lead-grid' ? <GridBody key={`${batch}:grid:${pageAt}`} {...body} leadFirst={pageAt === 0} onPlaySong={onPlaySong} {...(onEnqueue ? { onEnqueue } : {})} />
                             : form === 'lead' ? <LeadBody key={`${batch}:lead`} {...body} sectionId={`${section.id}:${batch}:lead`} holder={row} fade={fade} onMeasure={measure} />
                                 : <SoloBody key={`${batch}:solo`} {...body} />}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-    createScriptLibrary, MAX_SCRIPT_BYTES, MAX_SCRIPTS, normalizeLxScript, parseLxHeader, sanitizeDeclaredSources, validateLxScript,
+    createScriptLibrary, downloadAddressFor, MAX_SCRIPT_BYTES, MAX_SCRIPTS, normalizeLxScript, parseLxHeader,
+    parseScriptAddress, sanitizeDeclaredSources, validateLxScript,
 } from '../../../sources/lxmusic/main/scripts';
 import type { LxImportError, LxScriptRecord } from '../../../sources/lxmusic/main/scripts';
 import {
@@ -62,6 +63,30 @@ describe('LX script files', () => {
         });
         expect(sanitizeDeclaredSources(null)).toEqual({});
         expect(sanitizeDeclaredSources('kw')).toEqual({});
+    });
+});
+
+// 「洛雪音源：从链接导入自定义源脚本」的地址处理：收什么、镜像怎么加。
+describe('a script address', () => {
+    it('takes http(s) links and rejects what is not one', () => {
+        expect(parseScriptAddress('https://raw.githubusercontent.com/a/b/main/latest.js').hostname).toBe('raw.githubusercontent.com');
+        for (const bad of ['', '   ', 'ftp://example.com/a.js', 'not a url', 'file:///etc/passwd', 42, null, undefined]) {
+            expect(() => parseScriptAddress(bad)).toThrowError(/invalid-url/);
+        }
+        expect(() => parseScriptAddress(`https://example.com/${'a'.repeat(5000)}`)).toThrowError(/invalid-url/);
+    });
+
+    it('sends GitHub addresses through the mirror when asked, and leaves the others alone', () => {
+        const raw = parseScriptAddress('https://raw.githubusercontent.com/pdone/lx-music-source/main/feichangdao/latest.js');
+        expect(downloadAddressFor(raw, true))
+            .toBe('https://gh-proxy.org/raw.githubusercontent.com/pdone/lx-music-source/main/feichangdao/latest.js');
+        expect(downloadAddressFor(raw, false)).toBe(raw.href);
+        const gist = parseScriptAddress('https://gist.githubusercontent.com/u/1/raw/x.js');
+        expect(downloadAddressFor(gist, true)).toBe('https://gh-proxy.org/gist.githubusercontent.com/u/1/raw/x.js');
+        const pages = parseScriptAddress('https://github.com/pdone/lx-music-source');
+        expect(downloadAddressFor(pages, true)).toBe('https://gh-proxy.org/github.com/pdone/lx-music-source');
+        const other = parseScriptAddress('https://example.com/a.js');
+        expect(downloadAddressFor(other, true)).toBe('https://example.com/a.js');
     });
 });
 

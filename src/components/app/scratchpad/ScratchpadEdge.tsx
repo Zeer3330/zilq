@@ -156,7 +156,7 @@ const ScratchpadEdge: React.FC<ScratchpadEdgeProps> = ({ handleStyle, position, 
                         <ScratchpadShape kind="circle" size={14} fill="var(--scratchpad-mark)" />
                         <span className="scratchpad-handle-title">{title}</span>
                         {count > 0 && <span className="scratchpad-handle-count"><span>{count}</span></span>}
-                        <ScratchpadShape kind="circle" size={12} fill="none" stroke="var(--scratchpad-ink)" strokeWidth={2} />
+                        <ScratchpadShape kind="circle" size={12} fill="none" stroke="currentColor" strokeWidth={2} />
                     </span>
                 </span>
             </button>

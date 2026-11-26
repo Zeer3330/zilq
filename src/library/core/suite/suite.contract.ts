@@ -297,6 +297,8 @@ export type LibraryHomeSurfaceProps = LibrarySurfaceBaseProps & LibraryHomeData 
     extraTabs?: readonly LibraryHomeExtraTab[];
     /** Notify the host when native navigation takes over, even when reselecting the current tab. */
     onNativeTabSelected?: () => void;
+    /** 右下角音源切换器选中平台后，由宿主切到探索页签并回首页。 */
+    onOpenExploreTab?: () => void;
 };
 
 export type LibrarySurfacePropsMap = {

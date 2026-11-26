@@ -99,6 +99,7 @@ export const STORAGE_KEYS = [
     'web:background_opacity',
     'web:background_throttling',
     'web:close_to_tray',
+    'web:command_palette_favorite_commands_v1',
     'web:command_palette_frequency_v1',
     'web:command_palette_pinned_commands_v1',
     'web:command_palette_recent_functional_v1',

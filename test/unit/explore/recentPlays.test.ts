@@ -367,18 +367,19 @@ describe('recent plays', () => {
         expect(readOwnExploreSections('ytm', 'me', t)).toEqual([]);
         hear('a', 'b');
         // Played lately, none of them listened to twice yet: the one section.
+        // 「最近播放」的版式钉成 lead，网易云和酷狗看到的都是同一套大卡 + 两列歌曲行。
+        expect(readOwnExploreSections('ytm', 'me', t)[0].form).toBe('lead');
         expect(songsIn(readOwnExploreSections('ytm', 'me', t))).toEqual([['folia-recent-plays', 'home.exploreRecent', ['b', 'a']]]);
         hear('a');
         const read = readOwnExploreSections('ytm', 'me', t);
+        // 「再听一次」不要了：听得再多也只剩「最近播放」这一栏。
         expect(songsIn(read)).toEqual([
             ['folia-recent-plays', 'home.exploreRecent', ['a', 'b']],
-            ['folia-play-again', 'home.exploreAgain', ['a']],
         ]);
         // Read once, they stay as they were while songs are played; a read after that has the new play.
         hear('c');
         expect(songsIn(read)).toEqual([
             ['folia-recent-plays', 'home.exploreRecent', ['a', 'b']],
-            ['folia-play-again', 'home.exploreAgain', ['a']],
         ]);
         expect(songsIn(readOwnExploreSections('ytm', 'me', t))[0][2]).toEqual(['c', 'a', 'b']);
         // Apart for each account, as the record is.

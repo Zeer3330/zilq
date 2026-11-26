@@ -4,7 +4,7 @@
         "short": "LX"
     },
     "availability": {
-        "noScript": "No custom source script imported yet. Run “LX Music Source: Import a custom source script…” from the command palette."
+        "noScript": "No custom source script imported yet. Run “LX Music Source: Import a custom source script…” (a file) or “LX Music Source: Import a custom source script from a link” (an address) from the command palette."
     },
     "platform": {
         "kw": "Kuwo",
@@ -31,7 +31,9 @@
             "no-platform": "The script declares none of Kuwo, Kugou, QQ Music or NetEase",
             "too-many": "Too many scripts: remove one before importing another",
             "load-failed": "The script did not start (it never reported which platforms it serves)",
-            "unreadable": "The file could not be read"
+            "unreadable": "The file could not be read",
+            "invalid-url": "That is not a script address: it has to be an http(s) link",
+            "download-failed": "The script could not be downloaded: check the address and your network; for a GitHub address, try the mirror"
         }
     },
     "select": {

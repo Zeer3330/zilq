@@ -5,6 +5,7 @@ import { getSongArtistLabel } from '../../../services/onlineMusic/songMetadata';
 import { scratchpadCoverUrl } from './scratchpadCover';
 import type { CanvasEntry } from './ScratchpadCard';
 import type { ScratchpadAction } from './scratchpadModel';
+import ScratchpadLikeButton from './ScratchpadLikeButton';
 
 // src/components/app/scratchpad/ScratchpadSongTable.tsx
 // 速记簿「播放队列」页收起时（抽屉窄的时候）的列表：虚拟列表（队列可能有上千首），一行一首，点标题做主动作
@@ -46,7 +47,7 @@ function SongTableRowView({ ariaAttributes, index, style, rows, primaryLabel, cu
         <div
             {...ariaAttributes}
             style={style}
-            className={`scratchpad-row scratchpad-table-row${row.isCurrent ? ' is-current' : ''}${row.isDimmed ? ' is-dimmed' : ''}`}
+            className={`scratchpad-row scratchpad-table-row has-like${row.isCurrent ? ' is-current' : ''}${row.isDimmed ? ' is-dimmed' : ''}`}
             data-scratchpad-table-row={row.key}
         >
             <span className="scratchpad-cover" aria-hidden="true">
@@ -94,6 +95,8 @@ function SongTableRowView({ ariaAttributes, index, style, rows, primaryLabel, cu
                     </button>
                 ))}
             </span>
+            {/* 常驻的收藏红心，固定在行尾最右（悬浮功能组给它让出位置）。 */}
+            <ScratchpadLikeButton song={row.song} />
         </div>
     );
 }

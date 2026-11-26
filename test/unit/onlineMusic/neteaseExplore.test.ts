@@ -125,6 +125,8 @@ beforeEach(() => {
     api.hasAccountSession.mockReturnValue(false);
     api.getHomeBlocks.mockImplementation(async () => homeOf(guestBlocks()));
     api.getToplists.mockResolvedValue(chartsOf(5));
+    // 卡片的预览一次 playlist/track/all：默认没有歌，也就是没有预览。
+    api.getPlaylistTracks.mockResolvedValue({ code: 200, songs: [] });
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
 });
 
@@ -171,6 +173,79 @@ describe('NetEase explore page', () => {
         api.getDailyRecommendedSongs.mockResolvedValue({ code: 301, songs: [] });
         api.getDailyRecommendedPlaylists.mockResolvedValue({ code: 301 });
         expect(idsOf((await newExplore().getFeed()).sections)).toEqual([`netease-block-${LISTS}`, `netease-block-${SONGS}`, `netease-block-${FRESH}`, 'netease-charts']);
+    });
+
+    // 推荐歌单和榜单按平台自己的样子画（和酷狗探索页一样）：推荐歌单铺满整行，榜单是首项大卡加网格；
+    // 卡片带上前三首（每张卡一个 playlist/track/all），点一首就放那一首。
+    it('draws the charts as a lead grid and the playlists as a fitted row, each card with its first songs', async () => {
+        api.hasAccountSession.mockReturnValue(true);
+        api.getDailyRecommendedSongs.mockResolvedValue({ code: 200, songs: [] });
+        api.getDailyRecommendedPlaylists.mockResolvedValue({
+            code: 200,
+            recommend: Array.from({ length: 6 }, (_, index) => ({ id: 31 + index, name: `For the account ${index}`, picUrl: 'https://p3.music.126.net/l.jpg', playcount: 9, trackCount: 3, creator: { userId: 7, nickname: 'Maker' } })),
+        });
+        api.getPlaylistTracks.mockImplementation(async (id: number, limit: number) => ({
+            code: 200,
+            songs: Array.from({ length: limit }, (_, index) => oldSong(id * 10 + index, `Song ${id}-${index}`)),
+        }));
+        const page = await newExplore().getFeed();
+
+        const previewOf = (item: FoliumSourceExploreItem | undefined) => (
+            item?.kind === 'collection' ? item.preview ?? [] : []
+        );
+
+        const charts = page.sections.find(section => section.id === 'netease-charts')!;
+        expect(charts.form).toBe('lead-grid');
+        // 首项大卡放得下八行。
+        expect(previewOf(charts.items[0]).map(line => line.title)).toEqual([
+            'Song 1000-0', 'Song 1000-1', 'Song 1000-2', 'Song 1000-3', 'Song 1000-4', 'Song 1000-5', 'Song 1000-6', 'Song 1000-7',
+        ]);
+        // 预览里是能直接放的歌：点一首就放那一首。
+        expect(previewOf(charts.items[0])[0]?.song?.id).toBe('10000');
+
+        const daily = page.sections.find(section => section.id === 'netease-daily-playlists')!;
+        expect(daily.form).toBe('row-fit');
+        // 其余卡片三行。
+        expect(previewOf(daily.items[1]).map(line => line.title)).toEqual(['Song 32-0', 'Song 32-1', 'Song 32-2']);
+    });
+
+    // 首页自家的推荐歌单（一整栏都是歌单、条目够撑一行）照推荐歌单画，卡片带上前三首预览；
+    // 条目太少的栏照旧横着排。（歌曲栏另见下面的 song-grid 用例。）
+    it('draws a home block of playlists as a fitted row with previews, and one too short to fill a row as it was', async () => {
+        const lists = (count: number) => block(LISTS, '推荐歌单', Array.from({ length: count }, (_, index) => [listEntry(String(500 + index), `List ${index}`, `l${index}`, 10 + index)]));
+        api.getPlaylistTracks.mockImplementation(async () => ({ code: 200, songs: [oldSong(7, 'First song')] }));
+        api.getHomeBlocks.mockImplementation(async () => homeOf([lists(6)]));
+        const page = await newExplore().getFeed();
+        const shelf = page.sections.find(section => section.id === `netease-block-${LISTS}`)!;
+        expect(shelf.form).toBe('row-fit');
+        // 每张卡带上读到的前三首（预览）。
+        expect(shelf.items[0].kind === 'collection' && shelf.items[0].preview?.[0]?.title).toBe('First song');
+
+        api.getHomeBlocks.mockImplementation(async () => homeOf([lists(3)]));
+        const few = await newExplore().getFeed();
+        expect(few.sections.find(section => section.id === `netease-block-${LISTS}`)!.form).toBeUndefined();
+    });
+
+    it('draws a home block of songs as a song grid, without previews', async () => {
+        // beforeEach already serves the guest home blocks (the SONGS one is a row of songs).
+        const page = await newExplore().getFeed();
+        const shelf = page.sections.find(section => section.id === `netease-block-${SONGS}`)!;
+        // 元素是歌曲的栏用新的两列四行网格样式（每日推荐、新歌这类）。
+        expect(shelf.form).toBe('song-grid');
+        // 只有榜单读预览（5 张），歌曲栏一张都不读。
+        expect(api.getPlaylistTracks).toHaveBeenCalledTimes(5);
+    });
+
+    // 平台给歌单的 type 常是自己的字串（专属场景歌单、每日推荐这类），不是 'playlist'：
+    // 这样的栏也是歌单集合，照推荐歌单铺满整行画，不退回横滑。
+    it('draws a home block of playlists with a platform-specific type as a fitted row', async () => {
+        const scene = (value: unknown) => ({ ...normalizeNeteaseCollection(value), type: '专属场景歌单' });
+        const explore = createNeteaseExplore({ song: normalizeNeteaseSong, collection: scene });
+        api.getHomeBlocks.mockImplementation(async () => homeOf([
+            block(LISTS, '专属场景歌单', Array.from({ length: 6 }, (_, index) => [listEntry(String(600 + index), `Scene ${index}`, `s${index}`, 10 + index)])),
+        ]));
+        const page = await explore.getFeed();
+        expect(page.sections[0].form).toBe('row-fit');
     });
 
     it('still gives the page when the home blocks cannot be read, and fails when nothing can', async () => {

@@ -107,6 +107,8 @@ interface Grid3DProps {
     onNativeTabSelected?: () => void;
     /** 网格 suite 在 entry 里声明的首页动作（宿主经 registry 传入）：GridMap 的目录 surface 只发布声明 ∩ core 判定。 */
     declaredActions?: LibraryDeclaredActions;
+    /** 右下角音源切换器选中平台后直接进入新平台的探索页。 */
+    onOpenExploreTab?: () => void;
 }
 
 export const Grid3D: React.FC<Grid3DProps> = (props) => {
@@ -139,6 +141,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
         directoryActions,
         homeResources,
         declaredActions,
+        onOpenExploreTab,
     } = props;
 
     const { t, i18n } = useTranslation();
@@ -429,7 +432,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                     中间这一块是 auto 宽、不参与伸缩：窗口再窄也不压它，先让两边让出位置。
                     横向在窄窗口收窄到 16px；窗口很窄时只收每个页签的左右内边距。 */}
                 <div
-                    className="items-center w-full max-w-7xl mx-auto px-4 md:px-8 py-8 transition-transform duration-300 ease-out grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
+                    className="page-measure items-center w-full mx-auto px-4 md:px-8 py-8 transition-transform duration-300 ease-out grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
                     style={{ transform: isCompact && isCompactSearchOpen ? 'translateX(-100%)' : 'translateX(0)' }}
                 >
                     {/* Left title and settings */}
@@ -961,7 +964,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
             </div>
 
             {/* The active account and the way back to the player; the sign-in window opens from it. */}
-            <SwitcherPill account={account} onBackToPlayer={onBackToPlayer} />
+            <SwitcherPill account={account} onBackToPlayer={onBackToPlayer} onOpenExploreTab={onOpenExploreTab} />
 
         </div>
     );

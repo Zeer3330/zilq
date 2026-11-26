@@ -20,8 +20,10 @@ getFeed(cursor?, listened?)  // → { sections, nextCursor?, refreshReadsAnew? }
 getSectionItems?(cursor)     // → { items, moreCursor? }      一栏的后续条目
 ```
 
-- 一栏：`{ id, title, items, moreCursor?, changesWithRead? }`
-- 一个条目：一首歌，或一张打开集合（歌单、专辑、歌手）的卡片；可选 `wideCoverUrl`、`isMix`、`subtitle`
+- 一栏：`{ id, title, items, moreCursor?, changesWithRead?, form? }`
+- 一个条目：一首歌，或一张打开集合（歌单、专辑、歌手）的卡片；可选 `wideCoverUrl`、`isMix`、`subtitle`，集合还可以带 `preview`（它自己的前几首，界面上指过去露出来，点一首就放那一首）
+- `form`：这一栏怎么画。`'lead'`（首项大卡，其余列在旁边）、`'lead-grid'`（首项大卡加网格，翻页由界面负责，平台自己的排行榜就是这个样子）、`'row'`（等高卡片横着排）、`'row-fit'`（卡片按栏宽铺满整行，平台自己的推荐歌单墙）、`'song-grid'`（栏里全是歌曲时：两列四行、八首一页的歌曲网格，翻页由界面负责）、`'solo'`（单张横幅）。不写时界面自己定：第一栏是 `lead`，只有一条的栏是 `solo`。照平台自己的页面写，别为一个平台改界面的规则。
+- `preview` 要平台每个集合多一次请求：按一栏能看见的张数取前几首，并发有上限，读不到的那张就不带，别让它拖垮整栏
 - 游标是平台自己定的字符串，调用方不解读
 - `refreshReadsAnew`：从头读的那一页可以带上，声明“换一批”要把这一页从头重读（见规则 2）。不带就按默认规则；mod 提供的平台走同一个约定
 
@@ -54,6 +56,7 @@ getSectionItems?(cursor)     // → { items, moreCursor? }      一栏的后续�
 ## 界面怎么用这些字段
 
 - 第一栏：第一条放大，其余列在旁边。其后每栏一排横向卡片。只有一条的栏显示成横幅。
+- 一栏的形态由它的 `form` 定（没写时按上一条）；集合卡带 `preview` 时，指上去封面上换成那几首，点一首就放那一首。
 - 有 `wideCoverUrl` 按 16:9 显示，没有按方图；歌手一律圆图。
 - 第二行：有 `subtitle` 就用它；否则歌曲写歌手名，集合写主人名，都没有才写类型。`isMix` 的卡片类型写“动态歌单”。
 - 一批有几条，按这一栏第一次给了几条算。

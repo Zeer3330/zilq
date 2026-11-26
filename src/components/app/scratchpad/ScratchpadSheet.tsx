@@ -11,6 +11,7 @@ import { useScratchpadHistory } from './useScratchpadHistory';
 import { SCRATCHPAD_TABS, SCRATCHPAD_TAB_SHAPES } from './scratchpadLook';
 import { overviewBottomInset, overviewRowTops, tiltDrop } from './canvasLayout';
 import {
+    PANEL_DRAWER_INSET_Y,
     PANEL_SLIM_SHIFT,
     PAPER_EASE,
     PAPER_FACE_VARIANTS,
@@ -63,9 +64,10 @@ type BandMode = 'full' | 'row' | 'slim';
 /** 条里那一面：除了上面三种，展开开头与收回末尾是左缘面板顶上那条的样子。 */
 type FaceMode = BandMode | 'panel';
 
-/** 左缘面板里一条纸在纸上的位置（纸还没转时）：面板里的窗口坐标挪到纸上；细纸带的字在面板里那个位置。 */
+/** 左缘面板里一条纸在纸上的位置（纸还没转时）：面板里的坐标挪到纸上；细纸带的字在面板里那个位置。
+ *  2026-11-26 面板上下各留 64px，纸框改成面板内坐标，这里补回它离窗口顶的那一段。 */
 const fromPanel = (frame: PaperFrame) => ({
-    top: frame.top + SHEET_BLEED_Y,
+    top: frame.top + PANEL_DRAWER_INSET_Y + SHEET_BLEED_Y,
     left: frame.left + SHEET_BLEED_X,
     width: frame.width,
     height: frame.height,

@@ -174,7 +174,7 @@ const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
                         sourceIndex={sources.indexOf(searchSourceTab)}
                     />
 
-                    <header className="mx-auto flex w-full max-w-5xl shrink-0 flex-col gap-5">
+                    <header className="page-measure-sm mx-auto flex w-full shrink-0 flex-col gap-5">
                         <div className="flex items-center gap-4">
                             <form
                                 className="search-field flex-1"
@@ -218,7 +218,7 @@ const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
                         </div>
                     </header>
 
-                    <div className="search-plane mx-auto mt-3 min-h-0 w-full max-w-5xl flex-1">
+                    <div className="search-plane page-measure-sm mx-auto mt-3 min-h-0 w-full flex-1">
                         {isSearching ? (
                             <div className="flex h-full items-center justify-center">
                                 <div className="search-loader" role="status" aria-label={t('localMusic.searching')}>

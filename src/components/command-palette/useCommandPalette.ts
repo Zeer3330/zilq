@@ -128,6 +128,17 @@ export const useCommandPalette = ({
         () => resolvePinnedCommandSlots(pinnedCommandIds, availableCommands),
         [availableCommands, pinnedCommandIds],
     );
+    // The 「常用命令」 column: the ids the listener pinned, as the commands they name now. One that
+    // is not available in this context (its `isAvailable` says no) stays pinned but is not shown.
+    const favoriteCommandIds = useSettingsModalStore(state => state.favoriteCommandIds);
+    const toggleFavoriteCommand = useSettingsModalStore(state => state.toggleFavoriteCommand);
+    const removeFavoriteCommand = useSettingsModalStore(state => state.removeFavoriteCommand);
+    const favoriteCommands = useMemo(
+        () => favoriteCommandIds
+            .map(commandId => availableCommands.find(command => command.id === commandId))
+            .filter((command): command is CommandPaletteCommand => Boolean(command)),
+        [availableCommands, favoriteCommandIds],
+    );
     const surface = activeCommand?.surface ?? null;
     // Surfaces drive the input themselves, so they may need the raw value and a way to write
     // both the visible query and the match query at once.
@@ -677,6 +688,10 @@ export const useCommandPalette = ({
         matches,
         open,
         pinnedCommands,
+        favoriteCommandIds,
+        favoriteCommands,
+        toggleFavoriteCommand,
+        removeFavoriteCommand,
         query,
         commitQuery,
         setActiveIndex,

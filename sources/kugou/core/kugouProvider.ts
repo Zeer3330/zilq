@@ -738,6 +738,12 @@ export const createKugouSource = (env: KugouSourceTexts, transport: KugouTranspo
     const kugouRecommendationTrackCache = new Map<number, FoliumSourceSong[]>();
     // 探索页（fork）：每日推荐与榜单的曲目缓存（键 daily / rank:<id>），虚拟歌单的分页从这里切。
     const virtualSongCache = new Map<string, FoliumSourceSong[]>();
+    // 探索页从头读（刷新）时丢掉这两份：账号新收藏的歌会改变推荐卡的种子，旧缓存会把上一批
+    // 曲目一直带下去。虚拟歌单下次点开时按新的卡 id 重新取，不会拿到过期的列表。
+    const invalidateExploreRecommendations = (): void => {
+        virtualSongCache.clear();
+        kugouRecommendationTrackCache.clear();
+    };
     const readVirtualSongs = async (key: string, rankId?: string): Promise<FoliumSourceSong[]> => {
         const cached = virtualSongCache.get(key);
         if (cached) return cached;
@@ -817,13 +823,14 @@ export const createKugouSource = (env: KugouSourceTexts, transport: KugouTranspo
     ): Promise<FoliumSourcePage<FoliumSourceSong> | null> => {
         if (!isKugouVirtualRecommendation(collection)) return null;
         // 探索页（fork）的虚拟歌单分三种：卡片推荐（原有）、每日推荐、榜单。
-        const kind = String((collection as { data?: { kind?: unknown } })?.data?.kind ?? 'card');
+        const data = (collection as { data?: { kind?: unknown; rankId?: unknown } }).data;
+        const kind = typeof data?.kind === 'string' ? data.kind : 'card';
         if (kind === 'daily') {
             const songs = virtualSongCache.get('daily') ?? (await readVirtualSongs('daily'));
             return virtualPageOf(songs, limit, offset);
         }
         if (kind === 'rank') {
-            const rankId = String((collection as { data?: { rankId?: unknown } })?.data?.rankId ?? '');
+            const rankId = typeof data?.rankId === 'string' ? data.rankId : '';
             if (!rankId) return null;
             const songs = virtualSongCache.get(`rank:${rankId}`) ?? (await readVirtualSongs(`rank:${rankId}`, rankId));
             return virtualPageOf(songs, limit, offset);
@@ -1760,25 +1767,28 @@ export const createKugouSource = (env: KugouSourceTexts, transport: KugouTranspo
                 song: normalizeKugouSong,
                 collection: normalizeCollection,
                 request: requestKugou,
+                invalidate: invalidateExploreRecommendations,
                 virtual: {
-                    // 每日推荐 / 猜你喜欢：顺手把曲目读出来，卡片就能有封面，点开也直接命中缓存。
-                    // 拿不到（没登录等）就退回没有封面的空卡，页面照常可用。
+                    // 每日推荐 / 猜你喜欢：曲目既交给探索页铺成歌曲网格，也留在虚拟歌单里，
+                    // 别处点开完整列表仍直接命中这份缓存。拿不到（没登录等）就给空网格。
                     daily: async () => {
                         const songs = await readVirtualSongs('daily').catch(() => []);
-                        return kugouVirtualCollection('daily', 'daily', '每日推荐', {
+                        const collection = kugouVirtualCollection('daily', 'daily', '每日推荐', {
                             description: '按你的口味，每天换一批',
                             ...(songs[0]?.album?.coverUrl ? { coverUrl: songs[0].album.coverUrl } : {}),
                         });
+                        return { collection, songs };
                     },
                     guess: async () => {
                         const cardId = 3001;
                         const songs = kugouRecommendationTrackCache.get(cardId)
                             ?? (await getKugouRecommendationCard(cardId).catch(() => ({ songs: [] as FoliumSourceSong[] }))).songs;
-                        return kugouVirtualCollection('card', String(cardId), '猜你喜欢', {
+                        const collection = kugouVirtualCollection('card', String(cardId), '猜你喜欢', {
                             cardId,
                             description: '私人专属好歌',
                             ...(songs[0]?.album?.coverUrl ? { coverUrl: songs[0].album.coverUrl } : {}),
                         });
+                        return { collection, songs };
                     },
                     rank: info => kugouVirtualCollection('rank', info.id, info.name, {
                         rankId: info.id,

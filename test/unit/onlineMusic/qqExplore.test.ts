@@ -6,6 +6,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 // 「电台」）；数字与名字是虚构示例。只测 core（createQqCore）：栏和条目是模组的形状，栏名是文字的键名。
 
 const requestMock = vi.hoisted(() => vi.fn());
+// 歌单卡片的前三首走 musicu（qqMusicuPlaylist.ts），这里给一个照它回答的假后端。
+const musicuMock = vi.hoisted(() => vi.fn());
 const transportState = vi.hoisted(() => ({ hasSession: true }));
 
 vi.mock('../../../sources/qq/core/qqTransport', async importOriginal => ({
@@ -13,11 +15,12 @@ vi.mock('../../../sources/qq/core/qqTransport', async importOriginal => ({
     hasQqSession: () => transportState.hasSession,
     hasUsableQqSession: () => transportState.hasSession,
     requestQq: requestMock,
+    requestQqMusicu: musicuMock,
 }));
 
 import { createQqExplore } from '../../../sources/qq/core/qqExplore';
 import { normalizeQqSong } from '../../../sources/qq/core/qqNormalize';
-import type { FoliumSourceExploreSection } from '@/mods/folium/sources/contract';
+import type { FoliumSourceExploreItem, FoliumSourceExploreSection } from '@/mods/folium/sources/contract';
 import { OnlineProviderError } from '@/types/onlineMusic';
 import { createQqCore } from '../helpers/qqSource';
 
@@ -107,6 +110,14 @@ const readWhole = async (explore: ReturnType<typeof createQqExplore>, heard = li
 describe('QQ explore page', () => {
     beforeEach(() => {
         requestMock.mockReset();
+        musicuMock.mockReset();
+        // 照 musicu 的歌单回答：一个歌单里的三首（`song_num` 是请求里要的那么几首）。
+        musicuMock.mockImplementation(async (requests: any) => {
+            const id = Number(requests?.playlist?.param?.disstid);
+            return {
+                playlist: { code: 0, data: { code: 0, subcode: 0, dirinfo: { id }, songlist: tracks(`pl${id}`, 1, 3), total_song_num: 100, hasmore: 1 } },
+            };
+        });
         transportState.hasSession = true;
         vi.spyOn(console, 'log').mockImplementation(() => { });
         vi.spyOn(console, 'warn').mockImplementation(() => { });
@@ -138,6 +149,36 @@ describe('QQ explore page', () => {
         // 昵称不进栏标题。
         expect(titles(first.sections).join(' ')).not.toContain('示例昵称');
         expect(operations()).not.toContain('song_similar');
+    });
+
+    // 推荐歌单与榜单按平台自己的样子画（和酷狗探索页一样）：推荐歌单铺满整行，榜单是首项大卡加网格；
+    // 卡片带上前三首，指上去就能直接放。歌单走 musicu 只取三首，榜走 recommend_toplist。
+    it('draws the recommended playlists as a fitted row and the charts as a lead grid, with the first songs on their cards', async () => {
+        answerAs({
+            // 一整行歌单：五张以上才铺满整行（三张的栏会被拉成三张巨卡，照旧横着排）。
+            recommend_playlists: () => ({
+                code: 200,
+                playlists: Array.from({ length: 6 }, (_, index) => ({ tid: 9001 + index, title: `推荐 ${index}`, picurl: 'https://img.example.test/r.jpg' })),
+            }),
+        });
+        const first = await createQqExplore().getFeed(undefined, listened);
+        const playlists = first.sections.find(section => section.id === 'qq-recommended-playlists')!;
+        const charts = first.sections.find(section => section.id === 'qq-charts')!;
+
+        const previewOf = (item: FoliumSourceExploreItem | undefined) => (
+            item?.kind === 'collection' ? item.preview ?? [] : []
+        );
+
+        expect(playlists.form).toBe('row-fit');
+        expect(charts.form).toBe('lead-grid');
+        // 首项大卡放得下八行，其余三行。
+        expect(previewOf(charts.items[0]).map(line => line.title)).toEqual([
+            '歌 chart4-3000', '歌 chart4-3001', '歌 chart4-3002', '歌 chart4-3003', '歌 chart4-3004', '歌 chart4-3005',
+            '歌 chart4-3006', '歌 chart4-3007',
+        ]);
+        expect(previewOf(playlists.items[1]).map(line => line.title)).toEqual(['歌 pl9002-1', '歌 pl9002-2', '歌 pl9002-3']);
+        // 预览里是能直接放的歌：点一首就放那一首。
+        expect(previewOf(playlists.items[1])[0]?.song?.id).toBe('pl9002-1');
     });
 
     // 引号里的 {String} 是作种子的歌名，不是打招呼：填进去；填不了就用通用的「为你推荐」。

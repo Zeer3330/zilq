@@ -122,10 +122,10 @@ const PlayerLayoutProbe: React.FC = () => {
         }} />
         <CommandPalette activeIndex={0} activePreview={null} activeCommand={null} availableCommands={[]}
             context={commandContext} isDaylight={false} isComposing={false} isExecuting={false} isOpen={command}
-            matches={[]} pinnedCommands={[]} query="" theme={DEFAULT_THEME}
+            matches={[]} pinnedCommands={[]} favoriteCommands={[]} favoriteCommandIds={[]} query="" theme={DEFAULT_THEME}
             onActiveCommandChange={noop} onActiveIndexChange={noop} onClose={() => setCommand(false)}
             onCompositionEnd={noop} onCompositionStart={noop} onExecuteActive={noCommand}
-            onExecuteMatch={noCommand} onExecutePinnedCommand={noCommand} onQueryChange={noop} onQueryCommit={noop} />
+            onExecuteMatch={noCommand} onExecutePinnedCommand={noCommand} onToggleFavorite={noop} onRemoveFavorite={noop} onQueryChange={noop} onQueryCommit={noop} />
         <div className="fixed left-1/2 -translate-x-1/2 top-40 z-[11000] flex flex-wrap gap-2 text-white text-xs">
             <button data-probe-action="settings" onClick={() => setSettings(v => !v)}>Toggle settings</button>
             <button data-probe-action="command" onClick={() => setCommand(v => !v)}>Toggle commands</button>

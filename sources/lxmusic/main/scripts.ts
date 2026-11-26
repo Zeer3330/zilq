@@ -39,7 +39,7 @@ export interface LxScriptRecord {
 }
 
 /** 导入失败的原因，client 按它给出本地化的提示。 */
-export type LxImportFailure = 'too-large' | 'not-a-script' | 'no-platform' | 'too-many' | 'load-failed' | 'unreadable';
+export type LxImportFailure = 'too-large' | 'not-a-script' | 'no-platform' | 'too-many' | 'load-failed' | 'unreadable' | 'invalid-url' | 'download-failed';
 
 export class LxImportError extends Error {
     readonly code: LxImportFailure;
@@ -206,3 +206,36 @@ export const createScriptLibrary = (storage: ScriptStorage) => {
 };
 
 export type ScriptLibrary = ReturnType<typeof createScriptLibrary>;
+
+// ---- 从链接导入（命令「洛雪音源：从链接导入自定义源脚本」） ----
+
+/** GitHub 上的脚本可以改从这里下：镜像站在原地址前面加一段（地址去掉协议）。 */
+export const GITHUB_MIRROR_PREFIX = 'https://gh-proxy.org/';
+/** 走镜像的宿主：GitHub 的网页、raw、gist 和 github.io。 */
+const GITHUB_HOST = /(^|\.)(github\.com|githubusercontent\.com|github\.io)$/i;
+/** 真脚本的下载地址不会比这更长。 */
+const MAX_ADDRESS_LENGTH = 4096;
+
+/** 用户粘进来的脚本地址：只收 http(s)，空或不合法算 `invalid-url`。 */
+export const parseScriptAddress = (value: unknown): URL => {
+    const raw = typeof value === 'string' ? value.trim() : '';
+    if (raw === '' || raw.length > MAX_ADDRESS_LENGTH) throw new LxImportError('invalid-url');
+    let url: URL;
+    try {
+        url = new URL(raw);
+    } catch {
+        throw new LxImportError('invalid-url');
+    }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new LxImportError('invalid-url');
+    return url;
+};
+
+/**
+ * 真正拿去下载的地址：用户开了镜像加速、且地址在 GitHub 上时走 `gh-proxy.org`（前缀 + 原地址去掉协议，
+ * 与 `https://gh-proxy.org/raw.githubusercontent.com/...` 的惯例一致），其它地址原样。
+ */
+export const downloadAddressFor = (url: URL, mirror: boolean): string => (
+    mirror && GITHUB_HOST.test(url.hostname)
+        ? `${GITHUB_MIRROR_PREFIX}${url.href.replace(/^https?:\/\//, '')}`
+        : url.href
+);

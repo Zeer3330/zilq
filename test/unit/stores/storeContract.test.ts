@@ -175,10 +175,10 @@ describe('store contract', () => {
             // out): a module of the store's, not another store, kept beside it in src/stores/.
             // Nothing else imports it, and it imports no store besides storagePrimitives.
             useExploreFeedStore: ['exploreFeedMemory'],
-            // The command palette's three pinned slots (normalizing and persisting them): the
-            // settings modal store's own persistence module, not another store, kept beside it
-            // in src/stores/. It imports no store besides storagePrimitives.
-            useSettingsModalStore: ['pinnedCommandPreferences'],
+            // The command palette's three pinned slots and its 「常用命令」 column (normalizing and
+            // persisting each): the settings modal store's own persistence modules, not other
+            // stores, kept beside it in src/stores/. They import no store besides storagePrimitives.
+            useSettingsModalStore: ['pinnedCommandPreferences', 'favoriteCommandPreferences'],
         };
         const INFRASTRUCTURE = new Set([
             'storagePrimitives', 'useStatusMessageStore', 'visualizerSettingsPersistence', 'motionSignals',

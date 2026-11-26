@@ -73,7 +73,7 @@ const CommandPaletteCapsuleFrame: React.FC<CommandPaletteCapsuleFrameProps> = ({
                 exit={{ opacity: 0, transition: { duration: 0.3, ease: [0.7, 0, 1, 1] } }}
                 onMouseDown={onClose}
             >
-                <div className="w-full max-w-2xl" onMouseDown={(event) => event.stopPropagation()}>
+                <div className="w-full max-w-3xl" onMouseDown={(event) => event.stopPropagation()}>
                     <motion.div
                         initial={{ opacity: 0, y: 8 }}
                         animate={{ opacity: 1, y: 0 }}

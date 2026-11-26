@@ -93,6 +93,15 @@ const OPERATION_MODULES = {
     rank_list: ['rank_list'],
     rank_audio: ['rank_audio'],
     explore_recommend: [],
+    // 探索页的个性化卡（经典怀旧金曲、热门好歌精选、新歌速递、主题歌单等）也走自带路由。
+    top_card: ['top_card'],
+    top_song: ['top_song'],
+    theme_music: ['theme_music'],
+    theme_music_detail: ['theme_music_detail'],
+    audio_related: ['audio_related'],
+    playlist_similar: ['playlist_similar'],
+    // 探索页（fork）：曲风盲盒（无需 card_id，动态给标题的一组歌曲栏）。
+    top_tag_card_youth: ['top_tag_card_youth'],
 };
 
 const randomUpperHex = (bytes) => crypto.randomBytes(bytes).toString('hex').toUpperCase();
@@ -296,7 +305,7 @@ const GATEWAY_SALT_ANDROID = 'OIlwieks28dk2k092lksi2UIkp';
 const GATEWAY_MID = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
 const GATEWAY_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36';
 
-async function kugouGatewayExploreRecommend({ userid, token, mid } = {}) {
+async function kugouGatewayExploreRecommend({ userid, token, mid, page, pagesize, session } = {}) {
     const now = Date.now();
     const effectiveMid = mid || GATEWAY_MID;
     const queryBase = {
@@ -318,11 +327,11 @@ async function kugouGatewayExploreRecommend({ userid, token, mid } = {}) {
         token: token || '',
         mid: effectiveMid,
         clienttime: now,
-        session: '',
+        session: session || '',
         key: '',
         module_id: 1,
-        page: 1,
-        pagesize: 12,
+        page: page || 1,
+        pagesize: pagesize || 12,
         apiver: 2,
         platform: 'pc',
         req_multi: 1,
@@ -508,16 +517,17 @@ function createKugouApiBridge({
         if (operation === 'explore_recommend') {
             const sessionCookies = ensureCookies();
             const withAccount = Boolean(sessionCookies.userid && sessionCookies.token);
+            const paging = { page: Number(params?.page) || 1, pagesize: Number(params?.pagesize) || 12, session: params?.session };
             if (withAccount) {
                 try {
-                    return await kugouGatewayExploreRecommend({ userid: sessionCookies.userid, token: sessionCookies.token, mid: sessionCookies.kg_mid });
+                    return await kugouGatewayExploreRecommend({ userid: sessionCookies.userid, token: sessionCookies.token, mid: sessionCookies.kg_mid, ...paging });
                 } catch (error) {
                     warn('[KuGouApi] explore_recommend with account failed, falling back to anonymous', {
                         name: error instanceof Error ? error.name : 'Error',
                     });
                 }
             }
-            return await kugouGatewayExploreRecommend({});
+            return await kugouGatewayExploreRecommend(paging);
         }
         const candidates = OPERATION_MODULES[operation];
         if (!candidates) throw new Error(`Unsupported KuGou operation: ${operation}`);

@@ -188,6 +188,9 @@ async function runServer(flags) {
   });
 
   // Never drive a window that writes to the real profile (saved accounts, AI keys, settings).
+  // Playwright + Electron 43 偶发第一次 evaluate 抛 "Resulting promise was garbage collected"，
+  // 空跑一次再读；第二次能正常拿到主进程的路径。
+  await app.evaluate(() => undefined).catch(() => undefined);
   const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'));
   if (path.resolve(userData).toLowerCase() !== path.resolve(USER_DATA).toLowerCase()) {
     console.error(`ABORT: Electron is using ${userData}, not the isolated profile`);

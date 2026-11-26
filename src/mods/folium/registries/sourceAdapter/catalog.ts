@@ -120,11 +120,14 @@ export const buildExplore = (kit: SourceAdapterKit, explore: FoliumSourceExplore
                         items: exploreItems(kit, section.items),
                         ...(typeof section.moreCursor === 'string' ? { moreCursor: section.moreCursor } : {}),
                         ...(section.changesWithRead === true ? { changesWithRead: true } : {}),
-                        ...(section.form === 'lead' || section.form === 'lead-grid' || section.form === 'row' || section.form === 'row-fit' || section.form === 'solo' ? { form: section.form } : {}),
+                        // form 的运行时白名单：与 FoliumSourceExploreSection['form'] 的取值一一对应。
+                        // 新增 form 时务必同步这里，否则 mod 发出的 form 会被静默丢弃、界面回退到默认样式。
+                        ...(section.form === 'lead' || section.form === 'lead-grid' || section.form === 'row' || section.form === 'row-fit' || section.form === 'song-grid' || section.form === 'solo' ? { form: section.form } : {}),
                     }];
                 }),
                 ...(typeof page?.nextCursor === 'string' ? { nextCursor: page.nextCursor } : {}),
                 ...(page?.refreshReadsAnew === true ? { refreshReadsAnew: true } : {}),
+                ...(page?.keepsOrder === true ? { keepsOrder: true } : {}),
             };
         },
         ...(getSectionItems ? {

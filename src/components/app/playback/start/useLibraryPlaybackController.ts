@@ -5,8 +5,9 @@ import { LyricParserFactory } from '../../../../utils/lyrics/LyricParserFactory'
 import { getFromCacheWithMigration, getLocalSong, getLocalSongs, removeFromCache, saveLocalSong, saveToCache } from '../../../../services/db';
 import { getCachedCoverUrl, loadCachedOrFetchCover } from '../../../../services/coverCache';
 import { ensureLocalSongCoverAsset } from '../../../../services/localMusicService';
-import { createFoliaPlaylistFromPickedSongs, toggleFoliaSongFavorite, toggleLocalSongFavorite } from '../../../../services/foliaPlaylist/foliaPlaylistService';
-import { likesGoToFolia } from '../../../../utils/foliaHeart';
+import { createFoliaPlaylistFromPickedSongs, toggleLocalSongFavorite } from '../../../../services/foliaPlaylist/foliaPlaylistService';
+import { pressUnifiedSongLike } from '../../../../services/songLike/unifiedSongLike';
+import { noteRecentPlayAtStart } from '../../../app/home/explore/noteRecentPlayAtStart';
 import { buildCanonicalLocalSongIdIndex } from '../../../../services/foliaPlaylist/localSongDuplicates';
 import { applyLocalLibraryEntityDisplay, buildLocalQueue, buildNavidromeQueue, buildUnifiedLocalSong, buildUnifiedNavidromeSong, resolveLocalSongMetadata } from '../../../../services/playbackAdapters';
 import { getPrefetchedData, prefetchNearbySongs } from '../../../../services/prefetchService';
@@ -73,7 +74,6 @@ import { setIsPanelOpen } from '../../../../stores/useAppViewStore';
 import { currentTime } from '../../../../stores/motionSignals';
 import { resolveLocalSongLyrics } from '../../../../utils/lyrics/localSongLyrics';
 import { detectLyricFileIssues } from '../../../../utils/lyrics/lyricFileIssues';
-import { createLikePresses } from '../../../../utils/likePresses';
 
 // src/components/app/playback/start/useLibraryPlaybackController.ts
 
@@ -100,8 +100,6 @@ const shouldReportShiftedLyricFile = (localSong: LocalSong, lyricsSource: string
     return true;
 };
 
-// The presses on a Navidrome song's star, by the song's id. (An online song's go through omni.)
-const navidromeStarPresses = createLikePresses({ name: 'navidrome' });
 // The runs of like requests whose failure the heart has said already: one failure, one message.
 const failedLikeRunsSaid = new WeakSet<object>();
 
@@ -224,8 +222,6 @@ export function useLibraryPlaybackController({
     const currentSong = usePlaybackStore(state => state.currentSong);
     const lyrics = usePlaybackStore(state => state.lyrics);
     const playQueue = usePlaybackStore(state => state.playQueue);
-    const starredNavidromeSongIds = useLibraryStore(state => state.starredNavidromeSongIds);
-    const setStarredNavidromeSongIds = useLibraryStore(state => state.setStarredNavidromeSongIds);
 
     const [localSongs, setLocalSongs] = useState<LocalSong[]>([]);
     // 本地页签里的歌单就是 Folia 聚合歌单（旧的本地歌单已并进去）；数据在 useFoliaPlaylistsStore，改完会自己重读。
@@ -731,6 +727,7 @@ export function useLibraryPlaybackController({
         setCurrentLineIndex(-1);
         currentTime.set(start.startAtSec);
         showSong(initialMeta.unifiedSong);
+        noteRecentPlayAtStart(initialMeta.unifiedSong);
         if ('file' in audio) {
             // Loaded paused from its beginning; the HiFi bridge starts it, as the web route's autoplay starts <audio>.
             void beginHifiTrack({
@@ -1067,6 +1064,7 @@ export function useLibraryPlaybackController({
             setCurrentLineIndex(-1);
             currentTime.set(start.startAtSec);
             showSong(unifiedSong);
+            noteRecentPlayAtStart(unifiedSong);
             shown = true;
             setManagedCachedCoverUrl(coverUrl ?? null);
             if (onHifi) {
@@ -1668,93 +1666,22 @@ export function useLibraryPlaybackController({
             return;
         }
 
-        if (isNavidromePlaybackSong(currentSong)) {
-            const navidromeSong = resolveNavidromePlaybackCarrier(currentSong);
-            if (!navidromeSong) return;
-
-            const config = getNavidromeConfig();
-            if (!config) {
-                setStatusMsg({ type: 'error', text: t('navidrome.notConfigured') || '' });
-                return;
-            }
-
-            const songId = navidromeSong.navidromeData.id;
-            // What is shown is the starred set itself, so before a run it is what Navidrome holds.
-            const starredBefore = starredNavidromeSongIds.has(songId);
-            const showStarred = (starred: boolean) => setStarredNavidromeSongIds(prev => {
-                if (prev.has(songId) === starred) return prev;
-                const next = new Set(prev);
-                if (starred) next.add(songId);
-                else next.delete(songId);
-                return next;
-            });
-
-            // The star and its message answer at once; the request goes out after, one at a time
-            // for a song, and a press made meanwhile is sent when it is over (likePresses.ts).
-            const press = navidromeStarPresses.press(songId, !starredBefore, async starred => {
-                const success = starred
-                    ? await navidromeApi.star(config, songId)
-                    : await navidromeApi.unstar(config, songId);
-                if (!success) throw new Error('Navidrome did not take the star');
-            });
-            showStarred(press.wanted);
+        // 在线平台、Navidrome 与 Folia-only 的歌都走同一个红心服务：
+        // 平台收藏（或星标）与 Folia「我喜欢的音乐」一起进、一起出。
+        try {
+            const press = pressUnifiedSongLike(currentSong);
             setStatusMsg({
                 type: 'success',
                 text: press.wanted ? t('status.liked') : (t('status.unliked') || ''),
             });
             if (!press.joined) {
                 void press.settled.then(outcome => {
-                    // The starred set may have been read from Navidrome again meanwhile, so what
-                    // it took is written once more.
-                    if (outcome.ok) return showStarred(outcome.liked);
-                    // Back to what Navidrome holds: the last state it took in this run, or the
-                    // one from before the first press where it took none.
-                    const held = outcome.confirmed ?? starredBefore;
-                    showStarred(held);
-                    console.warn(`[Like] navidrome:${songId} put back: it shows ${held ? 'liked' : 'not liked'} again, which is what Navidrome holds`);
-                    setStatusMsg({ type: 'error', text: t('status.likeFailed') || '' });
+                    if (outcome.ok || failedLikeRunsSaid.has(press.settled)) return;
+                    failedLikeRunsSaid.add(press.settled);
+                    console.error('Like failed', outcome.error);
+                    setStatusMsg({ type: 'error', text: onlineMutationFailureText(outcome.error, t('status.likeFailed'), t) });
                 });
             }
-            return;
-        }
-
-        const sourceRef = getPlaybackSourceRef(currentSong);
-        if (sourceRef.kind !== 'online') {
-            setStatusMsg({ type: 'error', text: t('status.likeFailed') });
-            return;
-        }
-        // 这个音源没有账号收藏能力：红心记在 Folia 的「我喜欢的音乐」里（规格 §7）。
-        if (likesGoToFolia(currentSong)) {
-            try {
-                const nextLiked = await toggleFoliaSongFavorite(currentSong);
-                setStatusMsg({ type: 'success', text: nextLiked ? t('status.liked') : (t('status.unliked') || '') });
-            } catch (error) {
-                console.error('[Like] Failed to update the Folia favorite playlist', error);
-                setStatusMsg({ type: 'error', text: t('status.likeFailed') });
-            }
-            return;
-        }
-        if (!omni.canLikeSong(currentSong)) {
-            setStatusMsg({
-                type: 'info',
-                text: t('status.providerLikeUnavailable')
-                    .replace('{{provider}}', omni.getProviderLabel(sourceRef.providerId)),
-            });
-            return;
-        }
-        try {
-            // The heart and its message answer at once; omni sends the request after and shows
-            // what the account holds again if it fails. Every press waits for the run's end (a
-            // run may have been begun elsewhere, by the liked list's own removal), and the first
-            // to hear of a failure says it: one failure, one message.
-            const press = omni.pressSongLike(currentSong);
-            setStatusMsg({ type: 'success', text: press.wanted ? t('status.liked') : t('status.unliked') || 'Removed from Liked' });
-            void press.settled.then(outcome => {
-                if (outcome.ok || failedLikeRunsSaid.has(press.settled)) return;
-                failedLikeRunsSaid.add(press.settled);
-                console.error('Like failed', outcome.error);
-                setStatusMsg({ type: 'error', text: onlineMutationFailureText(outcome.error, t('status.likeFailed'), t) });
-            });
         } catch (error) {
             console.error('Like failed', error);
             setStatusMsg({ type: 'error', text: onlineMutationFailureText(error, t('status.likeFailed'), t) });
@@ -1762,8 +1689,6 @@ export function useLibraryPlaybackController({
     }, [
         currentSong,
         resolveLocalSongRecord,
-        starredNavidromeSongIds,
-        setStarredNavidromeSongIds,
         setStatusMsg,
         t,
     ]);

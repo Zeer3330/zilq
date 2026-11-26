@@ -4,7 +4,7 @@
         "short": "LX"
     },
     "availability": {
-        "noScript": "Chưa nhập tập lệnh nguồn tùy chỉnh nào. Chạy “LX Music Source: Nhập tập lệnh nguồn tùy chỉnh…” từ bảng lệnh."
+        "noScript": "Chưa nhập tập lệnh nguồn tùy chỉnh nào. Chạy “LX Music Source: Nhập tập lệnh nguồn tùy chỉnh…” (tệp) hoặc “LX Music Source: Nhập tập lệnh nguồn tùy chỉnh từ liên kết” (địa chỉ) từ bảng lệnh."
     },
     "platform": {
         "kw": "Kuwo",
@@ -31,7 +31,9 @@
             "no-platform": "Tập lệnh không khai báo hỗ trợ Kuwo, Kugou, QQ Music hay NetEase",
             "too-many": "Quá nhiều tập lệnh: hãy xóa bớt một tập lệnh trước khi nhập",
             "load-failed": "Tập lệnh không khởi chạy được (không báo cáo nền tảng mà nó hỗ trợ)",
-            "unreadable": "Không đọc được tệp"
+            "unreadable": "Không đọc được tệp",
+            "invalid-url": "Địa chỉ tập lệnh không hợp lệ: phải là liên kết http(s)",
+            "download-failed": "Không tải được tập lệnh: kiểm tra địa chỉ và mạng; với địa chỉ GitHub, thử bật máy chủ gương"
         }
     },
     "select": {

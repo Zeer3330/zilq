@@ -466,9 +466,9 @@ test('explore tab opens with the songs last played in the app, newest first', as
     await component.locator('[data-probe-hear-again]').click();
     await expect.poll(titles).toEqual(['Song number 101', 'Song number 104', 'Song number 103', 'Song number 102']);
     await expect(own.locator('[data-explore-more]')).toHaveCount(0);
-    // (Listened to a second time, it also stands in the app's other section, which follows this one.)
-    await expect(shelves).toHaveCount(8);
-    await expect(shelves.nth(1).locator('h2')).toHaveText('Play again');
+    // A second listening only moves the song within "recently played": there is no "play again" section.
+    await expect(shelves).toHaveCount(7);
+    await expect(component.getByRole('heading', { name: 'Play again' })).toHaveCount(0);
 
     // All of them are in the section: there is nothing "more" could bring.
     for (let count = 0; count < 4; count += 1) await hear.click();
@@ -485,19 +485,17 @@ test('explore tab opens with the songs last played in the app, newest first', as
     await component.evaluate(root => { for (const element of root.querySelectorAll('[data-explore-body]')) element.setAttribute('data-test-kept', ''); });
     await component.locator('[data-probe-hold]').click();
     await component.locator('[data-explore-refresh]').click();
-    await expect(shelves.nth(2).locator('[data-explore-waiting]')).toHaveCount(1);
+    await expect(shelves.nth(1).locator('[data-explore-waiting]')).toHaveCount(1);
     // What waits is out of the keyboard's reach too.
-    await expect(shelves.nth(2).locator('[data-explore-waiting]')).toHaveAttribute('inert', '');
+    await expect(shelves.nth(1).locator('[data-explore-waiting]')).toHaveAttribute('inert', '');
     await expect(own.locator('[data-explore-waiting]')).toHaveCount(0);
-    await expect(shelves.nth(1).locator('[data-explore-waiting]')).toHaveCount(0);
     await expect(own.locator('[data-explore-more]')).toHaveCount(0);
     await component.locator('[data-probe-release]').click();
     await expect(component.locator('[data-explore-refresh]')).toBeEnabled();
-    await expect(shelves).toHaveCount(8);
-    // Once the provider's sections have all exchanged their entries, the app's own two still hold theirs.
-    await expect.poll(() => component.locator('[data-explore-body][data-test-kept]').count()).toBe(2);
+    await expect(shelves).toHaveCount(7);
+    // Once the provider's sections have all exchanged their entries, the app's own one still holds its own.
+    await expect.poll(() => component.locator('[data-explore-body][data-test-kept]').count()).toBe(1);
     await expect(own.locator('[data-explore-body][data-test-kept]')).toHaveCount(1);
-    await expect(shelves.nth(1).locator('[data-explore-body][data-test-kept]')).toHaveCount(1);
     await expect(own.locator('[data-explore-card]')).toHaveCount(8);
 
     // A song played joins at the front and moves the page nowhere, though the foot of the
@@ -637,58 +635,50 @@ test('the opening section shows one column at a time where two have no room, and
     await expect.poll(scrolled).toBe(0);
 });
 
-test('the songs listened to more than once in the app stand in a section of their own, the one listened to most first', async ({ mount }) => {
+test('songs listened to more than once only reorder the app\'s own section, never open a "play again" one', async ({ mount }) => {
     const component = await mount('exploreSurface');
     const shelves = component.locator('[data-explore-shelf]');
     const hear = component.locator('[data-probe-hear]');
     const recent = shelves.first();
-    const again = shelves.nth(1);
-    const titlesOf = (shelf: typeof again) => shelf.locator('[data-explore-card]').evaluateAll(cards => cards.map(card => card.getAttribute('title')));
+    const titlesOf = (shelf: typeof recent) => shelf.locator('[data-explore-card]').evaluateAll(cards => cards.map(card => card.getAttribute('title')));
     await expect(shelves).toHaveCount(6);
 
-    // Three songs, each listened to once: there is nothing to play again.
     for (let count = 0; count < 3; count += 1) await hear.click();
     await expect(shelves).toHaveCount(7);
+    await expect(recent.locator('h2')).toHaveText('Recently played');
     await expect(component.getByRole('heading', { name: 'Play again' })).toHaveCount(0);
 
-    // The first of them is listened to a second time: the section is there, after "recently played" and before the provider's.
+    // Listening again only moves the song to the front of "recently played"; no second section appears.
     await component.locator('[data-probe-hear-again]').click();
-    await expect(shelves).toHaveCount(8);
-    await expect(recent.locator('h2')).toHaveText('Recently played');
-    await expect(again.locator('h2')).toHaveText('Play again');
-    await expect(shelves.nth(2).locator('h2')).toHaveText('Picked for you');
-    await expect.poll(() => titlesOf(again)).toEqual(['Song number 101']);
-    await expect(again.locator('[data-explore-more]')).toHaveCount(0);
-
-    // The second song a second time: of two listened to as often on a day, the one played later stands first.
+    await expect(shelves).toHaveCount(7);
+    await expect.poll(() => titlesOf(recent)).toEqual(['Song number 101', 'Song number 103', 'Song number 102']);
     await component.locator('[data-probe-hear-second-again]').click();
-    await expect.poll(() => titlesOf(again)).toEqual(['Song number 102', 'Song number 101']);
-    // The first a third time: the one listened to most stands first.
+    await expect.poll(() => titlesOf(recent)).toEqual(['Song number 102', 'Song number 101', 'Song number 103']);
     await component.locator('[data-probe-hear-again]').click();
-    await expect.poll(() => titlesOf(again)).toEqual(['Song number 101', 'Song number 102']);
     await expect.poll(() => titlesOf(recent)).toEqual(['Song number 101', 'Song number 102', 'Song number 103']);
+    await expect(recent.locator('[data-explore-more]')).toHaveCount(0);
 
     // A song of it plays with the section's songs as its queue.
-    await again.locator('[data-explore-card]').nth(1).click();
-    await expect(component.locator('[data-probe-played="song-102 of 2"]')).toBeVisible();
+    await recent.locator('[data-explore-card]').nth(1).click();
+    await expect(component.locator('[data-probe-played="song-102 of 3"]')).toBeVisible();
 
-    // A read of the provider's page leaves it alone, as it leaves the app's other section.
+    // A read of the provider's page leaves the app's own section alone.
     await component.locator('[data-probe-no-further]').click();
     await component.locator('[data-probe-hold]').click();
     await component.locator('[data-explore-refresh]').click();
-    await expect(shelves.nth(2).locator('[data-explore-waiting]')).toHaveCount(1);
-    await expect(again.locator('[data-explore-waiting]')).toHaveCount(0);
+    await expect(shelves.nth(1).locator('[data-explore-waiting]')).toHaveCount(1);
+    await expect(recent.locator('[data-explore-waiting]')).toHaveCount(0);
     await component.locator('[data-probe-release]').click();
     await expect(component.locator('[data-explore-refresh]')).toBeEnabled();
-    await expect(shelves).toHaveCount(8);
-    expect(await titlesOf(again)).toEqual(['Song number 101', 'Song number 102']);
+    await expect(shelves).toHaveCount(7);
+    expect(await titlesOf(recent)).toEqual(['Song number 101', 'Song number 102', 'Song number 103']);
 
-    // The record is kept: the section is there again after the home screen was taken down.
+    // The record is kept: the songs are still there, in the one section, after the home screen was taken down.
     const toggle = component.locator('[data-probe-toggle="surface"]');
     await toggle.click();
     await toggle.click();
-    await expect(again.locator('h2')).toHaveText('Play again');
-    expect(await titlesOf(again)).toEqual(['Song number 101', 'Song number 102']);
+    await expect(component.getByRole('heading', { name: 'Play again' })).toHaveCount(0);
+    expect(await titlesOf(shelves.first())).toEqual(['Song number 101', 'Song number 102', 'Song number 103']);
 });
 
 test('the page\'s own control is an icon that stays within reach while the list scrolls under it', async ({ mount, page }) => {

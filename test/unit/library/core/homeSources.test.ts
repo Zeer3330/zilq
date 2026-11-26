@@ -107,6 +107,16 @@ describe('home tabs', () => {
         expect(translateHomeTabs(tabs, t).map(tab => tab.label)).toEqual(['home.playlists', 'home.radioTab', 'home.albums', 'localMusic.folder', 'navidrome.title']);
     });
 
+    it('puts explore first in the online group so a source opens on it', () => {
+        const tabs = resolveHomeTabs({
+            visibility: { folia: true, playlist: true, radio: true, explore: true, albums: true, local: false },
+            navidromeEnabled: false,
+            online: source({ capabilities: { ...ALL, explore: true } }),
+            localAvailability: supported,
+        });
+        expect(tabs.map(tab => tab.key)).toEqual(['folia', 'explore', 'playlist', 'radio', 'albums']);
+    });
+
     it('hides the tabs the layout settings turn off and Navidrome when it is disabled', () => {
         const tabs = resolveHomeTabs({
             visibility: { folia: false, playlist: true, radio: false, explore: false, albums: true, local: false },
@@ -117,7 +127,7 @@ describe('home tabs', () => {
         expect(tabs.map(tab => tab.key)).toEqual(['playlist', 'albums']);
     });
 
-    it('shows explore after radio only when the provider has a page of its own and the setting is on', () => {
+    it('shows explore first only when the provider has a page of its own and the setting is on', () => {
         const visibility = { folia: false, playlist: true, radio: true, explore: true, albums: true, local: false };
         const withPage = source({ capabilities: { ...ALL, explore: true } });
         const keysOf = (online: ReturnType<typeof source>, shown = visibility) => resolveHomeTabs({
@@ -126,7 +136,7 @@ describe('home tabs', () => {
             online,
             localAvailability: supported,
         }).map(tab => tab.key);
-        expect(keysOf(withPage)).toEqual(['playlist', 'radio', 'explore', 'albums']);
+        expect(keysOf(withPage)).toEqual(['explore', 'playlist', 'radio', 'albums']);
         expect(keysOf(source())).toEqual(['playlist', 'radio', 'albums']);
         expect(keysOf(withPage, { ...visibility, explore: false })).toEqual(['playlist', 'radio', 'albums']);
     });
@@ -186,15 +196,15 @@ describe('home groups (two-level tabs)', () => {
     });
 
     it('puts Folia first among the pages when the suite has it and the setting shows it', () => {
-        expect(pages().map(tab => tab.key)).toEqual(['folia', 'playlist', 'radio', 'explore', 'albums', 'local', 'navidrome']);
-        expect(pages(undefined, { ...everything, folia: false }).map(tab => tab.key)).toEqual(['playlist', 'radio', 'explore', 'albums', 'local', 'navidrome']);
+        expect(pages().map(tab => tab.key)).toEqual(['folia', 'explore', 'playlist', 'radio', 'albums', 'local', 'navidrome']);
+        expect(pages(undefined, { ...everything, folia: false }).map(tab => tab.key)).toEqual(['explore', 'playlist', 'radio', 'albums', 'local', 'navidrome']);
     });
 
     it('orders the groups Folia, online, local, Navidrome and names the online one after the source', () => {
         const groups = groupsOf();
         expect(groups.map(group => [group.key, group.label, group.tabs.map(tab => tab.key)])).toEqual([
             ['folia', 'home.foliaTab', ['folia']],
-            ['online', 'Source', ['playlist', 'radio', 'explore', 'albums']],
+            ['online', 'Source', ['explore', 'playlist', 'radio', 'albums']],
             ['local', 'localMusic.folder', ['local']],
             ['navidrome', 'navidrome.title', ['navidrome']],
         ]);
@@ -206,9 +216,11 @@ describe('home groups (two-level tabs)', () => {
         expect(groupsOf({ tabs, active: 'local' }).map(group => group.key)).toEqual(['local']);
     });
 
-    it('the online group goes back to the page it was last on, or stays on the current one', () => {
+    it('entering the online group lands on explore, or stays on the current one', () => {
         const online = (options: Partial<Parameters<typeof resolveHomeGroups>[0]>) => groupsOf(options).find(group => group.key === 'online')?.target;
-        expect(online({ active: 'local', rememberedOnlineTab: 'radio' })).toBe('radio');
+        // 从别的组进入音源：即使上次停在电台，也默认进探索。
+        expect(online({ active: 'local', rememberedOnlineTab: 'radio' })).toBe('explore');
+        // 已经在这个组里：保持当前页，不把用户从歌单踢走。
         expect(online({ active: 'albums', rememberedOnlineTab: 'radio' })).toBe('albums');
     });
 

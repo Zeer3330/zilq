@@ -112,6 +112,8 @@ const renderInPalette = async () => {
             isOpen: true,
             matches: [],
             pinnedCommands: [],
+            favoriteCommands: [],
+            favoriteCommandIds: [],
             query: '',
             theme: {} as never,
             onActiveCommandChange,
@@ -122,6 +124,8 @@ const renderInPalette = async () => {
             onExecuteActive,
             onExecuteMatch: vi.fn(async () => false),
             onExecutePinnedCommand: vi.fn(async () => false),
+            onToggleFavorite: vi.fn(),
+            onRemoveFavorite: vi.fn(),
             onQueryChange: vi.fn(),
             onQueryCommit: vi.fn(),
         }));

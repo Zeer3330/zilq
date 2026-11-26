@@ -57,6 +57,8 @@ export interface ExploreFeed {
     pages: number;
     /** The provider said so with the page's last read from its start: a refresh reads the page anew, whatever its sections have further. */
     refreshReadsAnew?: boolean;
+    /** The provider keeps the order of its sections: none is moved to where an earlier read had it (see `FoliumSourceExplorePage.keepsOrder`). */
+    keepsOrder?: boolean;
     status: 'loading' | 'ready' | 'error';
     /** Other entries are being read while this page stays on screen. */
     refreshing: boolean;
@@ -96,19 +98,26 @@ const MAX_EMPTY_PAGES = 3;
 // first page shows as an empty tab, a further one as an end of the list that stays in view). A
 // cursor that names itself ends the list. The sections are as they came: the collections the
 // listener took out of their library are left out where a section is kept (`taken`).
-// `listened` goes with a read from the start (see OnlineExploreProvider). `refreshReadsAnew` is
-// there where the provider said it of its page (`ProviderExplorePage.refreshReadsAnew`).
-const readPageWithSections = async (cursor?: string, listened?: UnifiedSong[]): Promise<{ sections: OmniExploreSection[]; nextCursor?: string; refreshReadsAnew?: boolean }> => {
+// `listened` goes with a read from the start (see OnlineExploreProvider). `refreshReadsAnew` and
+// `keepsOrder` are there where the provider said them of its page (`ProviderExplorePage`).
+const readPageWithSections = async (cursor?: string, listened?: UnifiedSong[]): Promise<{ sections: OmniExploreSection[]; nextCursor?: string; refreshReadsAnew?: boolean; keepsOrder?: boolean }> => {
     let sections: OmniExploreSection[] = [];
     let readsAnew = false;
+    let keepsOrder = false;
     for (let pages = 0; pages < MAX_EMPTY_PAGES; pages += 1) {
         const page = await (cursor ? omni.getExploreFeed(cursor) : omni.getExploreFeed(undefined, listened));
         sections = page.sections;
         readsAnew ||= page.refreshReadsAnew === true;
+        keepsOrder ||= page.keepsOrder === true;
         cursor = page.nextCursor === cursor ? undefined : page.nextCursor;
         if (sections.length > 0 || !cursor) break;
     }
-    return { sections, nextCursor: sections.length > 0 ? cursor : undefined, ...(readsAnew ? { refreshReadsAnew: true } : {}) };
+    return {
+        sections,
+        nextCursor: sections.length > 0 ? cursor : undefined,
+        ...(readsAnew ? { refreshReadsAnew: true } : {}),
+        ...(keepsOrder ? { keepsOrder: true } : {}),
+    };
 };
 
 // Where the listener left the kept page: how far the list is scrolled, and each section's row.
@@ -303,7 +312,18 @@ const freshOf = (feed: ExploreFeed, page: OmniExploreSection[]): { fresh: Array<
 // that the page shown has not, in the order the page keeps.
 // A page whose provider said that a refresh reads it anew (`refreshReadsAnew`) is read anew at
 // once: none of its sections is asked to go on, and each is taken as one that has shown its last.
-const exchanged = async (key: string, feed: ExploreFeed, goesOn: () => boolean, listened?: UnifiedSong[]): Promise<Pick<ExploreFeed, 'sections' | 'kept' | 'nextCursor' | 'pages' | 'refreshReadsAnew'>> => {
+const exchanged = async (key: string, feed: ExploreFeed, goesOn: () => boolean, listened?: UnifiedSong[]): Promise<Pick<ExploreFeed, 'sections' | 'kept' | 'nextCursor' | 'pages' | 'refreshReadsAnew' | 'keepsOrder'>> => {
+    // A page that keeps its own order is taken as it comes: no section is put back where an earlier read had it.
+    if (feed.keepsOrder) {
+        const page = await readAnew(feed.pages, goesOn, listened);
+        return {
+            ...arrived(page.sections),
+            nextCursor: page.nextCursor,
+            pages: page.pages,
+            keepsOrder: true,
+            ...(page.refreshReadsAnew ? { refreshReadsAnew: true } : {}),
+        };
+    }
     const went: Array<Awaited<ReturnType<typeof wentOn>>> = feed.refreshReadsAnew
         ? feed.sections.map(section => ({ kept: feed.kept[section.id], count: section.items.length, further: 'none' }))
         : await inTurn(feed.sections, section => wentOn(section, feed.kept[section.id]), goesOn);
@@ -358,8 +378,8 @@ export const useExploreFeedStore = create<ExploreFeedStore>((set, get) => {
             if (!shown) {
                 const page = await readPageWithSections(undefined, listened);
                 if (read !== reads) return;
-                const first = arrived(inKeptOrder(key, page.sections));
-                set({ feed: { ...blank('ready', read), ...first, nextCursor: page.nextCursor, pages: 1, ...(page.refreshReadsAnew ? { refreshReadsAnew: true } : {}) } });
+                const first = arrived(page.keepsOrder ? page.sections : inKeptOrder(key, page.sections));
+                set({ feed: { ...blank('ready', read), ...first, nextCursor: page.nextCursor, pages: 1, ...(page.keepsOrder ? { keepsOrder: true } : {}), ...(page.refreshReadsAnew ? { refreshReadsAnew: true } : {}) } });
                 console.log(`[Explore] Page ${read}: ${first.sections.length} sections`);
                 return;
             }
@@ -406,7 +426,8 @@ export const useExploreFeedStore = create<ExploreFeedStore>((set, get) => {
             try {
                 const page = await readPageWithSections(feed.nextCursor);
                 patch(read, current => {
-                    const further = arrived(inKeptOrder(get().key!, page.sections.filter(section => !standsOn(current, section))));
+                    const sections = page.sections.filter(section => !standsOn(current, section));
+                    const further = arrived(current.keepsOrder ? sections : inKeptOrder(get().key!, sections));
                     return {
                         ...current,
                         sections: [...current.sections, ...further.sections],

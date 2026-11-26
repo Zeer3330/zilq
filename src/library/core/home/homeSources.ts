@@ -25,7 +25,7 @@ import { onlineHiddenScope } from '../directory/directoryVisibility';
 // 首页是两级页签：一级是组（Folia、当前在线音源、本地、Navidrome），二级是组里的页。存下来的是「页」，组由页推出
 // （homeGroupOfTab）；resolveHomeTabs 给全部的页，resolveHomeGroups 把它们分进组、定每个组点了去哪一页。
 
-const ONLINE_TABS: readonly LibraryHomeOnlineTab[] = ['playlist', 'radio', 'albums', 'explore'];
+const ONLINE_TABS: readonly LibraryHomeOnlineTab[] = ['explore', 'playlist', 'radio', 'albums'];
 
 export const isOnlineHomeTab = (tab: LibraryHomeTabKey): tab is LibraryHomeOnlineTab => (
     (ONLINE_TABS as readonly string[]).includes(tab)
@@ -107,8 +107,8 @@ export type LibraryHomeTabVisibility = {
 };
 
 /**
- * 全部的页：顺序是 Folia、歌单、电台、探索、专辑、本地、Navidrome（组的顺序是 Folia、在线、本地、Navidrome，
- * 在线组里四页的顺序照旧）；隐藏的页不出现，不可用的带原因。
+ * 全部的页：顺序是 Folia、探索、歌单、电台、专辑、本地、Navidrome（组的顺序是 Folia、在线、本地、Navidrome，
+ * 在线组里探索排第一，首次进入音源页就落在它上面）；隐藏的页不出现，不可用的带原因。
  * 探索只在平台有推荐页时出现（没有时不是「不可用」，是没有这一页）。
  */
 export const resolveHomeTabs = ({
@@ -123,9 +123,9 @@ export const resolveHomeTabs = ({
     localAvailability: LibraryHomeLocalAvailability;
 }): LibraryHomeTab[] => [
     ...(visibility.folia ? [{ key: 'folia' as const, label: { key: 'home.foliaTab', fallback: 'Folia' } }] : []),
+    ...(visibility.explore && online.canUseExplore ? [{ key: 'explore' as const, label: { key: 'home.explore' } }] : []),
     ...(visibility.playlist ? [{ key: 'playlist' as const, label: { key: 'home.playlists' }, disabledReason: resolveOnlineTabUnavailableReason(online, 'playlist') }] : []),
     ...(visibility.radio ? [{ key: 'radio' as const, label: { key: 'home.radioTab' }, disabledReason: resolveOnlineTabUnavailableReason(online, 'radio') }] : []),
-    ...(visibility.explore && online.canUseExplore ? [{ key: 'explore' as const, label: { key: 'home.explore' } }] : []),
     ...(visibility.albums ? [{ key: 'albums' as const, label: { key: 'home.albums' }, disabledReason: resolveOnlineTabUnavailableReason(online, 'albums') }] : []),
     ...(visibility.local ? [{ key: 'local' as const, label: { key: 'localMusic.folder' }, disabledReason: resolveLocalUnavailableReason(localAvailability) }] : []),
     ...(navidromeEnabled ? [{ key: 'navidrome' as const, label: { key: 'navidrome.title', fallback: 'Navidrome' } }] : []),
@@ -226,8 +226,8 @@ const GROUP_ORDER: readonly LibraryHomeGroupKey[] = ['folia', 'online', 'local',
 /**
  * 把全部的页分进一级组（两级页签的首页——网格与 Bravais——按它画一级那一排）。一页都没有的组不出现。
  * - 在线组的名字是 onlineLabel（当前在线音源的列表名；一个音源都没启用时调用方给通用的词），其余组用自己那一页的名字。
- * - target：组里记住的那一页可用就是它（在线组是 rememberedOnlineTab，当前页在这个组里时就是当前页），否则第一个可用的。
- *   在线组一页都不可用时仍给第一页、不带 disabledReason：那一页自己说明为什么不可用（没登录、没启用音源）。
+ * - target：从别的组进入时去这一组的落点；在线组的落点固定是探索页（不支持时退回记住的那一页，再退回第一个可用的），
+ *   当前页就在这个组里时仍是当前页。在线组一页都不可用时仍给第一页、不带 disabledReason：那一页自己说明为什么不可用。
  */
 export const resolveHomeGroups = ({
     tabs,
@@ -245,8 +245,10 @@ export const resolveHomeGroups = ({
         const members = tabs.filter(tab => homeGroupOfTab(tab.key) === key);
         if (members.length === 0) return [];
         const usable = (candidate: LibraryHomeTabKey) => members.find(tab => tab.key === candidate && !tab.disabledReason);
+        // 进入音源组默认探索页：即使用户上次停在歌单，也从探索开始；只有探索不存在时才退回上次停的页。
         const remembered = key === 'online' ? rememberedOnlineTab : members[0].key;
-        const enabled = (activeGroup === key ? usable(active) : undefined) ?? usable(remembered) ?? members.find(tab => !tab.disabledReason);
+        const landing = key === 'online' && activeGroup !== key ? 'explore' : remembered;
+        const enabled = (activeGroup === key ? usable(active) : undefined) ?? usable(landing) ?? members.find(tab => !tab.disabledReason);
         const target = enabled?.key ?? (key === 'online' ? members[0].key : null);
         return [{
             key,

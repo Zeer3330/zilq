@@ -1095,8 +1095,11 @@ export interface ProviderExploreSection {
      * new read brought, in the order they stand and came; it does not keep the one and add the other.
      */
     changesWithRead?: boolean;
-    /** How the section is drawn; see FoliumSourceExploreSection.form. */
-    form?: 'lead' | 'lead-grid' | 'row' | 'row-fit' | 'solo';
+    /**
+     * How the section is drawn; see FoliumSourceExploreSection.form.
+     * 'song-grid' is a section of songs drawn as an equal-sized two-column grid, eight a page.
+     */
+    form?: 'lead' | 'lead-grid' | 'row' | 'row-fit' | 'song-grid' | 'solo';
 }
 
 export interface ProviderExplorePage {
@@ -1110,6 +1113,11 @@ export interface ProviderExplorePage {
      * `OnlineExploreProvider` says.
      */
     refreshReadsAnew?: boolean;
+    /**
+     * The sections stand in the order the page gives them, read after read: the app keeps no order
+     * of its own for it (see `FoliumSourceExplorePage.keepsOrder`).
+     */
+    keepsOrder?: boolean;
 }
 
 export interface ProviderExploreItemsPage {

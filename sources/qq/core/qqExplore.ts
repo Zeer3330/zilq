@@ -3,11 +3,13 @@ import type {
     FoliumSourceExploreItem,
     FoliumSourceExplorePage,
     FoliumSourceExploreSection,
+    FoliumSourcePreviewTrack,
     FoliumSourceSong,
 } from '@folia/folium';
 import { createHandedOut, cursorWords, errorMessage, stampCursor } from '@folia/folium-source-kit';
 import { isQqError, qqText } from './qqEnv';
 import { qqRadioCollection, qqToplistCollection } from './qqLists';
+import { readQqMusicuPlaylistPage } from './qqMusicuPlaylist';
 import { normalizeQqCollection, normalizeQqSong, qqSongIdNumberOf } from './qqNormalize';
 import { hasUsableQqSession, requestQq } from './qqTransport';
 
@@ -26,9 +28,18 @@ import { hasUsableQqSession, requestQq } from './qqTransport';
 // 「换一批」：大部分栏只有重读才换得了（分类、电台、相似歌曲的栏每次换一组），所以在第一页声明
 // `refreshReadsAnew`，每次换一批都从头重读；每栏一次读取交一批，交过什么记在 exploreReads.ts 的共用记忆里，
 // 下一次先交没交过的。一栏的游标只给「更多」用：把这一栏接着展开，不换内容。
+// 卡片的样子跟平台自己的页面走（`form`）：推荐歌单铺满整行（'row-fit'），榜单是首项大卡加网格
+// （'lead-grid'，翻页由界面负责）；两栏的卡片带上前三首（`preview`，指上去露出来）。每张卡多一个请求
+// （歌单走 musicu 只取三首，榜走 recommend_toplist），一次读取最多同时读 PREVIEW_CONCURRENCY 个，
+// 读不到的那张不带；「更多」展开的卡片不带预览（它们不在这一批里）。
 
 /** 一栏一次交出的条数，「更多」每次也是这么多。 */
 const BATCH = 12;
+/** 卡片上带几首预览（指上去露出来的那几首）；一次最多同时读几个集合的曲目。 */
+const PREVIEW_LINES = 3;
+// 首项大卡（'lead-grid' 的第一张）能放下八行。
+const PREVIEW_LINES_LEAD = 8;
+const PREVIEW_CONCURRENCY = 4;
 // 一部分做几栏相似歌曲、一次读取最多几栏（每栏一个请求），一栏至少要几首不在别栏里的歌。
 const SIMILAR_A_PART = 3;
 const MAX_SIMILAR = 9;
@@ -144,6 +155,110 @@ const arrivedOf = async <T>(what: string, asked: Array<Promise<T>>): Promise<Arr
     failed.forEach(answer => console.warn(`[QQ] Explore page: part of ${what} could not be read (${errorMessage(answer.reason)}); the page goes on without it`));
     return answers.map(answer => (answer.status === 'fulfilled' ? answer.value : null));
 };
+
+/** 卡片上的一行预览：歌名、歌手、能直接放的那首歌和它自己的封面。 */
+const previewLine = (song: FoliumSourceSong): FoliumSourcePreviewTrack => {
+    const artist = song.artists.map(one => one.name).filter(Boolean).join(' / ');
+    return {
+        title: song.title,
+        ...(artist ? { artist } : {}),
+        ...(song.id ? { song } : {}),
+        ...(song.album?.coverUrl ? { coverUrl: song.album.coverUrl } : {}),
+    };
+};
+
+/** 一起等，最多 PREVIEW_CONCURRENCY 个同时；结果按原来的顺序（每个自己兜住失败）。 */
+const atMost = async <T, R>(list: readonly T[], task: (item: T, index: number) => Promise<R>): Promise<R[]> => {
+    const results = new Array<R>(list.length);
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(PREVIEW_CONCURRENCY, list.length) }, async () => {
+        for (;;) {
+            const index = next++;
+            if (index >= list.length) return;
+            results[index] = await task(list[index], index);
+        }
+    }));
+    return results;
+};
+
+/** 预览读的一张卡：栏里的一整个集合。 */
+type PreviewCard = Extract<FoliumSourceExploreItem, { kind: 'collection' }>;
+
+/**
+ * 一个歌单的前几首：musicu 只取三首。（`song_list_detail` 会把整张歌单一次带回来，公开歌单动辄
+ * 上千首，十几张卡就是十几份整表。）读不到当没有：一张卡没有预览不算这一栏读失败。
+ */
+const readPlaylistPreview = async (card: PreviewCard, limit: number): Promise<FoliumSourcePreviewTrack[]> => {
+    const id = card.collection.id;
+    const dissId = Number(id);
+    if (!Number.isSafeInteger(dissId) || dissId <= 0) return [];
+    try {
+        const page = await readQqMusicuPlaylistPage(dissId, limit, 0);
+        return page.items.filter(song => Boolean(song.lyricIds?.qq)).slice(0, limit).map(previewLine).filter(line => Boolean(line.title));
+    } catch (error) {
+        console.warn(`[QQ] Explore card ${id}: its first songs could not be read (${errorMessage(error)})`);
+        return [];
+    }
+};
+
+/** 一个榜的前几首：`recommend_toplist` 一次读三首（这一期由卡片记着，见 qqLists.ts）。 */
+const readChartPreview = async (card: PreviewCard, limit: number): Promise<FoliumSourcePreviewTrack[]> => {
+    const { data } = card.collection;
+    const rankId = Number(data?.listId ?? card.collection.id);
+    const period = data?.period;
+    if (!Number.isSafeInteger(rankId) || rankId <= 0) return [];
+    try {
+        const answer = await orEmpty(requestQq('recommend_toplist', {
+            id: rankId,
+            ...(typeof period === 'string' && period ? { period } : {}),
+            offset: 0,
+            limit,
+        }), null);
+        return songsIn(answer).slice(0, limit).map(previewLine).filter(line => Boolean(line.title));
+    } catch (error) {
+        console.warn(`[QQ] Explore chart ${card.collection.id}: its first songs could not be read (${errorMessage(error)})`);
+        return [];
+    }
+};
+
+/** 一栏的卡片各带上前三首（`read` 说的是它那一类怎么读），读不到的那张不带；顺序不变。 */
+const withPreviews = (
+    items: FoliumSourceExploreItem[],
+    read: (card: PreviewCard, limit: number) => Promise<FoliumSourcePreviewTrack[]>,
+): Promise<FoliumSourceExploreItem[]> => atMost(items, async (item, index) => {
+    if (item.kind !== 'collection') return item;
+    const preview = await read(item, index === 0 ? PREVIEW_LINES_LEAD : PREVIEW_LINES);
+    return preview.length > 0 ? { ...item, preview } : item;
+});
+
+/**
+ * 一栏交给页面的样子：形态照平台自己的页面（推荐歌单铺满整行、榜单是首项大卡加网格），
+ * 卡片带上前三首。这一批交出几条就读几条，「更多」展开的那些不在这一批里，不带预览。
+ */
+const shownAs = async (
+    shelf: FoliumSourceExploreSection | null,
+    form: FoliumSourceExploreSection['form'],
+    read: (card: PreviewCard, limit: number) => Promise<FoliumSourcePreviewTrack[]>,
+): Promise<FoliumSourceExploreSection | null> => (shelf
+    ? { ...shelf, items: await withPreviews(shelf.items, read), ...(form ? { form } : {}) }
+    : null);
+
+/** 一栏歌单的形态：撑得起一行（五张以上）才铺满整行；太少的照旧横着排，不会被拉成几张巨卡。 */
+const playlistsForm = (shelf: FoliumSourceExploreSection | null): FoliumSourceExploreSection['form'] => (
+    shelf && shelf.items.length >= 5 && shelf.items.every(item => item.kind === 'collection') ? 'row-fit' : undefined
+);
+
+/** 一栏歌曲的形态：整栏都是歌曲就平铺成两列四行的网格（每日推荐、新歌、雷达、榜单这类）。 */
+const songsForm = (shelf: FoliumSourceExploreSection | null): FoliumSourceExploreSection['form'] => (
+    shelf && shelf.items.length > 0 && shelf.items.every(item => item.kind === 'song') ? 'song-grid' : undefined
+);
+
+/** 整页里没指定形态、但整栏都是歌曲的栏（每日推荐、新歌、雷达、榜单歌曲、相似歌曲）：平铺成歌曲网格。 */
+const withSongsForm = (sections: FoliumSourceExploreSection[]): FoliumSourceExploreSection[] => sections.map(shelf => {
+    if (shelf.form) return shelf;
+    const form = songsForm(shelf);
+    return form ? { ...shelf, form } : shelf;
+});
 
 export const createQqExplore = (): FoliumSourceExplore => {
     let reads = 0;
@@ -390,7 +505,7 @@ export const createQqExplore = (): FoliumSourceExplore => {
             if (read !== page) return { sections: [] };
             if (sections.length === 0) continue;
             console.log(`[QQ] Explore page (part ${index + 1} of ${PARTS.length}): ${sections.length} shelves, ${countOf(sections)} entries`);
-            return { sections, ...(index + 1 < PARTS.length ? { nextCursor: stamp(read, `${PART}${index + 1}`) } : {}) };
+            return { sections: withSongsForm(sections), ...(index + 1 < PARTS.length ? { nextCursor: stamp(read, `${PART}${index + 1}`) } : {}) };
         }
         return { sections: [] };
     };
@@ -433,20 +548,23 @@ export const createQqExplore = (): FoliumSourceExplore => {
             dailyOf(read).then(songs => listShelf(read, DAILY_SONGS_ID, qqText('explore.dailySongs'), songs.map(songItem))),
             feedShelvesOf(read),
             requestQq<any>('recommend_playlists', { limit: BATCH }).catch(error => (isEmptyAnswer(error) ? null : Promise.reject(error)))
-                .then(answer => listShelf(read, PLAYLISTS_ID, qqText('explore.recommendedPlaylists'), listOf(answer?.playlists)
-                    .map(playlist => normalizeQqCollection(playlist))
-                    .filter(playlist => playlist.id !== '' && playlist.name)
-                    .map((collection): FoliumSourceExploreItem => ({ kind: 'collection', collection })))),
-            toplistsOf(read).then(groups => listShelf(read, CHARTS_ID, qqText('explore.charts'), groups.flat()
+                .then(answer => {
+                    const shelf = listShelf(read, PLAYLISTS_ID, qqText('explore.recommendedPlaylists'), listOf(answer?.playlists)
+                        .map(playlist => normalizeQqCollection(playlist))
+                        .filter(playlist => playlist.id !== '' && playlist.name)
+                        .map((collection): FoliumSourceExploreItem => ({ kind: 'collection', collection })));
+                    return shownAs(shelf, playlistsForm(shelf), readPlaylistPreview);
+                }),
+            toplistsOf(read).then(groups => shownAs(listShelf(read, CHARTS_ID, qqText('explore.charts'), groups.flat()
                 .map(qqToplistCollection).filter(present)
-                .map((collection): FoliumSourceExploreItem => ({ kind: 'collection', collection })))),
+                .map((collection): FoliumSourceExploreItem => ({ kind: 'collection', collection }))), 'lead-grid', readChartPreview)),
         ]);
         for (const answer of shelves) {
             if (answer.status !== 'rejected') continue;
             failures.push(answer.reason);
             console.warn(`[QQ] Explore page: part of the first page could not be read (${errorMessage(answer.reason)}); the page goes on without it`);
         }
-        const sections = shelves.flatMap(answer => (answer.status === 'fulfilled' ? [answer.value].flat() : [])).filter(present);
+        const sections = withSongsForm(shelves.flatMap(answer => (answer.status === 'fulfilled' ? [answer.value].flat() : [])).filter(present));
         page = read;
         console.log(`[QQ] Explore page: ${sections.length} shelves, ${countOf(sections)} entries; ${signedIn ? 'signed in' : 'a guest: no daily songs, no similar songs and no radio'}`);
         if (sections.length === 0) {

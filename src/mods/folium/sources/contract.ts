@@ -1104,7 +1104,25 @@ export interface FoliumSourceRecommendations {
 /** Folium 2: one entry of a recommendation page. */
 export type FoliumSourceExploreItem =
     | { kind: 'song'; song: FoliumSourceSong; wideCoverUrl?: string; subtitle?: string }
-    | { kind: 'collection'; collection: FoliumSourceCollection; wideCoverUrl?: string; isMix?: boolean; subtitle?: string };
+    | {
+        kind: 'collection';
+        collection: FoliumSourceCollection;
+        wideCoverUrl?: string;
+        isMix?: boolean;
+        subtitle?: string;
+        /** A few of its entries, for a host that draws them beside its cover (optional, additive). */
+        preview?: FoliumSourcePreviewTrack[];
+    };
+
+/** One line of a collection's preview: what stands in it, and who made it. */
+export interface FoliumSourcePreviewTrack {
+    title: string;
+    artist?: string;
+    /** The entry itself, where the host may play it from the card (optional, additive). */
+    song?: FoliumSourceSong;
+    /** Its own cover, where it has one of its own (optional, additive). */
+    coverUrl?: string;
+}
 
 /** Folium 2: a section of a recommendation page. */
 export interface FoliumSourceExploreSection {
@@ -1118,6 +1136,14 @@ export interface FoliumSourceExploreSection {
     moreCursor?: string;
     /** Made up anew for every read. */
     changesWithRead?: boolean;
+    /**
+     * How the host draws the section (optional, additive): 'lead' opens the page with one entry large
+     * and the others listed beside it, 'lead-grid' is that first entry large with the others in a grid,
+     * 'row' is a row of equal cards, 'row-fit' fills the width with playlist cards, 'song-grid' draws a
+     * section of songs as an equal-sized two-column grid (eight a page), 'solo' a single band.
+     * Left out, the host decides: the page's first section is the lead, a single entry makes a band.
+     */
+    form?: 'lead' | 'lead-grid' | 'row' | 'row-fit' | 'song-grid' | 'solo';
 }
 
 /** Folium 2: a recommendation page. */
@@ -1128,6 +1154,12 @@ export interface FoliumSourceExplorePage {
     nextCursor?: string;
     /** "Refresh" reads the page anew. */
     refreshReadsAnew?: boolean;
+    /**
+     * The sections stand in the order this page gives them, read after read: the app re-orders
+     * none of them by the order it remembers from an earlier read. For a page whose own order is
+     * the rule (its sections are the same headings in the same places every time).
+     */
+    keepsOrder?: boolean;
 }
 
 /** Folium 2: `explore@1`, the source's own recommendation page. */

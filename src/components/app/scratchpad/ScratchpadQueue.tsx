@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
-import { Check, ListEnd, ListMusic, ListStart, NotebookPen, Shuffle, Star, Tag, Trash2 } from 'lucide-react';
+import { Check, ListEnd, ListMusic, ListPlus, ListStart, NotebookPen, Shuffle, Star, Tag, Trash2 } from 'lucide-react';
 import type { SongResult } from '../../../types';
 import { selectDisplaySong, usePlaybackStore } from '../../../stores/usePlaybackStore';
 import { collectToScratchpad, useScratchpadStore } from '../../../stores/useScratchpadStore';
@@ -156,6 +156,15 @@ const ScratchpadQueue: React.FC<ScratchpadQueueProps> = ({ queue, expanded, onCo
                 actions.push({ id: 'play-next', label: translate('scratchpad.playNext'), icon: ListStart, run: () => runBatch('next', [row]) });
             }
             actions.push({ id: 'move-to-end', label: translate('scratchpad.moveToEnd'), icon: ListEnd, run: () => runBatch('end', [row]) });
+        }
+        // 加入歌单（图7的方框加号）：和速记簿、探索页的「收藏到歌单」是同一个动作。
+        if (canOpenPlaylistPickerFor(row.song)) {
+            actions.push({
+                id: 'save-to-playlist',
+                label: translate('scratchpad.addToPlaylist'),
+                icon: ListPlus,
+                run: () => openAddSongsToPlaylist([row.song]),
+            });
         }
         actions.push(collected.has(getPlaybackSongKey(row.song))
             ? { id: 'collected', label: translate('scratchpad.alreadyInOne'), icon: Check, run: () => undefined, disabled: true }

@@ -1,13 +1,9 @@
-import { omni } from '../services/onlineMusic/omni';
 import type { SongResult } from '../types';
-import { likesGoToFolia } from './foliaHeart';
-import { isLocalPlaybackSong, isNavidromePlaybackSong, resolveNavidromePlaybackCarrier } from './appPlaybackGuards';
 
 // src/utils/resolveSongLiked.ts
 //
-// One boolean over three unrelated backends. Local files, and songs of a source that keeps no likes of its
-// own, answer from Folia's "Liked songs" (utils/foliaHeart); Navidrome from its own starred set keyed by the
-// carrier's id; everything else from its provider's account (omni).
+// 红心的显示口径全应用统一：**只看 Folia「我喜欢的音乐」**。点一下会同时写平台收藏和 Folia，
+// 但平台那一边单独有收藏（比如以前点的）不算数——只有 Folia 这边有才算已收藏。
 //
 // Written down once because the player panel and the Electron remote bridge both need it and had
 // grown identical copies inline - which is how the two surfaces would eventually disagree.
@@ -19,17 +15,5 @@ type SongLikedSources = {
 
 export const resolveSongLiked = (
     song: SongResult | null,
-    { isFoliaSongLiked, starredNavidromeSongIds }: SongLikedSources,
-): boolean => {
-    if (!song) {
-        return false;
-    }
-    if (isLocalPlaybackSong(song) || likesGoToFolia(song)) {
-        return isFoliaSongLiked(song);
-    }
-    if (isNavidromePlaybackSong(song)) {
-        const navidromeSong = resolveNavidromePlaybackCarrier(song);
-        return navidromeSong ? starredNavidromeSongIds.has(navidromeSong.navidromeData.id) : false;
-    }
-    return omni.isSongLiked(song);
-};
+    { isFoliaSongLiked }: SongLikedSources,
+): boolean => Boolean(song && isFoliaSongLiked(song));

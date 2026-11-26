@@ -393,23 +393,23 @@ const isHomeOnlineViewTab = (tab: unknown): tab is HomeOnlineViewTab => (
 
 /**
  * 上次停在哪一页。旧版本（首页还是一排平铺的页签）存的六个值原样有效：它们就是现在的「页」，组由页推出，
- * 不需要改写存下的值。
+ * 不需要改写存下的值。没存过（首次进入音源页）时落在探索页。
  */
 const getInitialHomeViewTab = (): HomeViewTab => {
     if (typeof window === 'undefined') {
-        return 'playlist';
+        return 'explore';
     }
     const savedTab = localStorage.getItem(LAST_HOME_VIEW_TAB_KEY);
     return isHomeOnlineViewTab(savedTab) || savedTab === 'local' || savedTab === 'navidrome' || savedTab === 'folia'
         ? savedTab
-        : 'playlist';
+        : 'explore';
 };
 
-/** 在线组上次停在哪一页：没存过（旧版本升级上来）时，上次停的那一页是在线页就是它，否则是歌单。 */
+/** 在线组上次停在哪一页：没存过（旧版本升级上来）时，上次停的那一页是在线页就是它，否则是探索。 */
 const getInitialHomeOnlineTab = (homeViewTab: HomeViewTab): HomeOnlineViewTab => {
     const savedTab = readStoredString(LAST_HOME_ONLINE_TAB_KEY);
     if (isHomeOnlineViewTab(savedTab)) return savedTab;
-    return isHomeOnlineViewTab(homeViewTab) ? homeViewTab : 'playlist';
+    return isHomeOnlineViewTab(homeViewTab) ? homeViewTab : 'explore';
 };
 
 const readSearchHistory = (): string[] => {

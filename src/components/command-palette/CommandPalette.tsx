@@ -1,6 +1,6 @@
 import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, CircleHelp, Command, CornerDownLeft, Loader2, Search, X } from 'lucide-react';
+import { ArrowLeft, CircleHelp, Command, CornerDownLeft, Loader2, Pin, Search, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Theme } from '../../types';
 import type { CommandPaletteContext, CommandPaletteMatch, CommandPaletteCommand } from './types';
@@ -36,6 +36,10 @@ type CommandPaletteProps = {
     isOpen: boolean;
     matches: CommandPaletteMatch[];
     pinnedCommands: Array<CommandPaletteCommand | null>;
+    /** The 「常用命令」 column, in the order the listener pinned them. */
+    favoriteCommands: CommandPaletteCommand[];
+    /** The ids pinned, whether or not each is available in this context. */
+    favoriteCommandIds: string[];
     query: string;
     theme: Theme;
     onActiveCommandChange: (command: CommandPaletteCommand | null) => void;
@@ -46,6 +50,8 @@ type CommandPaletteProps = {
     onExecuteActive: () => Promise<boolean>;
     onExecuteMatch: (index: number) => Promise<boolean>;
     onExecutePinnedCommand: (command: CommandPaletteCommand) => Promise<boolean>;
+    onToggleFavorite: (command: CommandPaletteCommand) => void;
+    onRemoveFavorite: (commandId: string) => void;
     onQueryChange: (query: string) => void;
     /** Writes query and matchQuery together, bypassing the debounce. */
     onQueryCommit: (query: string) => void;
@@ -105,6 +111,8 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
     isOpen,
     matches,
     pinnedCommands,
+    favoriteCommands,
+    favoriteCommandIds,
     query,
     theme,
     onActiveCommandChange,
@@ -115,6 +123,8 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
     onExecuteActive,
     onExecuteMatch,
     onExecutePinnedCommand,
+    onToggleFavorite,
+    onRemoveFavorite,
     onQueryChange,
     onQueryCommit,
 }) => {
@@ -142,6 +152,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
     }, [isExecuting]);
     const [idlePlaceholderIndex, setIdlePlaceholderIndex] = useState(() => Math.floor(Math.random() * IDLE_PLACEHOLDER_COUNT));
     const [isShowingAllCommands, setIsShowingAllCommands] = useState(false);
+    const favoriteIdSet = useMemo(() => new Set(favoriteCommandIds), [favoriteCommandIds]);
     const surface = activeCommand?.surface ?? null;
     const surfaceArgs = useMemo<CommandSurfaceRenderArgs>(() => ({
         context,
@@ -589,60 +600,84 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                         const displayDescription = match.previewText || getCommandDescription(match.command, t);
                         const commandHint = registeredCommandIds.has(match.command.id) ? primaryTermOf(match.command) : null;
                         const Icon = match.command.icon ?? Command;
+                        const isFavorite = favoriteIdSet.has(match.command.id);
+                        const favoriteLabel = isFavorite
+                            ? (t('commandPalette.unpinCommand') || 'Remove from pinned')
+                            : (t('commandPalette.pinCommand') || 'Pin to the command column');
                         return (
-                            <button
+                            <div
                                 key={match.command.id}
-                                ref={isActive ? activeMatchRowRef : undefined}
-                                type="button"
-                                disabled={isExecuting}
-                                onMouseEnter={() => {
-                                    if (!isExecuting) {
-                                        onActiveIndexChange(index);
-                                    }
-                                }}
-                                onClick={() => {
-                                    if (!isExecuting) {
-                                        onActiveIndexChange(index);
-                                        void onExecuteMatch(index);
-                                    }
-                                }}
-                                className={`flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition-colors ${isActive ? itemActiveBg : itemIdleBg} disabled:opacity-50 disabled:pointer-events-none`}
+                                className={`flex w-full items-center rounded-2xl transition-colors ${isActive ? itemActiveBg : itemIdleBg}`}
                             >
-                                <div
-                                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border"
-                                    style={{
-                                        borderColor: isDaylight ? 'rgba(0,0,0,0.10)' : 'rgba(255,255,255,0.12)',
-                                        color: theme.accentColor,
+                                <button
+                                    ref={isActive ? activeMatchRowRef : undefined}
+                                    type="button"
+                                    disabled={isExecuting}
+                                    onMouseEnter={() => {
+                                        if (!isExecuting) {
+                                            onActiveIndexChange(index);
+                                        }
                                     }}
+                                    onClick={() => {
+                                        if (!isExecuting) {
+                                            onActiveIndexChange(index);
+                                            void onExecuteMatch(index);
+                                        }
+                                    }}
+                                    className="flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left disabled:pointer-events-none disabled:opacity-50"
                                 >
-                                    <Icon size={16} />
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-2">
-                                        <span className="truncate text-sm font-medium">{title}</span>
-                                        {commandHint && (
-                                            <span
-                                                className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] ${isDaylight ? 'bg-black/8 text-zinc-700' : 'bg-white/10 text-zinc-200'
-                                                    }`}
-                                            >
-                                                {commandHint}
+                                    <div
+                                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border"
+                                        style={{
+                                            borderColor: isDaylight ? 'rgba(0,0,0,0.10)' : 'rgba(255,255,255,0.12)',
+                                            color: theme.accentColor,
+                                        }}
+                                    >
+                                        <Icon size={16} />
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex items-center gap-2">
+                                            <span className="truncate text-sm font-medium">{title}</span>
+                                            {commandHint && (
+                                                <span
+                                                    className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] ${isDaylight ? 'bg-black/8 text-zinc-700' : 'bg-white/10 text-zinc-200'
+                                                        }`}
+                                                >
+                                                    {commandHint}
+                                                </span>
+                                            )}
+                                            <span className="shrink-0 rounded-full px-2 py-0.5 text-[10px] uppercase tracking-[0.12em] opacity-50">
+                                                {groupLabel}
                                             </span>
-                                        )}
-                                        <span className="shrink-0 rounded-full px-2 py-0.5 text-[10px] uppercase tracking-[0.12em] opacity-50">
-                                            {groupLabel}
-                                        </span>
+                                        </div>
+                                        <div className="mt-0.5 truncate text-xs opacity-50">
+                                            {displayDescription}
+                                        </div>
                                     </div>
-                                    <div className="mt-0.5 truncate text-xs opacity-50">
-                                        {displayDescription}
-                                    </div>
-                                </div>
+                                </button>
+                                {/* 固定按钮落在「执行」提示的左边：点它把命令放进右侧常用命令区，再点一次取回。 */}
+                                <button
+                                    type="button"
+                                    disabled={isExecuting}
+                                    onClick={(event) => {
+                                        event.stopPropagation();
+                                        onToggleFavorite(match.command);
+                                    }}
+                                    className={`ml-1 shrink-0 rounded-full p-2 transition-opacity disabled:pointer-events-none disabled:opacity-30 ${isFavorite ? 'opacity-90' : 'opacity-35 hover:opacity-80'}`}
+                                    style={isFavorite ? { color: theme.accentColor } : undefined}
+                                    aria-label={favoriteLabel}
+                                    aria-pressed={isFavorite}
+                                    title={favoriteLabel}
+                                >
+                                    {isFavorite ? <Pin size={14} fill="currentColor" /> : <Pin size={14} />}
+                                </button>
                                 {isActive && (
-                                    <div className="hidden items-center gap-1 text-xs opacity-45 sm:flex">
+                                    <div className="hidden items-center gap-1 pr-2 text-xs opacity-45 sm:flex">
                                         <CornerDownLeft size={13} />
                                         {t('commandPalette.run') || 'Run'}
                                     </div>
                                 )}
-                            </button>
+                            </div>
                         );
                     })
                 )}
@@ -670,6 +705,56 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
             ? (isDaylight ? 'rgba(250,250,249,0.12)' : 'rgba(0,0,0,0.16)')
             : (isDaylight ? 'rgba(250,250,249,0.46)' : 'rgba(0,0,0,0.48)'),
     };
+    // 右侧「常用命令」栏：固定在面板里，匹配列表、全部命令、空态和 surface 下都在，面板宽度
+    // 因此恒定（commandPaletteSizing.spec.ts 守这条）。胶囊模式横向放不下，不挂这一栏。
+    const favoritesAside = (
+        <aside
+            data-testid="command-palette-favorites"
+            className="flex w-56 shrink-0 flex-col border-l"
+            style={{ borderColor: isDaylight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.10)' }}
+        >
+            <div className="px-3 py-3 text-[10px] font-medium uppercase tracking-[0.12em] opacity-45">
+                {t('commandPalette.favorites') || 'Pinned'}
+            </div>
+            <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+                {favoriteCommands.length === 0 ? (
+                    <p className="px-2 py-2 text-xs leading-5 opacity-40">
+                        {t('commandPalette.favoritesEmpty') || 'Pin a command from the list and it stands here'}
+                    </p>
+                ) : favoriteCommands.map(command => {
+                    const Icon = command.icon ?? Command;
+                    const title = getCommandTitle(command, t);
+                    return (
+                        <div key={command.id} className="flex items-center gap-1 rounded-xl px-1">
+                            <button
+                                type="button"
+                                disabled={isExecuting}
+                                onClick={() => {
+                                    void onExecutePinnedCommand(command).then(refocusInput);
+                                }}
+                                className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors disabled:pointer-events-none disabled:opacity-40 ${isDaylight ? 'hover:bg-black/5' : 'hover:bg-white/8'}`}
+                                title={title}
+                            >
+                                <Icon size={14} className="shrink-0" style={{ color: theme.accentColor }} />
+                                <span className="min-w-0 truncate">{title}</span>
+                            </button>
+                            <button
+                                type="button"
+                                disabled={isExecuting}
+                                onClick={() => onRemoveFavorite(command.id)}
+                                className="shrink-0 rounded-full p-1 opacity-35 transition-opacity hover:opacity-80 disabled:pointer-events-none disabled:opacity-20"
+                                aria-label={t('commandPalette.removeFavorite') || 'Remove from pinned'}
+                                title={t('commandPalette.removeFavorite') || 'Remove from pinned'}
+                            >
+                                <X size={12} />
+                            </button>
+                        </div>
+                    );
+                })}
+            </div>
+        </aside>
+    );
+
     const panelBox = (
         <div
             className={`overflow-hidden rounded-3xl border shadow-2xl ${panelBg}`}
@@ -679,22 +764,27 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                 color: 'var(--text-primary)',
             }}
         >
-            {capsuleFrame ? (
-                // 输入行在底，正好落在胶囊原来的位置；内容在外框展开时稍晚一点淡入。
-                <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ duration: 0.16, delay: 0.06 }}
-                >
-                    {bodyBox}
-                    {headerRow}
-                </motion.div>
-            ) : (
-                <>
-                    {headerRow}
-                    {bodyBox}
-                </>
-            )}
+            <div className="flex">
+                <div className="min-w-0 flex-1">
+                    {capsuleFrame ? (
+                        // 输入行在底，正好落在胶囊原来的位置；内容在外框展开时稍晚一点淡入。
+                        <motion.div
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            transition={{ duration: 0.16, delay: 0.06 }}
+                        >
+                            {bodyBox}
+                            {headerRow}
+                        </motion.div>
+                    ) : (
+                        <>
+                            {headerRow}
+                            {bodyBox}
+                        </>
+                    )}
+                </div>
+                {favoritesAside}
+            </div>
         </div>
     );
     const blurInputOnTouch = () => {
@@ -736,7 +826,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                     onMouseDown={onClose}
                 >
                     <motion.div
-                        className="w-full max-w-2xl"
+                        className="w-full max-w-3xl"
                         initial={{ opacity: 0, y: 18, scale: 0.98 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 18, scale: 0.98 }}

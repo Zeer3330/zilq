@@ -1,21 +1,24 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { ListStart, Play } from 'lucide-react';
+import { Heart, ListEnd, ListPlus, Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { SongResult } from '../../../../types';
 import type { OmniExploreItem } from '../../../../types/onlineMusic';
-import { Picture, formatPlays, type BodyProps } from './ExploreParts';
+import { useUnifiedSongLike } from '../../../../hooks/useUnifiedSongLike';
+import { pressUnifiedSongLike } from '../../../../services/songLike/unifiedSongLike';
+import { canOpenPlaylistPickerFor, openAddSongsToPlaylist } from '../../../../stores/useAddToPlaylistStore';
+import { FOCUS_RING, Picture, formatPlays, type BodyProps } from './ExploreParts';
 import { faceOf } from './exploreFace';
 
 // src/components/app/home/explore/ExploreGrid.tsx
 // 音源的「排行榜基础样式」（form 'lead-grid'）。
 //
 // 任何音源把区块写成 form: 'lead-grid' 并给条目带上 preview（歌名/歌手/歌曲本体），就得到这套版式：
-//   · 首项是大卡，横跨整行，右侧两列共六首；
+//   · 首项是大卡，横跨整行，右侧两列共八首；
 //   · 其余是等大卡，网格三列，每张三首；
 //   · 卡左侧封面取「第一首歌的封面」，后面垫两层错位的叠片，左下角压播放量；
-//   · 每行是可播放的歌曲行：点击播放（本卡预览歌曲当队列），右侧两个按钮——
-//     ▷ 立即播放、▷+ 下一首播放（入队）。
+//   · 每行是可播放的歌曲行：点击歌名播放（本卡预览歌曲当队列），行尾常驻一颗红心
+//     （只看 Folia「我喜欢的音乐」），指上去浮出播放 → 下一首播放 → 加入歌单。
 // 没有 preview 的集合退回封面 + 副标题，不会破版。
 
 type PreviewLine = {
@@ -76,11 +79,13 @@ const EntryRow: React.FC<{
     line: PreviewLine;
     index: number;
     size: typeof LARGE | typeof SMALL;
+    song?: SongResult;
     onPlay?: () => void;
     onEnqueue?: () => void;
-}> = ({ line, index, size, onPlay, onEnqueue }) => {
-    const interactive = Boolean(onPlay);
-    if (!interactive) {
+}> = ({ line, index, size, song, onPlay, onEnqueue }) => {
+    const { t } = useTranslation();
+    const liked = useUnifiedSongLike(song);
+    if (!song || !onPlay) {
         return (
             <span className={`flex min-w-0 items-center gap-2 ${size.line}`}>
                 <span className="w-3 shrink-0 text-[color:var(--ex-soft)]">{index + 1}</span>
@@ -91,16 +96,16 @@ const EntryRow: React.FC<{
             </span>
         );
     }
-    const action = 'grid h-6 w-6 shrink-0 place-items-center rounded-md text-[color:var(--ex-soft)] transition-colors hover:bg-[var(--ex-tint-strong)] hover:text-[color:var(--text-primary)]';
+    const action = `grid h-6 w-6 shrink-0 place-items-center rounded-md text-[color:var(--ex-soft)] transition-colors hover:bg-[var(--ex-tint-strong)] hover:text-[color:var(--text-primary)] ${FOCUS_RING}`;
     return (
         <div
-            className={`group/line flex min-w-0 items-center gap-2 rounded-md px-1 py-0.5 transition-colors hover:bg-[var(--ex-tint-strong)] ${size.line}`}
+            className={`group/line relative flex min-w-0 items-center rounded-md py-0.5 pl-1 pr-7 transition-colors hover:bg-[var(--ex-tint-strong)] ${size.line}`}
         >
             <button
                 type="button"
-                onClick={(event) => { event.stopPropagation(); onPlay?.(); }}
-                title={`播放 ${line.title}`}
-                className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                onClick={(event) => { event.stopPropagation(); onPlay(); }}
+                title={t('player.play')}
+                className="flex min-w-0 flex-1 items-center gap-2 pr-[4.75rem] text-left"
             >
                 <span className="w-3 shrink-0 text-[color:var(--ex-soft)]">{index + 1}</span>
                 <span className="min-w-0 flex-1">
@@ -108,26 +113,52 @@ const EntryRow: React.FC<{
                     {line.artist && <span className="block truncate text-[11px] leading-snug text-[color:var(--ex-soft)]">{line.artist}</span>}
                 </span>
             </button>
-            <button
-                type="button"
-                onClick={event => { event.stopPropagation(); onPlay?.(); }}
-                title={`立即播放 ${line.title}`}
-                aria-label={`立即播放 ${line.title}`}
-                className={action}
-            >
-                <Play size={13} fill="currentColor" strokeWidth={1.5} />
-            </button>
-            {onEnqueue && (
+            {/* 指上去才浮出：播放 → 下一首播放 → 加入歌单。红心不在这里，它在最右常驻。 */}
+            <span className="pointer-events-none absolute right-7 top-1/2 flex -translate-y-1/2 items-center gap-0.5 opacity-0 transition-opacity group-hover/line:pointer-events-auto group-hover/line:opacity-100 group-focus-within/line:pointer-events-auto group-focus-within/line:opacity-100">
                 <button
                     type="button"
-                    onClick={event => { event.stopPropagation(); onEnqueue(); }}
-                    title={`下一首播放 ${line.title}`}
-                    aria-label={`下一首播放 ${line.title}`}
+                    onClick={(event) => { event.stopPropagation(); onPlay(); }}
+                    title={t('player.play')}
+                    aria-label={t('player.play')}
                     className={action}
                 >
-                    <ListStart size={13} strokeWidth={1.8} />
+                    <Play size={13} fill="currentColor" strokeWidth={1.5} />
                 </button>
-            )}
+                {onEnqueue && (
+                    <button
+                        type="button"
+                        onClick={(event) => { event.stopPropagation(); onEnqueue(); }}
+                        title={t('queue.playNext')}
+                        aria-label={t('queue.playNext')}
+                        className={action}
+                    >
+                        <ListEnd size={13} strokeWidth={1.8} />
+                    </button>
+                )}
+                {canOpenPlaylistPickerFor(song) && (
+                    <button
+                        type="button"
+                        onClick={(event) => { event.stopPropagation(); openAddSongsToPlaylist([song]); }}
+                        title={t('playlist.saveToPlaylist')}
+                        aria-label={t('playlist.saveToPlaylist')}
+                        className={action}
+                    >
+                        <ListPlus size={13} strokeWidth={1.8} />
+                    </button>
+                )}
+            </span>
+            {/* 常驻红心：只看 Folia 喜爱歌单有没有这首，点和播放器那颗同一套写入。 */}
+            <button
+                type="button"
+                onClick={(event) => { event.stopPropagation(); void pressUnifiedSongLike(song); }}
+                title={t(liked ? 'player.unlike' : 'player.like')}
+                aria-label={t(liked ? 'player.unlike' : 'player.like')}
+                aria-pressed={liked}
+                style={liked ? { color: 'var(--ex-like)' } : undefined}
+                className={`absolute right-0 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-md transition-colors hover:bg-[var(--ex-tint-strong)] ${FOCUS_RING}`}
+            >
+                <Heart size={13} fill={liked ? 'currentColor' : 'none'} />
+            </button>
         </div>
     );
 };
@@ -145,7 +176,7 @@ const RankCard: React.FC<{
     const preview = (item.kind === 'collection' ? item.preview : undefined) as PreviewLine[] | undefined;
     const note = item.kind === 'collection' ? (item.collection.description ?? item.subtitle) : item.subtitle;
     const plays = item.kind === 'collection' ? item.collection.playCount : undefined;
-    const lines = (preview ?? []).slice(0, large ? 6 : 3);
+    const lines = (preview ?? []).slice(0, large ? 8 : 3);
     const queue = lines.flatMap(line => (line.song ? [line.song] : []));
     // 封面用第一首歌的封面（排行榜自己的图是张海报，不是歌）；没有就用集合封面
     const coverUrl = lines.find(line => line.coverUrl)?.coverUrl ?? face.pictureUrl;
@@ -162,10 +193,17 @@ const RankCard: React.FC<{
                 type="button"
                 onClick={onSelect}
                 title={face.title}
-                className="flex w-full items-baseline gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--text-primary)]"
+                className="block w-full rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--text-primary)]"
             >
-                <span className={`min-w-0 flex-1 truncate font-semibold leading-snug ${size.title}`}>{face.title}</span>
-                {note && <span className="shrink-0 text-[11px] text-[color:var(--ex-soft)]">{note}</span>}
+                <span className={`block min-w-0 truncate font-semibold leading-snug ${size.title}`}>{face.title}</span>
+                {note && (
+                    <span
+                        title={note}
+                        className="mt-0.5 block min-w-0 truncate text-[11px] leading-snug text-[color:var(--ex-soft)]"
+                    >
+                        {note}
+                    </span>
+                )}
             </button>
             <div className={`mt-3 flex min-w-0 gap-4 ${large ? 'items-stretch' : 'items-start'}`}>
                 <StackedCover url={coverUrl} size={size.cover} large={large} plays={plays} label={face.title} onSelect={onSelect} />
@@ -176,6 +214,7 @@ const RankCard: React.FC<{
                             line={line}
                             index={index}
                             size={size}
+                            song={line.song}
                             {...(line.song && onPlaySong ? { onPlay: () => onPlaySong(line.song!, queue.length ? queue : [line.song!]) } : {})}
                             {...(line.song && onEnqueue ? { onEnqueue: () => onEnqueue(line.song!) } : {})}
                         />
@@ -195,7 +234,7 @@ export const GridBody: React.FC<BodyProps & {
     /** 首页的第一项做大卡；之后每页全是等大卡 */
     leadFirst?: boolean;
 }> = ({ items, keys, onSelect, onPlaySong, onEnqueue, leadFirst = true }) => (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 min-[1536px]:grid-cols-4 min-[2100px]:grid-cols-5">
         {items.map((item, index) => (
             <RankCard
                 key={keys[index] ?? index}

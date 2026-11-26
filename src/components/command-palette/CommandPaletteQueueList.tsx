@@ -108,7 +108,10 @@ const CommandPaletteQueueList: React.FC<CommandPaletteQueueListProps> = ({
         labels: {
             moveToEnd: t('queue.moveToEnd'),
             playNext: t('queue.playNext'),
+            saveToPlaylist: t('playlist.saveToPlaylist'),
             remove: t('queue.remove'),
+            like: t('player.like'),
+            unlike: t('player.unlike'),
             unavailable: t('status.songUnavailableTag'),
             video: t('status.songVideoTag'),
             artist: t('commandPalette.queueFacetArtist'),

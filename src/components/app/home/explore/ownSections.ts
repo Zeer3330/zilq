@@ -8,21 +8,20 @@ import { omni } from '../../../../services/onlineMusic/omni';
 import { recentPlaysOf, replayedSongsOf, showRecordedSongsAs, watchRecentPlays } from './recentPlays';
 
 // src/components/app/home/explore/ownSections.ts
-// The explore page's own sections: what Folia itself knows of the listener, the same under
-// every provider. Both are read from its own record of the songs played here (recentPlays.ts),
+// The explore page's own section: what Folia itself knows of the listener, the same under
+// every provider. It is read from its own record of the songs played here (recentPlays.ts),
 // for the provider and the account the page is shown for:
-//  - "recently played": the songs played here in the last seven days, newest first;
-//  - "play again": the songs listened to here more than once, those listened to most of late first.
-// A provider's page brings neither (see `OnlineExploreProvider`). All of a section's songs are
-// in it: there is nothing "more" could ask for.
+//  - "recently played": the songs played here in the last seven days, newest first.
+// A provider's page brings none of it (see `OnlineExploreProvider`). All of the section's songs
+// are in it: there is nothing "more" could ask for. "Play again" is gone by request.
 
 const RECENT_SECTION_ID = 'folia-recent-plays';
-const AGAIN_SECTION_ID = 'folia-play-again';
 /** The ids of the app's own sections, which no read of a provider's page brings or takes away. */
-export const OWN_SECTION_IDS: ReadonlySet<string> = new Set([RECENT_SECTION_ID, AGAIN_SECTION_ID]);
+export const OWN_SECTION_IDS: ReadonlySet<string> = new Set([RECENT_SECTION_ID]);
 
-const sectionOf = (id: string, title: string, songs: SongResult[]): OmniExploreSection => ({
+const sectionOf = (id: string, title: string, songs: SongResult[], form?: OmniExploreSection['form']): OmniExploreSection => ({
     id, title, items: songs.map(song => ({ kind: 'song', song: song as UnifiedSong })),
+    ...(form ? { form } : {}),
 });
 
 // The accounts of platforms whose songs played here were set right this run (see `setRightOnce`).
@@ -58,21 +57,22 @@ export const listenedSongsOf = (providerId: OmniProviderId, accountId: string): 
     return [...songs.values()].slice(0, MAX_LISTENED) as UnifiedSong[];
 };
 
-// The app's own sections that hold something, in the order they stand in.
-const ownSectionsOf = (recent: SongResult[], replayed: SongResult[], t: (key: string) => string): OmniExploreSection[] => [
-    sectionOf(RECENT_SECTION_ID, t('home.exploreRecent'), recent),
-    sectionOf(AGAIN_SECTION_ID, t('home.exploreAgain'), replayed),
-].filter(section => section.items.length > 0);
+// The app's own section when it holds something.
+const ownSectionsOf = (recent: SongResult[], t: (key: string) => string): OmniExploreSection[] => {
+    // 「最近播放」在所有平台都用首项大卡 + 两列歌曲行的样式：明确钉住 form，
+    // 不靠它在页面里的第几项来猜（换页签时不会再变样）。
+    const sections = [sectionOf(RECENT_SECTION_ID, t('home.exploreRecent'), recent, 'lead')];
+    return sections.filter(section => section.items.length > 0);
+};
 
-/** The app's own sections that hold something, in the order they stand in, followed as songs are played. */
+/** The app's own section when it holds something, followed as songs are played. */
 export const useOwnExploreSections = (providerId: OmniProviderId, accountId: string): OmniExploreSection[] => {
     const { t } = useTranslation();
     const recent = useSyncExternalStore(watchRecentPlays, () => recentPlaysOf(providerId, accountId));
-    const replayed = useSyncExternalStore(watchRecentPlays, () => replayedSongsOf(providerId, accountId));
-    return useMemo(() => ownSectionsOf(recent, replayed, t), [recent, replayed, t]);
+    return useMemo(() => ownSectionsOf(recent, t), [recent, t]);
 };
 
-/** The app's own sections that hold something, as they are now: read once, they stay as they were while songs are played. */
+/** The app's own section when it holds something, as it is now: read once, it stays as it was while songs are played. */
 export const readOwnExploreSections = (providerId: OmniProviderId, accountId: string, t: (key: string) => string): OmniExploreSection[] => (
-    ownSectionsOf(recentPlaysOf(providerId, accountId), replayedSongsOf(providerId, accountId), t)
+    ownSectionsOf(recentPlaysOf(providerId, accountId), t)
 );

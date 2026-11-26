@@ -19,9 +19,11 @@ type AppHomeProps = {
     model: HomeViewModel;
     isHomeFullyHidden?: boolean;
     isInteractive?: boolean;
+    /** 右下角音源切换器选完平台后直接进入该平台的探索页。 */
+    onOpenExploreTab?: () => void;
 };
 
-const Home: React.FC<AppHomeProps> = ({ model, isHomeFullyHidden, isInteractive = true }) => {
+const Home: React.FC<AppHomeProps> = ({ model, isHomeFullyHidden, isInteractive = true, onOpenExploreTab }) => {
     countRender('Home');
     // 模组的首页页面：外壳只订阅生成扩展页签必需的条目与选中态；页面自己要的订阅随 FoliumHomePage 挂载。
     const { extraTabs, activeEntry } = useFoliumHomeNavigation();
@@ -68,6 +70,7 @@ const Home: React.FC<AppHomeProps> = ({ model, isHomeFullyHidden, isInteractive 
                                 directoryActions={directoryActions}
                                 homeResources={homeResources}
                                 playback={playback}
+                                onOpenExploreTab={onOpenExploreTab}
                             />
                         </React.Suspense>
                     )}

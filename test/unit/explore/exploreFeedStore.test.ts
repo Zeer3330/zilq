@@ -53,6 +53,21 @@ describe('explore feed store', () => {
         expect(feed().nextCursor).toBeUndefined();
     });
 
+    // A page whose provider keeps its own order (kugou: 每日推荐 → 猜你喜欢 → 排行榜 → 推荐歌单 → 卡流):
+    // a refresh takes the order it comes in, rather than putting each section back where an earlier read had it.
+    it('takes the order of a page that keeps one, on a read and on a refresh', async () => {
+        omni.getExploreFeed.mockResolvedValue({ sections: [section('a'), section('b')], nextCursor: 'next', keepsOrder: true });
+        store().show('kugou:me:zh-CN');
+        await vi.waitFor(() => expect(feed().status).toBe('ready'));
+        expect(feed().keepsOrder).toBe(true);
+        expect(feed().sections.map(shown => shown.id)).toEqual(['a', 'b']);
+
+        omni.getExploreFeed.mockResolvedValueOnce({ sections: [section('b'), section('a')], keepsOrder: true });
+        store().refresh();
+        await vi.waitFor(() => expect(feed().sections.map(shown => shown.id)).toEqual(['b', 'a']));
+        expect(feed().keepsOrder).toBe(true);
+    });
+
     // A provider may make sections out of what the listener played (OnlineExploreProvider).
     it('hands the songs the listener played to every read of the page from its start, and to no further page', async () => {
         const played = [{ id: 's1', name: 'One' }] as UnifiedSong[];

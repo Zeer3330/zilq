@@ -19,6 +19,7 @@
     --scratchpad-text: #f4f1ea;
     --scratchpad-text-soft: rgb(244 241 234 / 62%);
     --scratchpad-rule: rgb(244 241 234 / 5%);
+    --scratchpad-like: #f2607a;
     color: var(--scratchpad-text);
 }
 
@@ -121,7 +122,8 @@
     padding: 0;
     border: 0;
     background: transparent;
-    color: var(--scratchpad-ink);
+    /* 透明底压在墙上：字用墙上的那一档墨（暗墙米白、日光墙墨色），不跟着纸上的墨色走（2026-11-26）。 */
+    color: var(--scratchpad-rest-ink, var(--scratchpad-paper));
     cursor: pointer;
     filter: drop-shadow(0 0 0 rgb(0 0 0 / 0%));
     opacity: 0;
@@ -148,20 +150,24 @@
     display: block;
     padding: 10px 0 16px;
     border-top: 4px solid var(--scratchpad-mark);
-    background: var(--scratchpad-paper);
-    /* 四个角一一对应展开后的四个角（左上、右上、右下、左下），裁切框才能平滑地撑开。 */
-    clip-path: polygon(
-        var(--scratchpad-rest-x) var(--scratchpad-rest-top),
-        var(--scratchpad-rest-right) var(--scratchpad-rest-top),
-        var(--scratchpad-rest-right) var(--scratchpad-rest-bottom),
-        var(--scratchpad-rest-x) var(--scratchpad-rest-bottom)
+    /* 透明底 + 圆角（用户定，2026-11-26，和右下角平台切换器统一）：只在墙上垫一层淡纸色与 14px 毛玻璃，
+       不再是不透明的米白纸；纹理、字都在下一层。 */
+    /* 纸色固定是 #f4f0e6（scratchpadLook.ts 的 SCRATCHPAD_PAPER）。 */
+    background: rgb(244 240 230 / 11%);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    /* 四个角一一对应展开后的四个角（左上、右上、右下、左下），裁切框才能平滑地撑开。
+       polygon 画不出圆角：常驻时裁成一条圆角小条，展开时裁成一张圆角标签。 */
+    clip-path: inset(
+        var(--scratchpad-rest-top) calc(100% - var(--scratchpad-rest-right))
+        calc(100% - var(--scratchpad-rest-bottom)) var(--scratchpad-rest-x) round 13px
     );
     opacity: var(--scratchpad-rest-opacity);
     transition: clip-path 0.2s ease, opacity 0.2s ease;
 }
 
 .scratchpad-edge:is(:hover, :focus-within) .scratchpad-handle-paper {
-    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+    clip-path: inset(0 round 13px);
     opacity: 1;
 }
 
@@ -173,7 +179,7 @@
    瞬间收回去；拖动的位置走行内变量（ScratchpadEdge 实时写 --scratchpad-edge-position），不重渲染。 */
 .scratchpad-edge.is-dragging { pointer-events: none; }
 .scratchpad-edge.is-dragging .scratchpad-handle { pointer-events: auto; cursor: grabbing; }
-.scratchpad-edge.is-dragging .scratchpad-handle-paper { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); opacity: 1; }
+.scratchpad-edge.is-dragging .scratchpad-handle-paper { clip-path: inset(0 round 13px); opacity: 1; }
 .scratchpad-edge.is-dragging :is(.scratchpad-handle-texture, .scratchpad-handle-body) { opacity: 1; }
 
 .scratchpad-edge:not(:hover, :focus-within) :is(.scratchpad-handle-texture, .scratchpad-handle-body) { opacity: 0; }
@@ -182,7 +188,8 @@
 .scratchpad-handle-texture {
     position: absolute;
     inset: 0;
-    color: var(--scratchpad-ink);
+    /* 透明底下纹理跟着墙面的墨色走（暗墙米白、日光墙墨色）。 */
+    color: var(--scratchpad-rest-ink, var(--scratchpad-paper));
     background: radial-gradient(circle, currentColor 1.3px, transparent 1.7px) 0 0 / 9px 9px;
     opacity: 0.16;
     -webkit-mask-image: linear-gradient(180deg, #000 0, #000 26px, transparent 60px, transparent calc(100% - 46px), #000 calc(100% - 14px));
@@ -238,9 +245,10 @@
 }
 
 /* —— 抽屉：左缘的面板 ——
-   盖在墙上（不推开墙、不加遮罩），从窗口顶到底贴着左缘，一整块内容区的本色。三页各一条米白的纸：这一页的信息条在顶上，
+   盖在墙上（不推开墙、不加遮罩），贴着左缘，一整块内容区的本色。三页各一条米白的纸：这一页的信息条在顶上，
    另外两页的细纸带压在底部（ScratchpadPanel；原来左边一列竖排页签，2026-11-07 用户嫌占地方，去掉）。
-   顶上 32px 是窗口标题栏的拖动区（AppShell，z 9999，盖在一切之上），所以面板里的东西从 40px 起。 */
+   2026-11-26 用户定：面板不再从窗口顶贴到底，上下各留 64px、四周圆角；信息条与细纸带一起收进这块区域
+   （常驻纸条的左边不再探出面板之外，见 scratchpadPaper.ts 的 PANEL_PROTRUDE）。 */
 .scratchpad-drawer {
     position: fixed;
     top: 0;
@@ -253,6 +261,14 @@
     box-shadow: 0 24px 64px rgb(0 0 0 / 42%);
     isolation: isolate;
     pointer-events: auto;
+}
+
+/* 左缘面板：上下各让出 64px（上下两头的空白留给墙），四角圆角（用户定，2026-11-26）。
+   展开整页是下面那条 .is-expanded，铺满窗口，不受这里影响。 */
+.scratchpad-drawer.is-panel {
+    top: 64px;
+    bottom: 64px;
+    border-radius: 18px;
 }
 
 .scratchpad-root.is-daylight .scratchpad-drawer { box-shadow: 0 24px 64px rgb(42 35 27 / 18%); }
@@ -906,6 +922,22 @@
 .scratchpad-icon-button:hover:not(:disabled) { scale: 1.08; }
 .scratchpad-icon-button:active:not(:disabled) { scale: 0.94; }
 
+/* 带常驻红心的行（播放队列 / 播放历史）：红心钉在行尾最右，悬浮功能组往左让出它的位置，
+   歌名右侧也留出空间，免得长名字压到红心。红心自己不跟着悬浮组淡入淡出。 */
+.scratchpad-row.has-like { padding-right: 42px; }
+.scratchpad-row.has-like .scratchpad-row-actions { right: 36px; }
+.scratchpad-like-button {
+    position: absolute;
+    /* 和 .scratchpad-icon-button 自带的固定 height 一起用时，top + bottom 不会把按钮拉满整行：
+       bottom 被忽略，红心贴着行顶（比悬浮操作组高一截）。改成从行中线往上挪半个身位。 */
+    top: 50%;
+    right: 4px;
+    translate: 0 -50%;
+    width: 32px;
+    opacity: 0.9;
+}
+.scratchpad-like-button[aria-pressed='true'] { opacity: 1; }
+
 .scratchpad-pill,
 .scratchpad-menu-button {
     transition: background-color 0.14s ease, scale 0.14s ease, flex 0.2s ease;
@@ -974,7 +1006,9 @@
     min-width: 0;
     flex: 1 1 auto;
     flex-direction: column;
-    padding-top: 40px;
+    /* 顶上那条信息条：离面板顶 12px、高 64px（scratchpadPaper.ts 的 PANEL_BAND_TOP / HEIGHT），
+       内容从它下面（76px）开始；信息条是绝对定位的纸，不在这里占高度。 */
+    padding-top: 12px;
     padding-bottom: 112px;
 }
 
@@ -989,8 +1023,9 @@
     filter: drop-shadow(0 14px 28px rgb(0 0 0 / 38%));
 }
 
-/* 面板里顶上那条信息条的位子（纸本身在 .scratchpad-panel-paper 那一层里挪）：左端收起、右端「展开整页」两颗压在纸上。 */
-.scratchpad-panel-band { position: relative; z-index: 6; width: calc(100% + 36px); height: 64px; flex: none; pointer-events: none; }
+/* 面板里顶上那条信息条的位子（纸本身在 .scratchpad-panel-paper 那一层里挪）：左端收起、右端「展开整页」两颗压在纸上。
+   纸条不再探出面板（2026-11-26），所以这里也收成面板的 100%。 */
+.scratchpad-panel-band { position: relative; z-index: 6; width: 100%; height: 64px; flex: none; pointer-events: none; }
 .scratchpad-panel-band > button { pointer-events: auto; }
 
 /* 面板里的三条纸（ScratchpadPanel）：各自一层，换页时挪动、长高变矮（框由 framer 写）。纸画在这一层上，里面那一面透明，
@@ -1011,6 +1046,8 @@
 .scratchpad-panel-paper-sheet {
     position: absolute;
     inset: 0;
+    overflow: hidden;
+    border-radius: 10px;
     background: var(--scratchpad-paper);
 }
 

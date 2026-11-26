@@ -9,6 +9,7 @@ import i18n from '../i18n/config';
 
 
 import { normalizePinnedCommandIds, readPinnedCommandIds, writePinnedCommandIds, type PinnedCommandIds } from './pinnedCommandPreferences';
+import { normalizeFavoriteCommandIds, readFavoriteCommandIds, writeFavoriteCommandIds } from './favoriteCommandPreferences';
 import { applyAppLanguagePreference, readStoredAppLanguagePreference, type AppLanguagePreference } from '../i18n/config';
 import { setStatusMessage } from './useStatusMessageStore';
 import type { SettingsAnchorId } from '../utils/settingsAnchorModel';
@@ -49,6 +50,8 @@ const LAST_SEEN_GUIDE_VERSION_STORAGE_KEY = 'folia_last_seen_ponder_onboarding_v
 export type SettingsModalUiState = {
     appLanguagePreference: AppLanguagePreference;
     pinnedCommandIds: PinnedCommandIds;
+    /** The commands in the palette's 「常用命令」 column, in the order they were pinned. */
+    favoriteCommandIds: string[];
     isSubSettingsViewOpen: boolean;
     settingsModalState: SettingsModalState;
     lastSeenGuideVersion: string | null;
@@ -66,11 +69,16 @@ export type SettingsModalUiState = {
     closeSettings: () => void;
     handleSetAppLanguagePreference: (preference: AppLanguagePreference) => Promise<void>;
     setPinnedCommandId: (slotIndex: number, commandId: string | null) => void;
+    /** Pins a command into the 「常用命令」 column, or unpins it where it stands there. */
+    toggleFavoriteCommand: (commandId: string) => void;
+    /** Takes a command out of the 「常用命令」 column. */
+    removeFavoriteCommand: (commandId: string) => void;
 };
 
 export const useSettingsModalStore = create<SettingsModalUiState>((set, get) => ({
     appLanguagePreference: readStoredAppLanguagePreference(),
     pinnedCommandIds: readPinnedCommandIds(),
+    favoriteCommandIds: readFavoriteCommandIds(),
     isSubSettingsViewOpen: false,
     settingsModalState: {
         isOpen: false,
@@ -145,6 +153,19 @@ export const useSettingsModalStore = create<SettingsModalUiState>((set, get) => 
         writePinnedCommandIds(next);
         set({ pinnedCommandIds: next });
     },
+    toggleFavoriteCommand: (commandId) => {
+        const current = get().favoriteCommandIds;
+        const next = current.includes(commandId)
+            ? current.filter(id => id !== commandId)
+            : normalizeFavoriteCommandIds([...current, commandId]);
+        writeFavoriteCommandIds(next);
+        set({ favoriteCommandIds: next });
+    },
+    removeFavoriteCommand: (commandId) => {
+        const next = get().favoriteCommandIds.filter(id => id !== commandId);
+        writeFavoriteCommandIds(next);
+        set({ favoriteCommandIds: next });
+    },
 }));
 
 /**
@@ -154,6 +175,7 @@ export const useSettingsModalStore = create<SettingsModalUiState>((set, get) => 
 export const selectSettingsModalSnapshot = (state: SettingsModalUiState) => ({
     appLanguagePreference: state.appLanguagePreference,
     pinnedCommandIds: state.pinnedCommandIds,
+    favoriteCommandIds: state.favoriteCommandIds,
     isSubSettingsViewOpen: state.isSubSettingsViewOpen,
     settingsModalState: state.settingsModalState,
     lastSeenGuideVersion: state.lastSeenGuideVersion,
@@ -165,6 +187,8 @@ export const selectSettingsModalSnapshot = (state: SettingsModalUiState) => ({
     closeSettings: state.closeSettings,
     handleSetAppLanguagePreference: state.handleSetAppLanguagePreference,
     setPinnedCommandId: state.setPinnedCommandId,
+    toggleFavoriteCommand: state.toggleFavoriteCommand,
+    removeFavoriteCommand: state.removeFavoriteCommand,
 });
 
 // Module-level handles for the assembly layer; actions need no subscription.

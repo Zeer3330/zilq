@@ -48,6 +48,8 @@ import './comments.css';
 export type ScratchpadPlayback = {
     /** 插进当前队列并播放（已在队列里就直接跳过去），不换队列。 */
     playNow: (song: SongResult) => void;
+    /** 下一首播放：插到当前队列正在播那首的正后面，不切歌。 */
+    playNext: (song: SongResult) => void;
     /** 按应用的入队规则加一首（本地 / Navidrome / 在线各走各的入队路径）。 */
     enqueue: (song: SongResult) => void;
     enqueueAll: (songs: SongResult[]) => void;

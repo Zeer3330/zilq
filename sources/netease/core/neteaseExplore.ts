@@ -4,6 +4,7 @@ import type {
     FoliumSourceExploreItem,
     FoliumSourceExplorePage,
     FoliumSourceExploreSection,
+    FoliumSourcePreviewTrack,
     FoliumSourceSong,
     FoliumText,
 } from '@folia/folium';
@@ -52,6 +53,10 @@ import { neteaseTextKey } from './neteaseEnv';
 // it is shown; a list read a batch at a time reads the batch after the last one shown, to the
 // list's end. What "more" showed counts as handed out in this read: the next read begins with
 // what was not shown. A shelf of similar songs, and one of no more than a batch, has no cursor.
+// 卡片的样子跟栏里的元素走：一栏全是歌单（推荐歌单、专属场景歌单、雷达歌单、热歌单这些）就铺满
+// 整行（'row-fit'）并给每张卡带上前三首（`preview`，指上去露出来）；一栏是歌曲（每日推荐等）保持
+// 横滑的 'row'，不带预览。歌单栏的每张卡多一个请求，一次读取最多同时读 PREVIEW_CONCURRENCY 个，
+// 读不到的那张不带。歌单的 type 常是平台自己的字串，按「是集合且不是专辑/歌手」认。
 
 interface HomeResource {
     resourceType?: string;
@@ -80,6 +85,12 @@ export interface NeteaseExploreNormalizers {
 // A shelf hands out this many entries at a time, at most: one batch with a read of the page, and
 // one with each "more" (see the file comment).
 const BATCH = 12;
+// 卡片上带几首预览（指上去时露出来的那几首），和一次最多同时读几个集合的曲目：一个集合一次请求，
+// 串着读太慢，一起发太多 NetEase 会限流。
+const PREVIEW_LINES = 3;
+// 首项大卡（'lead-grid' 的第一张）能放下八行。
+const PREVIEW_LINES_LEAD = 8;
+const PREVIEW_CONCURRENCY = 4;
 // A page of shelves made of similar songs is this many of them. A shelf costs NetEase one request,
 // made when its page is asked for; a read of the page makes at most MAX_SIMILAR.
 const SIMILAR_A_PAGE = 3;
@@ -230,6 +241,90 @@ export const createNeteaseExplore = (normalize: NeteaseExploreNormalizers): Foli
         ...playlistItem(raw),
         ...(typeof raw.updateFrequency === 'string' && raw.updateFrequency ? { subtitle: raw.updateFrequency } : {}),
     });
+
+    /** 卡片上的一行预览：歌名、歌手，能直接放的那首歌，和它自己的封面。 */
+    const previewLine = (raw: unknown): FoliumSourcePreviewTrack => {
+        const song = normalize.song(raw);
+        const artist = song.artists.map(one => one.name).filter(Boolean).join(' / ');
+        return {
+            title: song.title,
+            ...(artist ? { artist } : {}),
+            ...(Number(song.id) ? { song } : {}),
+            ...(song.album?.coverUrl ? { coverUrl: song.album.coverUrl } : {}),
+        };
+    };
+
+    /** 一个歌单的前几首：一次 playlist/track/all。读不到当没有：一张卡没有预览不算这一栏读失败。 */
+    const readPreview = async (id: number, limit: number): Promise<FoliumSourcePreviewTrack[]> => {
+        if (!Number.isFinite(id) || id <= 0) return [];
+        try {
+            const answer = await neteaseApi.getPlaylistTracks(id, limit, 0);
+            return rowsOf(answer.songs).slice(0, limit).map(previewLine).filter(line => Boolean(line.title));
+        } catch (error) {
+            console.warn(`[Netease] Explore card ${id}: its first songs could not be read (${wordsOf(error)})`);
+            return [];
+        }
+    };
+
+    /** 一起等，最多 PREVIEW_CONCURRENCY 个同时；结果按原来的顺序（每个自己兜住失败）。 */
+    const atMost = async <T, R>(list: readonly T[], task: (item: T, index: number) => Promise<R>): Promise<R[]> => {
+        const results = new Array<R>(list.length);
+        let next = 0;
+        await Promise.all(Array.from({ length: Math.min(PREVIEW_CONCURRENCY, list.length) }, async () => {
+            for (;;) {
+                const index = next++;
+                if (index >= list.length) return;
+                results[index] = await task(list[index], index);
+            }
+        }));
+        return results;
+    };
+
+    /** 一个条目是不是歌单集合：专辑和歌手不算。歌单的 type 是平台自己的字串，不只有 'playlist'。 */
+    const isPlaylist = (item: FoliumSourceExploreItem): item is Extract<FoliumSourceExploreItem, { kind: 'collection' }> => (
+        item.kind === 'collection' && item.collection.type !== 'album' && item.collection.type !== 'artist'
+    );
+
+    /**
+     * 一栏全是歌单集合：推荐歌单、专属场景歌单、雷达歌单、热歌单这些。条目太少时撑不起一行，
+     * 仍当普通栏横着排（不铺满、不预览）。
+     */
+    const allPlaylists = (items: FoliumSourceExploreItem[]): boolean => items.length >= 5 && items.every(isPlaylist);
+
+    /** 一栏全是歌曲的形态：每日推荐、新歌速递、听过的相似歌曲这些栏，平铺成两列四行的网格。 */
+    const songsForm = (shelf: FoliumSourceExploreSection | null): FoliumSourceExploreSection['form'] => (
+        shelf && shelf.items.length > 0 && shelf.items.every(item => item.kind === 'song') ? 'song-grid' : undefined
+    );
+
+    /** 整页里没指定形态、但整栏都是歌曲的栏：套上歌曲网格；别的栏原样交出。 */
+    const withSongsForm = (sections: FoliumSourceExploreSection[]): FoliumSourceExploreSection[] => sections.map(shelf => {
+        if (shelf.form) return shelf;
+        const form = songsForm(shelf);
+        return form ? { ...shelf, form } : shelf;
+    });
+
+    /** 一栏的卡片各带上前三首（只读歌单，读不到的那张不带）；顺序不变。 */
+    const withPreviews = (items: FoliumSourceExploreItem[]): Promise<FoliumSourceExploreItem[]> => atMost(items, async (item, index) => {
+        if (!isPlaylist(item)) return item;
+        const preview = await readPreview(Number(item.collection.id), index === 0 ? PREVIEW_LINES_LEAD : PREVIEW_LINES);
+        return preview.length > 0 ? { ...item, preview } : item;
+    });
+
+    /**
+     * 一栏交给页面的样子：卡片带上前三首预览，形态由调用方给定（榜单给 'lead-grid'）。
+     * 这一批交出几条就读几条的预览，「更多」展开的那些不带（它们不在这一批里）。
+     */
+    const shownAs = async (
+        shelf: FoliumSourceExploreSection | null,
+        form: FoliumSourceExploreSection['form'],
+    ): Promise<FoliumSourceExploreSection | null> => (shelf
+        ? { ...shelf, items: await withPreviews(shelf.items), ...(form ? { form } : {}) }
+        : null);
+
+    /** 一栏歌单集合：铺满整行（'row-fit'）并带上前三首预览；不是歌单栏就原样交出（歌曲栏仍横滑）。 */
+    const playlistsShelf = async (shelf: FoliumSourceExploreSection | null): Promise<FoliumSourceExploreSection | null> => (
+        shelf && allPlaylists(shelf.items) ? shownAs(shelf, 'row-fit') : shelf
+    );
 
     /** One entry of a home block: a song, a playlist or an album. Null for anything else NetEase puts there (a podcast, a video, a digital album on sale, a link). */
     const itemOf = (resource: HomeResource): FoliumSourceExploreItem | null => {
@@ -448,7 +543,12 @@ export const createNeteaseExplore = (normalize: NeteaseExploreNormalizers): Foli
         const shelves = (official.length > 0 ? official : charts).slice(0, SONG_CHARTS).map(chart => pagedShelf(read, `${CHART}${chart.id}`, String(chart.name)));
         return (await arrivedOf('the songs of the charts', shelves)).filter(present);
     };
-    const playlistsPart = async (read: Read): Promise<FoliumSourceExploreSection[]> => [await pagedShelf(read, HOT_PLAYLISTS, neteaseTextKey('explore.hotPlaylists'))].filter(present);
+    // The hot playlists are drawn like the platform's own wall of playlists: a row that fills its width,
+    // each card with its first songs. (Its "more" adds cards without them: they are not of this batch.)
+    const playlistsPart = async (read: Read): Promise<FoliumSourceExploreSection[]> => {
+        const shelf = await pagedShelf(read, HOT_PLAYLISTS, neteaseTextKey('explore.hotPlaylists'));
+        return [await playlistsShelf(shelf)].filter(present);
+    };
     const PARTS = [similarPart, newPart, similarPart, chartsPart, similarPart, playlistsPart];
 
     // The pages made here from the one at `from`: the first that has a shelf (one of similar songs
@@ -459,7 +559,7 @@ export const createNeteaseExplore = (normalize: NeteaseExploreNormalizers): Foli
             if (read !== page) return { sections: [] };
             if (sections.length === 0) continue;
             console.log(`[Netease] Explore page (shelves made here, part ${index + 1} of ${PARTS.length}): ${sections.length} shelves, ${countOf(sections)} entries; ${read.asked} of ${MAX_SIMILAR} songs asked with, ${read.seeds.length} more to ask with`);
-            return { sections, ...(index + 1 < PARTS.length ? { nextCursor: stamp(read, `${PART}${index + 1}`) } : {}) };
+            return { sections: withSongsForm(sections), ...(index + 1 < PARTS.length ? { nextCursor: stamp(read, `${PART}${index + 1}`) } : {}) };
         }
         return { sections: [] };
     };
@@ -478,16 +578,26 @@ export const createNeteaseExplore = (normalize: NeteaseExploreNormalizers): Foli
             ...(signedIn ? [neteaseApi.getDailyRecommendedSongs(), neteaseApi.getDailyRecommendedPlaylists()] : []),
         ]);
         const { shelves, leftOut } = shelvesOf(blocksIn(home), read);
-        // A shelf of this page hands out one batch of its block, as a list read whole does.
-        const blocks = shelves.map(shelf => ({ ...shelf, ...handOut(read, shelf.id, shelf.items) }));
         read.homeCursor = cursorIn(home);
         const dailySongs = rowsOf(daily?.songs).map(songItem);
-        const sections = [
-            listShelf(read, DAILY_SONGS_ID, neteaseTextKey('explore.dailySongs'), dailySongs),
+        // (The shelves are made in the page's order — what a shelf hands out is ordered by it — then
+        // their cards get their first songs read.)
+        const dailySongsShelf = listShelf(read, DAILY_SONGS_ID, neteaseTextKey('explore.dailySongs'), dailySongs);
+        // A shelf of this page hands out one batch of its block, as a list read whole does.
+        // (一栏全是歌单就按推荐歌单画：铺满整行并带上前三首预览；歌曲栏原样横滑。)
+        const blocks = await Promise.all(shelves.map(shelf => playlistsShelf({
+            ...shelf,
+            ...handOut(read, shelf.id, shelf.items),
+        })));
+        const dailyPlaylists = listShelf(read, DAILY_PLAYLISTS_ID, neteaseTextKey('explore.dailyPlaylists'), rowsOf(lists?.recommend).map(playlistItem));
+        const chartsShelf = listShelf(read, CHARTS_ID, neteaseTextKey('explore.charts'), (charts ?? []).map(chartItem));
+        const [dailyShelf, chartsShown] = await Promise.all([playlistsShelf(dailyPlaylists), shownAs(chartsShelf, 'lead-grid')]);
+        const sections = withSongsForm([
+            dailySongsShelf,
             ...blocks,
-            listShelf(read, DAILY_PLAYLISTS_ID, neteaseTextKey('explore.dailyPlaylists'), rowsOf(lists?.recommend).map(playlistItem)),
-            listShelf(read, CHARTS_ID, neteaseTextKey('explore.charts'), (charts ?? []).map(chartItem)),
-        ].filter(present);
+            dailyShelf,
+            chartsShown,
+        ].filter(present));
         // (A song of the account's cloud drive is none NetEase lists songs like.)
         const played = listened.filter(song => song.variant !== 'cloud');
         addSeeds(read, [...played.map(song => ({ id: song.id, name: song.title })), ...songsOf(dailySongs), ...songsOf(shelves.flatMap(shelf => shelf.items))]);
@@ -517,7 +627,10 @@ export const createNeteaseExplore = (normalize: NeteaseExploreNormalizers): Foli
                 // (A token that names itself, or a page past the last one followed, ends NetEase's page.)
                 read.homeCursor = next !== asked && read.homePages < MAX_HOME_PAGES ? next : undefined;
                 addSeeds(read, songsOf(shelves.flatMap(shelf => shelf.items)));
-                const sections = shelves.map(shelf => ({ ...shelf, ...handOut(read, shelf.id, shelf.items) }));
+                const sections = withSongsForm((await Promise.all(shelves.map(shelf => playlistsShelf({
+                    ...shelf,
+                    ...handOut(read, shelf.id, shelf.items),
+                })))).filter(present));
                 console.log(`[Netease] Explore page (further home blocks, page ${read.homePages}): ${sections.length} of ${blocksIn(answer).length} blocks (code ${answer?.code ?? 'none'}), ${countOf(sections)} entries${leftOut.length > 0 ? `, left out: ${leftOut.join(', ')}` : ''}`);
                 if (sections.length > 0) return { sections, nextCursor: stamp(read, read.homeCursor ? `${HOME_PAGE}${read.homePages + 1}` : `${PART}0`) };
             } catch (error) {

@@ -61,6 +61,63 @@ export const createLxCommands = (env: LxCommandsEnv): ((state: LxState) => void)
         },
     });
 
+    // 从链接导入：命令面板打开参数表单（「自定义源导入器」），粘地址、可选镜像，再 Run。
+    env.register({
+        id: 'import-script-url',
+        label: label(
+            '洛雪音源：从链接导入自定义源脚本',
+            'LX Music Source: Import a custom source script from a link',
+            'LX Music Source: Impor skrip sumber kustom dari tautan',
+            'LX Music Source: Nhập tập lệnh nguồn tùy chỉnh từ liên kết',
+        ),
+        description: label(
+            '自定义源导入器：粘贴脚本的下载地址（例如 raw.githubusercontent.com 上的 .js），导入后立即生效；GitHub 的地址可以走下面的镜像加速。',
+            'Custom source importer: paste the script’s download address (a .js on raw.githubusercontent.com, say). It takes effect once imported; GitHub addresses can go through the mirror below.',
+            'Pengimpor sumber kustom: tempel alamat unduhan skrip (mis. .js di raw.githubusercontent.com); skrip berlaku setelah diimpor; alamat GitHub bisa lewat mirror di bawah.',
+            'Trình nhập nguồn tùy chỉnh: dán địa chỉ tải tập lệnh (ví dụ tệp .js trên raw.githubusercontent.com); tập lệnh có hiệu lực ngay sau khi nhập; địa chỉ GitHub có thể đi qua máy chủ gương bên dưới.',
+        ),
+        keywords: ['lx', 'lxmusic', '洛雪', 'script', '脚本', 'url', 'link', '链接', 'github', '镜像', 'mirror'],
+        params: [
+            {
+                key: 'url',
+                type: 'text',
+                defaultValue: '',
+                placeholder: 'https://raw.githubusercontent.com/…/latest.js',
+                label: label('脚本地址', 'Script address', 'Alamat skrip', 'Địa chỉ tập lệnh'),
+            },
+            {
+                key: 'mirror',
+                type: 'boolean',
+                defaultValue: true,
+                label: label('GitHub 镜像加速', 'GitHub mirror', 'Mirror GitHub', 'Gương GitHub'),
+                description: label(
+                    'GitHub 上的地址改从 gh-proxy.org 下载（raw 常常直连不上）。别的地址不受影响。',
+                    'GitHub addresses download through gh-proxy.org instead (raw is often unreachable directly). Other addresses are untouched.',
+                    'Alamat GitHub diunduh lewat gh-proxy.org (raw sering tidak terjangkau langsung). Alamat lain tidak diubah.',
+                    'Địa chỉ GitHub sẽ tải qua gh-proxy.org (raw thường không truy cập trực tiếp được). Địa chỉ khác giữ nguyên.',
+                ),
+            },
+        ],
+        async run({ values }) {
+            try {
+                // 表单值来自宿主的反序列化，类型上不可信：不是字符串就当没填。
+                const address = typeof values.url === 'string' ? values.url : '';
+                const state = await env.transport.request<LxState | null>(
+                    'importScriptFromUrl',
+                    address,
+                    values.mirror === true,
+                );
+                if (!state) return { message: env.translate('import.cancelled') };
+                apply(state);
+                const added = state.scripts.find(script => script.id === state.activeId);
+                return { message: env.translate('import.done', { name: added?.name ?? '' }) };
+            } catch (error) {
+                if (error instanceof LxImportFailed) return { message: env.translate(`import.failed.${error.reason}`) || env.translate('import.failed.load-failed') };
+                throw error;
+            }
+        },
+    });
+
     const registerDynamic = (state: LxState) => {
         for (const handle of dynamic) handle.unregister();
         dynamic = [];

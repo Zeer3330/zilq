@@ -84,6 +84,7 @@ import { hasBeforePlayHook, notifyPlaybackFailed, runBeforePlayHook } from '../.
 import { wholeQueueWritesSoFar } from '../../../../services/wholeQueueWrites';
 import { noteQueueStart } from './queueStarts';
 import { errorMessage } from '../../../../utils/errorText';
+import { noteRecentPlayAtStart } from '../../../app/home/explore/noteRecentPlayAtStart';
 import { hifiTransport, isHifiRoute } from '../../../../services/hifi/hifiPlayback';
 
 // src/components/app/playback/start/usePlaybackQueueController.ts
@@ -1026,7 +1027,9 @@ export function usePlaybackQueueController({
         setCurrentLineIndex(-1);
         currentTime.set(0);
         setDuration(0);
-        showSong({ ...resolvedSong, onlineLyricsState: onlineLyricsState ?? undefined });
+        const shownSong = { ...resolvedSong, onlineLyricsState: onlineLyricsState ?? undefined };
+        showSong(shownSong);
+        noteRecentPlayAtStart(shownSong);
         setCachedCoverUrl(null);
         setAudioSrc(null);
         setIsLyricsLoading(true);
