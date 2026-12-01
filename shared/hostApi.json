@@ -1,0 +1,3391 @@
+{
+  "_generated": "由 dev/mobile/hostApi.mjs 从 electron/preload.cjs 生成，不要手改（npm run hostapi）",
+  "version": 1,
+  "counts": {
+    "total": 289,
+    "groups": 44,
+    "methods": 245,
+    "invoke": 220,
+    "send": 6,
+    "events": 17,
+    "local": 2
+  },
+  "entries": [
+    {
+      "path": "abortVideoExportFile",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "video-export-abort-file",
+      "channels": [
+        "video-export-abort-file"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "appendVideoExportChunk",
+      "level": 1,
+      "arity": 2,
+      "kind": "invoke",
+      "channel": "video-export-append-chunk",
+      "channels": [
+        "video-export-append-chunk"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "applyPerfCheckChoice",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "perf-check-apply",
+      "channels": [
+        "perf-check-apply"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "cancelAlphaVideoExport",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "video-export-alpha-cancel",
+      "channels": [
+        "video-export-alpha-cancel"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "cancelSongDownload",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "song-download-cancel",
+      "channels": [
+        "song-download-cancel"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "cancelTranscodeFallback",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "transcode-fallback-cancel",
+      "channels": [
+        "transcode-fallback-cancel"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "checkForUpdates",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "updates-check",
+      "channels": [
+        "updates-check"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "checkLegacyModels",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "legacy-models-check",
+      "channels": [
+        "legacy-models-check"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "chooseCacheDirectory",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "choose-cache-directory",
+      "channels": [
+        "choose-cache-directory"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "chooseSongDownloadDirectory",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "song-download-choose-directory",
+      "channels": [
+        "song-download-choose-directory"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "chooseVideoExportFfmpeg",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "video-export-ffmpeg-choose",
+      "channels": [
+        "video-export-ffmpeg-choose"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "chooseVideoExportPath",
+      "level": 1,
+      "arity": 3,
+      "kind": "invoke",
+      "channel": "video-export-choose-path",
+      "channels": [
+        "video-export-choose-path"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "clearAudioCache",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "clear-audio-cache",
+      "channels": [
+        "clear-audio-cache"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "clearCoverCache",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "clear-cover-cache",
+      "channels": [
+        "clear-cover-cache"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "clearLocalCoverAssets",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "clear-local-cover-assets",
+      "channels": [
+        "clear-local-cover-assets"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "clearStageState",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "stage-clear-state",
+      "channels": [
+        "stage-clear-state"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "clearVideoExportFfmpeg",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "video-export-ffmpeg-clear",
+      "channels": [
+        "video-export-ffmpeg-clear"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "closeRemoteControl",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "remote-control-close",
+      "channels": [
+        "remote-control-close"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "closeWindow",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "window-close",
+      "channels": [
+        "window-close"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "completeStageExternalPlayRequest",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "stage-complete-external-play",
+      "channels": [
+        "stage-complete-external-play"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "completeStagePlayerControlRequest",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "stage-complete-player-control",
+      "channels": [
+        "stage-complete-player-control"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "completeStagePlayerQueueRequest",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "stage-complete-player-queue",
+      "channels": [
+        "stage-complete-player-queue"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "completeStagePlayerSearchRequest",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "stage-complete-player-search",
+      "channels": [
+        "stage-complete-player-search"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "configureSongDownloads",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "song-download-config",
+      "channels": [
+        "song-download-config"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "consumeWindowPlaybackHandoff",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "window-playback-handoff-consume",
+      "channels": [
+        "window-playback-handoff-consume"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "debugGetRenderedFonts",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "debug-get-rendered-fonts",
+      "channels": [
+        "debug-get-rendered-fonts"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "debugGetState",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "debug-get-state",
+      "channels": [
+        "debug-get-state"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "debugOpenLogs",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "debug-open-logs",
+      "channels": [
+        "debug-open-logs"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "debugReportRendererMemory",
+      "level": 1,
+      "arity": 1,
+      "kind": "send",
+      "channel": "debug-renderer-memory",
+      "channels": [
+        "debug-renderer-memory"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "debugSetState",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "debug-set-state",
+      "channels": [
+        "debug-set-state"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "debugWriteRuntimeLines",
+      "level": 1,
+      "arity": 1,
+      "kind": "send",
+      "channel": "debug-runtime-lines",
+      "channels": [
+        "debug-runtime-lines"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "deleteKaraokeTake",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "karaoke-delete-take",
+      "channels": [
+        "karaoke-delete-take"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "diagMark",
+      "level": 1,
+      "arity": 1,
+      "kind": "send",
+      "channel": "automix-diag",
+      "channels": [
+        "automix-diag"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "downloadUpdate",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "updates-download",
+      "channels": [
+        "updates-download"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "exportKaraokeTake",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "karaoke-export-take",
+      "channels": [
+        "karaoke-export-take"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "fetchLyricProxy",
+      "level": 1,
+      "arity": 2,
+      "kind": "invoke",
+      "channel": "lyric-proxy-fetch",
+      "channels": [
+        "lyric-proxy-fetch"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "finishPerfCheck",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "perf-check-done",
+      "channels": [
+        "perf-check-done"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "finishVideoExportFile",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "video-export-finish-file",
+      "channels": [
+        "video-export-finish-file"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "generateTheme",
+      "level": 1,
+      "arity": 2,
+      "kind": "invoke",
+      "channel": "generate-theme",
+      "channels": [
+        "generate-theme"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getAudioCache",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "get-audio-cache",
+      "channels": [
+        "get-audio-cache"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getAudioCacheStats",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "get-audio-cache-stats",
+      "channels": [
+        "get-audio-cache-stats"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getAudioCacheUsage",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "get-audio-cache-usage",
+      "channels": [
+        "get-audio-cache-usage"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getAutomixModelsPresent",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "automix-models-present",
+      "channels": [
+        "automix-models-present"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getBackgroundThrottlingState",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "background-throttling-get",
+      "channels": [
+        "background-throttling-get"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getBeatThisGpuWeights",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "automix-beat-this-gpu-weights",
+      "channels": [
+        "automix-beat-this-gpu-weights"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getCacheDirectory",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "get-cache-directory",
+      "channels": [
+        "get-cache-directory"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getCoverCache",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "get-cover-cache",
+      "channels": [
+        "get-cover-cache"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getCoverCacheUsage",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "get-cover-cache-usage",
+      "channels": [
+        "get-cover-cache-usage"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getDiscordPresenceStatus",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "discord-presence-get-status",
+      "channels": [
+        "discord-presence-get-status"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getGlobalShortcutBackend",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "global-shortcuts-backend",
+      "channels": [
+        "global-shortcuts-backend"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getGpuPreferenceState",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "gpu-preference-state",
+      "channels": [
+        "gpu-preference-state"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getHtdemucsGpuWeights",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "automix-beat-this-gpu-weights",
+      "channels": [
+        "automix-beat-this-gpu-weights"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getKaraokeExclusiveAudio",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "karaoke-exclusive-audio-get",
+      "channels": [
+        "karaoke-exclusive-audio-get"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getLoginDiagnostics",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "get-login-diagnostics",
+      "channels": [
+        "get-login-diagnostics"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getLyricApiStatus",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "lyric-api-get-status",
+      "channels": [
+        "lyric-api-get-status"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getMainWindowAlwaysOnTop",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "window-get-always-on-top",
+      "channels": [
+        "window-get-always-on-top"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getMainWindowClickThroughEnabled",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "window-get-click-through",
+      "channels": [
+        "window-get-click-through"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getObsBrowserSourceStatus",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "obs-browser-source-get-status",
+      "channels": [
+        "obs-browser-source-get-status"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getPageZoomFactor",
+      "level": 1,
+      "arity": 0,
+      "kind": "local",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getPerfCheckMetrics",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "perf-check-metrics",
+      "channels": [
+        "perf-check-metrics"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getPlaybackSyncBridgeStatus",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "playback-sync-bridge-get-status",
+      "channels": [
+        "playback-sync-bridge-get-status"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getRemoteControlAlwaysOnTop",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "remote-control-get-always-on-top",
+      "channels": [
+        "remote-control-get-always-on-top"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getRemoteControlPointerInside",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "remote-control-get-pointer-inside",
+      "channels": [
+        "remote-control-get-pointer-inside"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getRemoteControlSnapshot",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "remote-control-get-snapshot",
+      "channels": [
+        "remote-control-get-snapshot"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getRemoteControlWindowSettings",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "remote-control-get-window-settings",
+      "channels": [
+        "remote-control-get-window-settings"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getSettings",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "get-settings",
+      "channels": [
+        "get-settings"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getStageStatus",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "stage-get-status",
+      "channels": [
+        "stage-get-status"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getUpdateStatus",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "updates-get-status",
+      "channels": [
+        "updates-get-status"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getVideoExportFfmpegStatus",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "video-export-ffmpeg-status",
+      "channels": [
+        "video-export-ffmpeg-status"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getVoiceInputPauseStatus",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "voice-input-pause-get-status",
+      "channels": [
+        "voice-input-pause-get-status"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getWallpaperDisplays",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "wallpaper-displays-get",
+      "channels": [
+        "wallpaper-displays-get"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "getWindowTransparentMode",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "window-get-transparent-mode",
+      "channels": [
+        "window-get-transparent-mode"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hasAudioCache",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "has-audio-cache",
+      "channels": [
+        "has-audio-cache"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hasLocalCoverAsset",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "has-local-cover-asset",
+      "channels": [
+        "has-local-cover-asset"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hasNativeTrafficLights",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "window-has-native-traffic-lights",
+      "channels": [
+        "window-has-native-traffic-lights"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hifi",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hifi.cancelInstall",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "hifi:cancel-install",
+      "channels": [
+        "hifi:cancel-install"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hifi.clearNext",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "hifi:clear-next",
+      "channels": [
+        "hifi:clear-next"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hifi.configure",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "hifi:configure",
+      "channels": [
+        "hifi:configure"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hifi.detectRuntime",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "hifi:detect-runtime",
+      "channels": [
+        "hifi:detect-runtime"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hifi.getRuntimeStatus",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "hifi:get-runtime-status",
+      "channels": [
+        "hifi:get-runtime-status"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hifi.getSnapshot",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "hifi:get-snapshot",
+      "channels": [
+        "hifi:get-snapshot"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hifi.installRuntime",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "hifi:install-runtime",
+      "channels": [
+        "hifi:install-runtime"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hifi.listDevices",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "hifi:list-devices",
+      "channels": [
+        "hifi:list-devices"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hifi.load",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "hifi:load",
+      "channels": [
+        "hifi:load"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hifi.onClock",
+      "level": 2,
+      "arity": 1,
+      "kind": "events",
+      "channel": "hifi:clock",
+      "channels": [
+        "hifi:clock"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
+    },
+    {
+      "path": "hifi.onError",
+      "level": 2,
+      "arity": 1,
+      "kind": "events",
+      "channel": "hifi:error",
+      "channels": [
+        "hifi:error"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
+    },
+    {
+      "path": "hifi.onInstallProgress",
+      "level": 2,
+      "arity": 1,
+      "kind": "events",
+      "channel": "hifi:install-progress",
+      "channels": [
+        "hifi:install-progress"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
+    },
+    {
+      "path": "hifi.onMprisCommand",
+      "level": 2,
+      "arity": 1,
+      "kind": "events",
+      "channel": "hifi:mpris-command",
+      "channels": [
+        "hifi:mpris-command"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
+    },
+    {
+      "path": "hifi.onMprisStatus",
+      "level": 2,
+      "arity": 1,
+      "kind": "events",
+      "channel": "hifi:mpris-status",
+      "channels": [
+        "hifi:mpris-status"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
+    },
+    {
+      "path": "hifi.onReadRequest",
+      "level": 2,
+      "arity": 1,
+      "kind": "events",
+      "channel": "hifi:read",
+      "channels": [
+        "hifi:read"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
+    },
+    {
+      "path": "hifi.onState",
+      "level": 2,
+      "arity": 1,
+      "kind": "events",
+      "channel": "hifi:state",
+      "channels": [
+        "hifi:state"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
+    },
+    {
+      "path": "hifi.pause",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "hifi:pause",
+      "channels": [
+        "hifi:pause"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hifi.pickRuntimePath",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "hifi:pick-runtime-path",
+      "channels": [
+        "hifi:pick-runtime-path"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hifi.play",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "hifi:play",
+      "channels": [
+        "hifi:play"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hifi.preloadNext",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "hifi:preload-next",
+      "channels": [
+        "hifi:preload-next"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hifi.probeOutput",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "hifi:probe-output",
+      "channels": [
+        "hifi:probe-output"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hifi.respondRead",
+      "level": 2,
+      "arity": 2,
+      "kind": "invoke",
+      "channel": "hifi:read-result",
+      "channels": [
+        "hifi:read-result"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hifi.seek",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "hifi:seek",
+      "channels": [
+        "hifi:seek"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hifi.setLoopFile",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "hifi:set-loop-file",
+      "channels": [
+        "hifi:set-loop-file"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hifi.setMprisArtwork",
+      "level": 2,
+      "arity": 2,
+      "kind": "invoke",
+      "channel": "hifi:mpris-artwork",
+      "channels": [
+        "hifi:mpris-artwork"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hifi.setMprisState",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "hifi:mpris-state",
+      "channels": [
+        "hifi:mpris-state"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "hifi.stop",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "hifi:stop",
+      "channels": [
+        "hifi:stop"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "isWindowFullscreen",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "window-is-fullscreen",
+      "channels": [
+        "window-is-fullscreen"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "isWindowMaximized",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "window-is-maximized",
+      "channels": [
+        "window-is-maximized"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "listAiModels",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "ai-list-models",
+      "channels": [
+        "ai-list-models"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "listKaraokeTakes",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "karaoke-list-takes",
+      "channels": [
+        "karaoke-list-takes"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "listSongDownloads",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "song-download-list",
+      "channels": [
+        "song-download-list"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "logPerfCheck",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "perf-check-log",
+      "channels": [
+        "perf-check-log"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "markUpdateSeen",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "updates-mark-seen",
+      "channels": [
+        "updates-mark-seen"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "minimizeWindow",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "window-minimize",
+      "channels": [
+        "window-minimize"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.allowExpiredModRange",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "folia-mods:allow-expired-range",
+      "channels": [
+        "folia-mods:allow-expired-range"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.answerSourcesOnboarding",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "folia-mods:answer-sources-onboarding",
+      "channels": [
+        "folia-mods:answer-sources-onboarding"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.assignSourceClaim",
+      "level": 2,
+      "arity": 2,
+      "kind": "invoke",
+      "channel": "folia-mods:assign-source-claim",
+      "channels": [
+        "folia-mods:assign-source-claim"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.cancelExport",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "folia-mods:export-cancel",
+      "channels": [
+        "folia-mods:export-cancel"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.clearModCache",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "folia-mods:clear-cache",
+      "channels": [
+        "folia-mods:clear-cache"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.clearSourceData",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "folia-mods:clear-source-data",
+      "channels": [
+        "folia-mods:clear-source-data"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.confirmModOverride",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "folia-mods:confirm-override",
+      "channels": [
+        "folia-mods:confirm-override"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.describeSourceData",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "folia-mods:source-data",
+      "channels": [
+        "folia-mods:source-data"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.getFfmpegStatus",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "folia-mods:ffmpeg-status",
+      "channels": [
+        "folia-mods:ffmpeg-status"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.getMarketCatalog",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "folia-mods:market-catalog",
+      "channels": [
+        "folia-mods:market-catalog"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.getMarketReadme",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "folia-mods:market-readme",
+      "channels": [
+        "folia-mods:market-readme"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.getModCallStats",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "folia-mods:call-stats",
+      "channels": [
+        "folia-mods:call-stats"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.getModStorageUsage",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "folia-mods:storage-usage",
+      "channels": [
+        "folia-mods:storage-usage"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.getSourceStates",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "folia-mods:source-states",
+      "channels": [
+        "folia-mods:source-states"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.getSourceStorageUsage",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "folia-mods:source-usage",
+      "channels": [
+        "folia-mods:source-usage"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.installFromMarket",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "folia-mods:market-install",
+      "channels": [
+        "folia-mods:market-install"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.installModFromPickedZip",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "folia-mods:install-zip-picked",
+      "channels": [
+        "folia-mods:install-zip-picked"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.installModFromZip",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "folia-mods:install-zip",
+      "channels": [
+        "folia-mods:install-zip"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.invokeModNetFetch",
+      "level": 2,
+      "arity": 3,
+      "kind": "invoke",
+      "channel": "folia-mods:net-fetch",
+      "channels": [
+        "folia-mods:net-fetch"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.invokeModPickFile",
+      "level": 2,
+      "arity": 3,
+      "kind": "invoke",
+      "channel": "folia-mods:pick-file",
+      "channels": [
+        "folia-mods:pick-file"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.invokeModReleaseFile",
+      "level": 2,
+      "arity": 2,
+      "kind": "invoke",
+      "channel": "folia-mods:release-file",
+      "channels": [
+        "folia-mods:release-file"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.invokeModRestoreFile",
+      "level": 2,
+      "arity": 2,
+      "kind": "invoke",
+      "channel": "folia-mods:restore-file",
+      "channels": [
+        "folia-mods:restore-file"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.invokeModRpc",
+      "level": 2,
+      "arity": 3,
+      "kind": "invoke",
+      "channel": "folia-mods:rpc",
+      "channels": [
+        "folia-mods:rpc"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.invokeModSecrets",
+      "level": 2,
+      "arity": 4,
+      "kind": "invoke",
+      "channel": "folia-mods:secrets",
+      "channels": [
+        "folia-mods:secrets"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.invokeModStorage",
+      "level": 2,
+      "arity": 4,
+      "kind": "invoke",
+      "channel": "folia-mods:storage",
+      "channels": [
+        "folia-mods:storage"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.listMods",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "folia-mods:list",
+      "channels": [
+        "folia-mods:list"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.onCommunityModsChanged",
+      "level": 2,
+      "arity": 1,
+      "kind": "events",
+      "channel": "folia-mods:community-changed",
+      "channels": [
+        "folia-mods:community-changed"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
+    },
+    {
+      "path": "mods.onExportProgress",
+      "level": 2,
+      "arity": 1,
+      "kind": "events",
+      "channel": "folia-mods:export-progress",
+      "channels": [
+        "folia-mods:export-progress"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
+    },
+    {
+      "path": "mods.onMarketProgress",
+      "level": 2,
+      "arity": 1,
+      "kind": "events",
+      "channel": "folia-mods:market-progress",
+      "channels": [
+        "folia-mods:market-progress"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
+    },
+    {
+      "path": "mods.onModLog",
+      "level": 2,
+      "arity": 1,
+      "kind": "events",
+      "channel": "folia-mods:log",
+      "channels": [
+        "folia-mods:log"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
+    },
+    {
+      "path": "mods.onModRpcMessage",
+      "level": 2,
+      "arity": 1,
+      "kind": "events",
+      "channel": "folia-mods:rpc-message",
+      "channels": [
+        "folia-mods:rpc-message"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
+    },
+    {
+      "path": "mods.onModSecretChanged",
+      "level": 2,
+      "arity": 1,
+      "kind": "events",
+      "channel": "folia-mods:secret-changed",
+      "channels": [
+        "folia-mods:secret-changed"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
+    },
+    {
+      "path": "mods.onModsStateChanged",
+      "level": 2,
+      "arity": 1,
+      "kind": "events",
+      "channel": "folia-mods:state-changed",
+      "channels": [
+        "folia-mods:state-changed"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
+    },
+    {
+      "path": "mods.onSourcesStopping",
+      "level": 2,
+      "arity": 1,
+      "kind": "events",
+      "channel": "folia-mods:sources-stopping",
+      "channels": [
+        "folia-mods:sources-stopping"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
+    },
+    {
+      "path": "mods.onSourceStatesChanged",
+      "level": 2,
+      "arity": 1,
+      "kind": "events",
+      "channel": "folia-mods:source-states-changed",
+      "channels": [
+        "folia-mods:source-states-changed"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
+    },
+    {
+      "path": "mods.openModsDirectory",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "folia-mods:open-directory",
+      "channels": [
+        "folia-mods:open-directory"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.pushRuntimeSnapshot",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "folia-mods:push-runtime-snapshot",
+      "channels": [
+        "folia-mods:push-runtime-snapshot"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.reloadMods",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "folia-mods:reload",
+      "channels": [
+        "folia-mods:reload"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.reportModsStartAlive",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "folia-mods:start-alive",
+      "channels": [
+        "folia-mods:start-alive"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.reportModsStartSettled",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "folia-mods:start-settled",
+      "channels": [
+        "folia-mods:start-settled"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.reportSourcesRegistered",
+      "level": 2,
+      "arity": 3,
+      "kind": "invoke",
+      "channel": "folia-mods:sources-registered",
+      "channels": [
+        "folia-mods:sources-registered"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.revokeExpiredModRange",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "folia-mods:revoke-expired-range",
+      "channels": [
+        "folia-mods:revoke-expired-range"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.setCommunityMods",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "folia-mods:set-community",
+      "channels": [
+        "folia-mods:set-community"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.setModEnabled",
+      "level": 2,
+      "arity": 2,
+      "kind": "invoke",
+      "channel": "folia-mods:set-enabled",
+      "channels": [
+        "folia-mods:set-enabled"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.setSourceState",
+      "level": 2,
+      "arity": 2,
+      "kind": "invoke",
+      "channel": "folia-mods:set-source-state",
+      "channels": [
+        "folia-mods:set-source-state"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "mods.uninstallMod",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "folia-mods:uninstall",
+      "channels": [
+        "folia-mods:uninstall"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "nativeBlurSupported",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onAlphaVideoExportProgress",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onBackgroundThrottlingChanged",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onDebugMainLines",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onDebugMemorySample",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onDiscordPresenceStatusChanged",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onGlobalShortcut",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onLyricApiStatusChanged",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onMainWindowClickThroughChanged",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onObsBrowserSourceStatusChanged",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onPerfCheckApply",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onPerfCheckState",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onPlaybackSyncBridgeStatusChanged",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onRemoteControlCommand",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onRemoteControlPointerInside",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onRemoteControlSnapshot",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onRemoteControlWindowSettingsChanged",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onSongDownloadProgress",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onStageExternalPlayRequest",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onStageLyricsClockUpdated",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onStagePlayerControlRequest",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onStagePlayerQueueRequest",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onStagePlayerSearchRequest",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onStageSessionCleared",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onStageSessionUpdated",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onTaskbarControl",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onUpdateStatusChanged",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onVoiceInputStateChanged",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onWallpaperAccessibilitySuggested",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onWallpaperDisplaysChanged",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onWallpaperEntryRequested",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onWallpaperInputMonitorRequested",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onWallpaperModeChanged",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onWallpaperTransparentRefused",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onWindowFullscreenChanged",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "onWindowPlaybackHandoffRequested",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "openExternalUrl",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "open-external-url",
+      "channels": [
+        "open-external-url"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "openLegacyModelsFolder",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "legacy-models-open",
+      "channels": [
+        "legacy-models-open"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "openPerfCheck",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "perf-check-open",
+      "channels": [
+        "perf-check-open"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "openRemoteControl",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "remote-control-open",
+      "channels": [
+        "remote-control-open"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "openUpdateReleasePage",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "updates-open-release-page",
+      "channels": [
+        "updates-open-release-page"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "openVideoExportFile",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "video-export-open-file",
+      "channels": [
+        "video-export-open-file"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "pauseSongDownload",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "song-download-pause",
+      "channels": [
+        "song-download-pause"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "prepareVideoExportWindow",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "video-export-prepare-window",
+      "channels": [
+        "video-export-prepare-window"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "publishDiscordPresenceSnapshot",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "discord-presence-publish-snapshot",
+      "channels": [
+        "discord-presence-publish-snapshot"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "publishLyricApiData",
+      "level": 1,
+      "arity": 3,
+      "kind": "invoke",
+      "channel": "lyric-api-publish",
+      "channels": [
+        "lyric-api-publish"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "publishObsBrowserSourceAudio",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "obs-browser-source-publish-audio",
+      "channels": [
+        "obs-browser-source-publish-audio"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "publishObsBrowserSourceClock",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "obs-browser-source-publish-clock",
+      "channels": [
+        "obs-browser-source-publish-clock"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "publishObsBrowserSourceConfig",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "obs-browser-source-publish-config",
+      "channels": [
+        "obs-browser-source-publish-config"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "publishRemoteControlSnapshot",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "remote-control-publish-snapshot",
+      "channels": [
+        "remote-control-publish-snapshot"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "publishStagePlayerSnapshot",
+      "level": 1,
+      "arity": 2,
+      "kind": "invoke",
+      "channel": "stage-publish-player-snapshot",
+      "channels": [
+        "stage-publish-player-snapshot"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "quitAndInstallUpdate",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "updates-quit-and-install",
+      "channels": [
+        "updates-quit-and-install"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "quitApp",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "app-quit",
+      "channels": [
+        "app-quit"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "readKaraokeTakeWav",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "karaoke-read-take",
+      "channels": [
+        "karaoke-read-take"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "readSongDownloadFile",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "song-download-read-file",
+      "channels": [
+        "song-download-read-file"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "regenerateObsBrowserSourceToken",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "obs-browser-source-regenerate-token",
+      "channels": [
+        "obs-browser-source-regenerate-token"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "regenerateStageToken",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "stage-regenerate-token",
+      "channels": [
+        "stage-regenerate-token"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "removeAudioCache",
+      "level": 1,
+      "arity": 2,
+      "kind": "invoke",
+      "channel": "remove-audio-cache",
+      "channels": [
+        "remove-audio-cache"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "removeCoverCache",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "remove-cover-cache",
+      "channels": [
+        "remove-cover-cache"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "removeLocalCoverAsset",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "remove-local-cover-asset",
+      "channels": [
+        "remove-local-cover-asset"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "reportDevicePixelRatio",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "report-device-pixel-ratio",
+      "channels": [
+        "report-device-pixel-ratio"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "requestTranscodeFallback",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "transcode-fallback-request",
+      "channels": [
+        "transcode-fallback-request"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "resetCacheDirectory",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "reset-cache-directory",
+      "channels": [
+        "reset-cache-directory"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "resolveLegacyModels",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "legacy-models-resolve",
+      "channels": [
+        "legacy-models-resolve"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "restoreVideoExportWindow",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "video-export-restore-window",
+      "channels": [
+        "video-export-restore-window"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "resumeSongDownload",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "song-download-resume",
+      "channels": [
+        "song-download-resume"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "runBeatThis",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "automix-beat-this",
+      "channels": [
+        "automix-beat-this"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "runLoginSelfCheck",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "run-login-self-check",
+      "channels": [
+        "run-login-self-check"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "runtimeHealth",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "runtimeHealth.onProgress",
+      "level": 2,
+      "arity": 1,
+      "kind": "events",
+      "channel": "runtime-health-progress",
+      "channels": [
+        "runtime-health-progress"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
+    },
+    {
+      "path": "runtimeHealth.repair",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "runtime-health-repair",
+      "channels": [
+        "runtime-health-repair"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "runtimeHealth.scan",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "runtime-health-scan",
+      "channels": [
+        "runtime-health-scan"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "saveAudioCache",
+      "level": 1,
+      "arity": 4,
+      "kind": "invoke",
+      "channel": "save-audio-cache",
+      "channels": [
+        "save-audio-cache"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "saveCoverCache",
+      "level": 1,
+      "arity": 3,
+      "kind": "invoke",
+      "channel": "save-cover-cache",
+      "channels": [
+        "save-cover-cache"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "saveDownloadedSongCover",
+      "level": 1,
+      "arity": 2,
+      "kind": "invoke",
+      "channel": "song-download-save-cover",
+      "channels": [
+        "song-download-save-cover"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "saveKaraokeTake",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "karaoke-save-take",
+      "channels": [
+        "karaoke-save-take"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "saveLocalCoverAsset",
+      "level": 1,
+      "arity": 3,
+      "kind": "invoke",
+      "channel": "save-local-cover-asset",
+      "channels": [
+        "save-local-cover-asset"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "saveSettings",
+      "level": 1,
+      "arity": 2,
+      "kind": "invoke",
+      "channel": "save-settings",
+      "channels": [
+        "save-settings"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "sceneAcoustics",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "sceneAcoustics.available",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "scene-acoustics-available",
+      "channels": [
+        "scene-acoustics-available"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "sceneAcoustics.computeRoom",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "scene-acoustics-compute",
+      "channels": [
+        "scene-acoustics-compute"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "sceneScreen",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "sceneScreen.capture",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "scene-screen-capture",
+      "channels": [
+        "scene-screen-capture"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "segmentLyrics",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "segment-lyrics",
+      "channels": [
+        "segment-lyrics"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "sendRemoteControlCommand",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "remote-control-send-command",
+      "channels": [
+        "remote-control-send-command"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "separateStems",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "automix-htdemucs",
+      "channels": [
+        "automix-htdemucs"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "setAppLocale",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "set-app-locale",
+      "channels": [
+        "set-app-locale"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "setAutomixEnabled",
+      "level": 1,
+      "arity": 1,
+      "kind": "send",
+      "channel": "automix-enabled",
+      "channels": [
+        "automix-enabled"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "setGlobalShortcuts",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "global-shortcuts-set",
+      "channels": [
+        "global-shortcuts-set"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "setKaraokeExclusiveAudio",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "karaoke-exclusive-audio-set",
+      "channels": [
+        "karaoke-exclusive-audio-set"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "setKeyCaptureActive",
+      "level": 1,
+      "arity": 1,
+      "kind": "send",
+      "channel": "key-capture-active",
+      "channels": [
+        "key-capture-active"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "setLyricApiEnabled",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "lyric-api-set-enabled",
+      "channels": [
+        "lyric-api-set-enabled"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "setMainWindowAlwaysOnTop",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "window-set-always-on-top",
+      "channels": [
+        "window-set-always-on-top"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "setMainWindowClickThroughEnabled",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "window-set-click-through",
+      "channels": [
+        "window-set-click-through"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "setMainWindowClickThroughUnlockHover",
+      "level": 1,
+      "arity": 4,
+      "kind": "invoke",
+      "channel": "window-set-click-through-unlock-hover",
+      "channels": [
+        "window-set-click-through-unlock-hover"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "setMediaCacheLimit",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "set-media-cache-limit",
+      "channels": [
+        "set-media-cache-limit"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "setNativeTheme",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "window-set-native-theme",
+      "channels": [
+        "window-set-native-theme"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "setObsBrowserSourceEnabled",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "obs-browser-source-set-enabled",
+      "channels": [
+        "obs-browser-source-set-enabled"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "setPageZoomFactor",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "setPlaybackDisplaySleepBlockingActive",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "playback-display-sleep-set-active",
+      "channels": [
+        "playback-display-sleep-set-active"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "setRemoteControlAlwaysOnTop",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "remote-control-set-always-on-top",
+      "channels": [
+        "remote-control-set-always-on-top"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "setRemoteControlQueueExpansion",
+      "level": 1,
+      "arity": 2,
+      "kind": "invoke",
+      "channel": "remote-control-set-queue-expansion",
+      "channels": [
+        "remote-control-set-queue-expansion"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "setStageEnabled",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "stage-set-enabled",
+      "channels": [
+        "stage-set-enabled"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "setTrafficLightsVisible",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "window-set-traffic-lights-visible",
+      "channels": [
+        "window-set-traffic-lights-visible"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "setWallpaperDisplay",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "wallpaper-display-set",
+      "channels": [
+        "wallpaper-display-set"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "setWallpaperHitRegions",
+      "level": 1,
+      "arity": 1,
+      "kind": "send",
+      "channel": "wallpaper-hit-regions",
+      "channels": [
+        "wallpaper-hit-regions"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "setWindowTransparentMode",
+      "level": 1,
+      "arity": 2,
+      "kind": "invoke",
+      "channel": "window-set-transparent-mode",
+      "channels": [
+        "window-set-transparent-mode"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "startAlphaVideoExport",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "video-export-alpha-start",
+      "channels": [
+        "video-export-alpha-start"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "startSongDownload",
+      "level": 1,
+      "arity": 3,
+      "kind": "invoke",
+      "channel": "song-download-start",
+      "channels": [
+        "song-download-start"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "submitWindowPlaybackHandoff",
+      "level": 1,
+      "arity": 2,
+      "kind": "invoke",
+      "channel": "window-playback-handoff-submit",
+      "channels": [
+        "window-playback-handoff-submit"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "testAiConnection",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "ai-test-connection",
+      "channels": [
+        "ai-test-connection"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "toggleFullscreenWindow",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "window-toggle-fullscreen",
+      "channels": [
+        "window-toggle-fullscreen"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "toggleMaximizeWindow",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "window-toggle-maximize",
+      "channels": [
+        "window-toggle-maximize"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "toggleRemoteControl",
+      "level": 1,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "remote-control-toggle",
+      "channels": [
+        "remote-control-toggle"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "trashLocalAudioFile",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "trash-local-audio-file",
+      "channels": [
+        "trash-local-audio-file"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "updateTaskbarControls",
+      "level": 1,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "thumbar-update-buttons",
+      "channels": [
+        "thumbar-update-buttons"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "videoBackground",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "videoBackground.account",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "video-background-account",
+      "channels": [
+        "video-background-account"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "videoBackground.cacheClear",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "video-background-cache-clear",
+      "channels": [
+        "video-background-cache-clear"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "videoBackground.cacheRemove",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "video-background-cache-remove",
+      "channels": [
+        "video-background-cache-remove"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "videoBackground.cacheStats",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "video-background-cache-stats",
+      "channels": [
+        "video-background-cache-stats"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "videoBackground.cacheVideo",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "video-background-cache-video",
+      "channels": [
+        "video-background-cache-video"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "videoBackground.logout",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "video-background-logout",
+      "channels": [
+        "video-background-logout"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "videoBackground.qr",
+      "level": 2,
+      "arity": 0,
+      "kind": "invoke",
+      "channel": "video-background-qr",
+      "channels": [
+        "video-background-qr"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "videoBackground.qrPoll",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "video-background-qr-poll",
+      "channels": [
+        "video-background-qr-poll"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "videoBackground.registerRemote",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "video-background-register-remote",
+      "channels": [
+        "video-background-register-remote"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "videoBackground.resolve",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "video-background-resolve",
+      "channels": [
+        "video-background-resolve"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "videoBackground.saveCookie",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "video-background-save-cookie",
+      "channels": [
+        "video-background-save-cookie"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "videoBackground.search",
+      "level": 2,
+      "arity": 1,
+      "kind": "invoke",
+      "channel": "video-background-search",
+      "channels": [
+        "video-background-search"
+      ],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "webUtils",
+      "level": 1,
+      "arity": null,
+      "kind": "group",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    },
+    {
+      "path": "webUtils.getPathForFile",
+      "level": 2,
+      "arity": 1,
+      "kind": "local",
+      "channel": null,
+      "channels": [],
+      "registersListener": false,
+      "returnsUnsubscribe": false
+    }
+  ]
+}
