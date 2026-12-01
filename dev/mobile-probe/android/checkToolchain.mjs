@@ -3,7 +3,7 @@
 // 只读，不装任何东西；缺什么就把对应的安装命令打出来。
 // 用法：node dev/mobile-probe/android/checkToolchain.mjs
 
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,17 +13,16 @@ const NEED = { java: 17, compileSdk: '34', buildTools: '34.0.0', ndk: '26.1.1090
 const results = [];
 const record = (name, ok, detail, hint, optional = false) => results.push({ name, ok, detail, hint, optional });
 
-const run = (command, args) => {
-    try {
-        return execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000 }).trim();
-    } catch {
-        return null;
-    }
+// java 把版本写到 stderr，gradle 在 Windows 上是个 .bat：所以要合并两路输出，并允许经 shell 启动。
+const run = (command, args, { shell = false } = {}) => {
+    const result = spawnSync(command, args, { encoding: 'utf8', timeout: 20000, shell });
+    const text = `${result.stdout ?? ''}${result.stderr ?? ''}`.trim();
+    return text || null;
 };
 
 // —— JDK ——
 const javaVersion = (() => {
-    const raw = run('java', ['-version']) ?? run('java', ['-XshowSettings:properties', '-version']);
+    const raw = run('java', ['-version']);
     if (!raw) return null;
     const match = /version "?(\d+)(?:\.(\d+))?/.exec(raw) ?? /java\.version = (\d+)/.exec(raw);
     return match ? Number(match[1]) : null;
@@ -59,7 +58,10 @@ record('NDK（可选）', hasDir('ndk'), hasDir('ndk') ? '有' : '没装（只�
     `sdkmanager "ndk;${NEED.ndk}"`, true);
 
 // —— Gradle ——
-const gradleVersion = run('gradle', ['--version'])?.split('\n').find((line) => line.startsWith('Gradle'));
+const gradleVersion = (() => {
+    const raw = run(process.platform === 'win32' ? 'gradle.bat' : 'gradle', ['--version'], { shell: process.platform === 'win32' });
+    return raw?.split(/\r?\n/).find((line) => line.startsWith('Gradle'));
+})();
 record('Gradle', Boolean(gradleVersion), gradleVersion ?? '没有独立 gradle',
     '工程里没有 wrapper：用 Android Studio 打开会自动生成，或本地有 gradle 时 `gradle wrapper`');
 

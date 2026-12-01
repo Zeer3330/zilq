@@ -130,3 +130,14 @@ test/manual/karaoke-score-calibration/wav/
 /docs/karaoke-audio/
 # 随包播种的社区模组：来自模组市场，另存第三方代码，不随仓库分发（见 FORK.md）
 /build/bundled-mods/
+
+# Android 工程（dev/mobile-probe/android、将来的 mobile/）：构建产物与本机 SDK 路径
+dev/mobile-probe/android/**/build/
+dev/mobile-probe/android/.gradle/
+dev/mobile-probe/android/.kotlin/
+dev/mobile-probe/android/local.properties
+mobile/**/build/
+mobile/.gradle/
+mobile/.kotlin/
+mobile/local.properties
+*.apk
