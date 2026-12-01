@@ -20,7 +20,7 @@ export const warmNebbiaShaders = (): void => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 1;
     // 上下文参数和运行时（nebbiaGl.ts）一样；透明时运行时带透明通道，程序缓存按源码命中，不影响
-    const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: false });
+    const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
     if (!gl) {
         console.info('[Nebbia] shader warm-up skipped: no WebGL2');
         return;

@@ -15,6 +15,8 @@ import type {
     OmniExplorePage,
     OmniHistoryEntry,
     OmniLyricsResult,
+    OmniMvItem,
+    OmniMvPlayUrl,
     OmniPage,
     OmniPlaybackReport,
     OmniProviderCapabilities,
@@ -776,6 +778,26 @@ export const omni = {
             : await search.searchPlaylists!(query, page.limit, page.offset);
         // A provider names its own collections: one that answers with another's would open nowhere.
         return { ...found, items: found.items.filter(collection => collection.providerId === providerId) };
+    },
+
+    // MVs of one provider (capability `mv`, Folium 2 `video.mv@1`): the MV picker's source tabs ask here.
+    // A provider with no MVs answers an empty page; it is not an error.
+    async searchProviderMv(
+        providerId: OmniProviderId,
+        query: string,
+        page: PageInput,
+    ): Promise<OmniPage<OmniMvItem>> {
+        const provider = requireOnlineMusicProvider(providerId);
+        if (!providerSupports(provider, 'mv') || !provider.mv) return emptyPage(page.offset);
+        const found = await provider.mv.searchMvs(query, page.limit, page.offset);
+        return { ...found, items: found.items.map(item => ({ ...item, providerId })) };
+    },
+
+    // Where one provider's MV plays from (capability `mv`); null where it has none or cannot play it.
+    async getProviderMvPlayUrl(providerId: OmniProviderId, mvId: string, quality?: number): Promise<OmniMvPlayUrl | null> {
+        const provider = requireOnlineMusicProvider(providerId);
+        if (!providerSupports(provider, 'mv') || !provider.mv) return null;
+        return provider.mv.getMvPlayUrl(mvId, quality);
     },
 
     // 平台的记号（一个字和一种颜色）。平台没有声明就回 null，界面自己从它的短名取。

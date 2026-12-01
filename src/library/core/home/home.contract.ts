@@ -11,7 +11,7 @@ import type {
 import type { FoliaPlaylistSummary } from '../../../types/foliaPlaylist';
 import type { OnlineProviderId, ProviderCollection, ProviderUser } from '../../../types/onlineMusic';
 import type { NavidromeSong } from '../../../types/navidrome';
-import type { GridViewCollectionDescriptor } from '../collection/collection.contract';
+import type { GridViewCollectionDescriptor, OnlineGridViewCollectionDescriptor } from '../collection/collection.contract';
 
 // src/library/core/home/home.contract.ts
 // 首页 surface 的数据契约：应用的首页模型（buildHomeModel）交给任何一套 suite 的同一份输入——账户与在线歌单、
@@ -90,6 +90,8 @@ export interface LibraryHomeData {
     navidromeEnabled?: boolean;
     /** `options.shuffle`：随机播放，这批歌打乱后再成为队列。 */
     onPlayAll?: (songs: SongResult[], from?: GridViewCollectionDescriptor, options?: { shuffle?: boolean }) => void;
+    /** 首页的在线歌单卡片上的「整张播放」：读完整张歌单后交给播放控制器，队列的来源记成这张歌单。 */
+    onPlayCollection?: (collection: OnlineGridViewCollectionDescriptor) => Promise<void> | void;
     onAddAllToQueue?: (songs: SongResult[], options?: { suppressToast?: boolean }) => number | void;
     onAddSongToQueue?: (song: SongResult) => void;
     onStatusMessage?: (message: StatusMessage) => void;

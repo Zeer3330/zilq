@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TFunction } from 'i18next';
 import { computeBravaisFrame, wallHintSpan } from '@/library/suites/bravais/bravaisFrame';
-import { availableLocalTabLabel, localWallHint, onlineWallHint } from '@/library/suites/bravais/bravaisEmptyWallHint';
+import { availableLocalEntryLabel, localWallHint, onlineWallHint } from '@/library/suites/bravais/bravaisEmptyWallHint';
 
 // test/unit/library/bravais/bravaisEmptyWallHint.test.ts
 // 首页空墙上的说明：什么时候给、写哪一条（未登录 / 登录过期 / 空本地曲库，提不提本地页签、导入文件夹），
@@ -45,10 +45,12 @@ describe('localWallHint', () => {
     });
 
     it('only names a local tab that can be opened', () => {
-        expect(availableLocalTabLabel([{ key: 'local', label: 'Local', active: false, disabled: false }])).toBe('Local');
-        expect(availableLocalTabLabel([{ key: 'local', label: 'Local', active: false, disabled: true }])).toBeNull();
-        expect(availableLocalTabLabel([{ key: 'playlists', label: 'Playlists', active: true, disabled: false }])).toBeNull();
-        expect(availableLocalTabLabel(undefined)).toBeNull();
+        // 本地并进了 Zilq：入口是 Zilq 那一页（TUI 仍可能是单独的 local 页）。
+        expect(availableLocalEntryLabel([{ key: 'folia', label: 'Zilq', active: false, disabled: false }])).toBe('Zilq');
+        expect(availableLocalEntryLabel([{ key: 'folia', label: 'Zilq', active: false, disabled: true }])).toBeNull();
+        expect(availableLocalEntryLabel([{ key: 'local', label: 'Local', active: false, disabled: false }])).toBe('Local');
+        expect(availableLocalEntryLabel([{ key: 'playlists', label: 'Playlists', active: true, disabled: false }])).toBeNull();
+        expect(availableLocalEntryLabel(undefined)).toBeNull();
     });
 });
 

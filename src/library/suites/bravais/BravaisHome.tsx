@@ -9,15 +9,19 @@ import { useLibraryHomeDirectory } from '../../core/home/useLibraryHomeDirectory
 import { useLibraryHomeTabsRegistration } from '../../core/home/useLibraryHomeSurfaceRegistration';
 import { setBravaisSearchOpen } from './bravaisHomeUiStore';
 import { useBravaisHomeChrome } from './useBravaisHomeChrome';
-import { BravaisHomeLocal, BravaisHomeNavidrome, BravaisHomeOnline } from './BravaisHomeSources';
+import { BravaisHomeNavidrome, BravaisHomeOnline } from './BravaisHomeSources';
 import BravaisHomeExplore from './BravaisHomeExplore';
 import { BravaisHomeNoSources } from './BravaisHomeNotice';
-import BravaisHomeFolia from './BravaisHomeFolia';
+import BravaisHomeZilq from './BravaisHomeZilq';
+import { visibleZilqSection, useZilqHomeSectionStore } from '../../core/home/zilqHomeSection';
+import { useHomeLayoutSettingsStore } from '../../../stores/useHomeLayoutSettingsStore';
+import KaraokeHomeSurface from '../../../components/app/home/karaoke/KaraokeHomeSurface';
+import KaraokeMineSurface from '../../../components/app/home/karaoke/KaraokeMineSurface';
 
 // src/library/suites/bravais/BravaisHome.tsx
-// 首页 surface（B9，设计稿 §10.5）：两级页签——缝里一级是组（Folia、当前在线音源、本地、Navidrome），二级是组里的页
+// 首页 surface（B9，设计稿 §10.5）：两级页签——缝里一级是组（Folia、当前在线音源、Navidrome），二级是组里的页
 // （在线组的歌单 / 电台 / 专辑 / 探索，本地三行，Navidrome 的 section）。各页（歌单 / 电台 / 专辑 / 探索 / 本地 / Navidrome）都铺墙；
-// Folia 组是聚合歌单的墙（BravaisHomeFolia）。探索按网格探索拼贴的
+// Folia 组是 Zilq 的墙（BravaisHomeZilq：聚合歌单、标签与本地三项）。探索按网格探索拼贴的
 // 排法铺（BravaisHomeExplore）。与 TUI、网格用同一套首页
 // 绑定（来源与页签、在线列表、首页资源与动作都来自 core，换 suite 不重新请求），按当前来源挂一个来源组件
 // （BravaisHomeSources），它把当前页签 / section 的卡片投影成首页层推进 stage store；这里自己只渲染一个不可见的锚点。
@@ -39,14 +43,20 @@ const BravaisHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
         isInteractive,
         declaredActions,
     } = props;
-    const sources = useLibraryHomeSources({ account, user, playlists, cloudPlaylist, navidromeEnabled, folia: true });
-    const { tab, setTab, tabs, groups, noOnlineSources, online } = sources;
+    const sources = useLibraryHomeSources({ account, user, playlists, cloudPlaylist, navidromeEnabled, folia: true, localInZilq: true });
+    const { tab, setTab, tabs, groups, noOnlineSources, online, localUnavailableReason } = sources;
     const onlineList = useLibraryHomeOnline(homeResources, sources);
     const { scanPercent, snapshot: actionState } = useLibraryHomeActions(homeResources.actions);
+    const zilqSection = visibleZilqSection(
+        useZilqHomeSectionStore(state => state.section),
+        useHomeLayoutSettingsStore(state => state.showHomeTabFolia),
+        useHomeLayoutSettingsStore(state => state.showHomeTabLocal) && !localUnavailableReason,
+    );
     const { directoryKey, hiddenScope } = useLibraryHomeDirectory({
         tab,
         providerId: online.providerId,
         localRow: localMusicState.activeRow,
+        foliaSection: zilqSection,
     });
 
     const selectTab = useCallback((key: LibraryHomeTabKey) => {
@@ -98,7 +108,22 @@ const BravaisHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
         >
             {/* 探索台在 bravais 不画在墙上（3D 拼贴引擎装不下平板页面）：墙上留空，整页盖层画在外面。 */}
             {tab === 'folia' ? (
-                <BravaisHomeFolia {...common} meta={tabLabel('folia')} playlists={props.localPlaylists} localSongs={props.localSongs} />
+                <BravaisHomeZilq
+                    {...common}
+                    meta={tabLabel('folia')}
+                    playlists={props.localPlaylists}
+                    localSongs={props.localSongs}
+                    catalog={props.localLibraryCatalog}
+                    setActiveRow={row => setLocalMusicState(previous => ({ ...previous, activeRow: row }))}
+                    treesResource={homeResources.localDirectoryTrees}
+                    directoryActions={directoryActions}
+                    localUnavailableReason={localUnavailableReason}
+                />
+            ) : tab === 'karaoke-home' || tab === 'karaoke-mine' ? (
+                // 墙本身是 aria-hidden 的装饰层：K 歌骨架要能点，单独把指针事件打开。
+                <div className="pointer-events-auto absolute inset-0">
+                    {tab === 'karaoke-home' ? <KaraokeHomeSurface /> : <KaraokeMineSurface />}
+                </div>
             ) : isOnlineHomeTab(tab) && chrome.noSources ? (
                 <BravaisHomeNoSources chrome={chrome} isInteractive={isInteractive} meta={groups.find(group => group.key === 'online')?.label ?? ''} layerKey={`home:${tab}`} />
             ) : tab === 'explore' ? (
@@ -114,17 +139,6 @@ const BravaisHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                 />
             ) : isOnlineHomeTab(tab) ? (
                 <BravaisHomeOnline {...common} tab={tab} online={online} list={onlineList} account={account} />
-            ) : tab === 'local' ? (
-                <BravaisHomeLocal
-                    {...common}
-                    meta={tabLabel('local')}
-                    localSongs={props.localSongs}
-                    catalog={props.localLibraryCatalog}
-                    activeRow={localMusicState.activeRow}
-                    setActiveRow={row => setLocalMusicState(previous => ({ ...previous, activeRow: row }))}
-                    treesResource={homeResources.localDirectoryTrees}
-                    directoryActions={directoryActions}
-                />
             ) : (
                 <BravaisHomeNavidrome {...common} meta={tabLabel('navidrome')} overview={homeResources.navidromeOverview} />
             )}

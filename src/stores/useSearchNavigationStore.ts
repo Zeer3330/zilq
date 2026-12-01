@@ -5,8 +5,10 @@ import type { OmniCollection, OmniSearchKind, OnlineProviderId } from '../types/
 import {
     applyLocalLibraryEntityDisplay,
     buildUnifiedLocalSong,
+    LIST_ROW_COVER_SIZE,
     type LocalLibraryDisplayCatalog,
 } from '../services/playbackAdapters';
+import { getLocalCoverAssetUrl } from '../services/localCoverAssetUrl';
 import { omni } from '../services/onlineMusic/omni';
 import type { SubsonicAlbum, SubsonicPlaylist } from '../types/navidrome';
 import type {
@@ -22,8 +24,12 @@ const LAST_HOME_VIEW_TAB_KEY = 'last_home_view_tab';
 const LAST_HOME_ONLINE_TAB_KEY = 'last_home_online_tab';
 /** 搜索历史：字符串数组的 JSON，最近的在前。列表的规则（去重、淘汰）在 utils/searchHistory.ts。 */
 const SEARCH_HISTORY_KEY = 'folia_search_history_v1';
+/** 单曲结果的排法：按来源平台分组（默认）还是平铺。 */
+const SEARCH_GROUPING_KEY = 'search_result_grouping';
 const DEFAULT_SEARCH_LIMIT = 30;
 export type SearchSource = OnlineProviderId | 'local' | 'navidrome';
+/** `platform`：结果按歌曲自带的来源平台分类（音源在 `data.platformKey` 上标出时才有意义）；`flat`：一条条平铺。 */
+export type SearchGrouping = 'platform' | 'flat';
 export type SearchReturnView = 'home' | 'player';
 /** 搜什么：单曲、专辑或歌单。在线平台搜得到几种问 omni.getProviderSearchKinds，本地与 Navidrome 三种都有。 */
 export type SearchKind = OmniSearchKind;
@@ -89,6 +95,8 @@ interface SearchNavigationState {
     searchSourceTab: SearchSource;
     searchKind: SearchKind;
     searchResults: UnifiedSong[] | null;
+    /** 单曲结果怎么排：按来源平台分组（默认）还是平铺。 */
+    searchGrouping: SearchGrouping;
     /** 搜专辑、歌单时的结果（searchKind 不是 'song'）；还没搜过是 null。 */
     collectionResults: SearchCollectionResult[] | null;
     /** 平台说一共有多少条；没说是 null。 */
@@ -114,6 +122,8 @@ interface SearchNavigationState {
     setHomeViewTab: (tab: HomeViewTab) => void;
     setSearchQuery: (query: string) => void;
     setSearchScrollTop: (scrollTop: number) => void;
+    /** 换单曲结果的排法（按平台分组 / 平铺），记在本地。 */
+    setSearchGrouping: (grouping: SearchGrouping) => void;
     restoreSearch: (payload: { query: string; sourceTab: SearchSource; kind?: SearchKind; returnView?: SearchReturnView; }) => void;
     hideSearchOverlay: () => void;
     /**
@@ -172,15 +182,22 @@ export const resolveCommandPaletteSearchSource = (
     return searchSourceTab;
 };
 
+// 本地歌的封面有两种来源：库里存的本地封面字节（扫描/下载时入库），以及「优先用在线封面」开关选的在线地址。
+// 与播放队列的 buildLocalQueue 走同一套取舍，否则搜索页的行会没有封面。
 const mapLocalSongToUnifiedSong = (
     song: LocalSong,
     catalog?: LocalLibraryDisplayCatalog,
-): UnifiedSong => applyLocalLibraryEntityDisplay(buildUnifiedLocalSong({
+): UnifiedSong => {
+    const localCoverUrl = getLocalCoverAssetUrl(song.localCoverAssetId, LIST_ROW_COVER_SIZE);
+    return applyLocalLibraryEntityDisplay(buildUnifiedLocalSong({
         localSong: song,
         matchedSong: null,
-        coverUrl: song.useOnlineCover ? song.onlineMetadata?.coverUrl || null : null,
+        coverUrl: song.useOnlineCover
+            ? song.onlineMetadata?.coverUrl || localCoverUrl
+            : localCoverUrl,
         preferOnlineMetadata: false,
     }), catalog);
+};
 
 // 本地曲库一次全筛完（总数就有了），但和在线一样一页一页交出去：只给这一页做展示映射，翻页从 offset 接着切。
 const searchLocalSongs = (
@@ -412,8 +429,12 @@ const getInitialHomeOnlineTab = (homeViewTab: HomeViewTab): HomeOnlineViewTab =>
     return isHomeOnlineViewTab(homeViewTab) ? homeViewTab : 'explore';
 };
 
-const readSearchHistory = (): string[] => {
-    try {
+/** 单曲结果的排法，没存过就按平台分组（默认）。 */
+const readSearchGrouping = (): SearchGrouping => (
+    getStoredString(SEARCH_GROUPING_KEY, 'platform') === 'flat' ? 'flat' : 'platform'
+);
+
+const readSearchHistory = (): string[] => {    try {
         const raw = getStoredString(SEARCH_HISTORY_KEY, '');
         return raw ? sanitizeSearchHistory(JSON.parse(raw)) : [];
     } catch (error) {
@@ -438,6 +459,7 @@ export const useSearchNavigationStore = create<SearchNavigationState>((set, get)
     searchSourceTab: UNSET_SEARCH_SOURCE,
     searchKind: 'song',
     searchResults: null,
+    searchGrouping: readSearchGrouping(),
     collectionResults: null,
     resultTotal: null,
     searchReturnView: 'home',
@@ -472,6 +494,10 @@ export const useSearchNavigationStore = create<SearchNavigationState>((set, get)
         set(isHomeOnlineViewTab(tab) ? { homeViewTab: tab, homeOnlineTab: tab } : { homeViewTab: tab });
     },
     setSearchQuery: (query) => set({ searchQuery: query }),
+    setSearchGrouping: (grouping) => {
+        setStoredString(SEARCH_GROUPING_KEY, grouping);
+        set({ searchGrouping: grouping });
+    },
     setSearchScrollTop: (scrollTop) => set(state => {
         // 滚的是按 submittedQuery 搜出来的那组结果；输入框里改了字也还是它。
         const cacheKey = getSearchCacheKey(state.submittedQuery, state.searchSourceTab, state.searchKind);

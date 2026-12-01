@@ -3,7 +3,7 @@ import type { Transition } from 'framer-motion';
 import type { ScratchpadTab } from '../../../stores/useScratchpadStore';
 
 // src/components/app/scratchpad/scratchpadPaper.ts
-// 四页各一条米白的纸：这一页是顶上的信息条，另外三页是底部的细纸带（展开整页的总览里四条都是一行）。左缘面板与展开整页都这么摆
+// 五页各一条米白的纸：这一页是顶上的信息条，另外四页是底部的细纸带（展开整页的总览里四页歌曲各一行）。左缘面板与展开整页都这么摆
 // （用户要的，2026-11-07：面板不再有左边一列页签，好让展开 / 收起时三条纸各自从原位长过去、缩回来）。
 // 这里是两边共用的：面板里三条纸的位置、一条纸这一次怎么动（直接挪过去，或绕一圈从下面上来）、纸里那一面怎么交叉淡入，
 // 以及细纸带的上下次序。
@@ -53,8 +53,8 @@ export const PANEL_DRAWER_INSET_Y = 64;
 export const PANEL_BAND_TOP = 12;
 export const PANEL_BAND_HEIGHT = 64;
 const PANEL_PROTRUDE = 0;
-/** 面板底部三格细纸带的上沿离面板底边多远（从上往下；隔 6px，最下面一格离底边 16px）。 */
-const PANEL_SLIM_FROM_BOTTOM = [112, 78, 44] as const;
+/** 面板底部四格细纸带的上沿离面板底边多远（从上往下；隔 6px，最下面一格离底边 16px）。 */
+const PANEL_SLIM_FROM_BOTTOM = [146, 112, 78, 44] as const;
 /** 面板下面那一页给细纸带让出来的高度（scratchpad.css 的 .scratchpad-sheet 底边距）。 */
 export const PANEL_SLIM_ROOM = PANEL_SLIM_FROM_BOTTOM[0];
 /**

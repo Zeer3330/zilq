@@ -155,10 +155,10 @@ const writeEntries = (entries: ScratchpadEntry[]): boolean => {
 };
 
 /**
- * 抽屉的四页：速记簿本身、播放历史（探索页「最近播放」那份记录）、当前的播放队列，以及歌曲的本地评论
- * （标签、评论、时间轴注释；数据单独长期存，见 src/components/song-notes/）。
+ * 抽屉的五页：速记簿本身、播放历史（探索页「最近播放」那份记录）、当前的播放队列、歌曲的本地评论
+ * （标签、评论、时间轴注释；数据单独长期存，见 src/components/song-notes/），以及下载队列。
  */
-export type ScratchpadTab = 'notes' | 'history' | 'queue' | 'comments';
+export type ScratchpadTab = 'notes' | 'history' | 'queue' | 'comments' | 'downloads';
 
 type ScratchpadState = {
     entries: ScratchpadEntry[];
@@ -253,6 +253,14 @@ export const toggleScratchpad = () => useScratchpadStore.getState().toggleOpen()
 export const openScratchpadQueueCanvas = () => {
     const state = useScratchpadStore.getState();
     state.setTab('queue');
+    state.setExpanded(true);
+    state.setOpen(true);
+};
+
+/** 打开速记簿的「下载队列」页（传输命令与下载完成提示用它）。 */
+export const openScratchpadDownloads = () => {
+    const state = useScratchpadStore.getState();
+    state.setTab('downloads');
     state.setExpanded(true);
     state.setOpen(true);
 };

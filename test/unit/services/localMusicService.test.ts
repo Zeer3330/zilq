@@ -325,6 +325,45 @@ describe('localMusicService', () => {
         ]);
     });
 
+    it('leaves a file that already has a download entry to that entry instead of importing a second copy', async () => {
+        // 下载记录记的是绝对路径，导入记的是 root 下的相对路径：两边是同一个文件（同名、同大小）。
+        const downloadedSong = createSong({
+            id: 'download-track-01',
+            filePath: 'D:\\Music\\Disc 1\\Track 01.mp3',
+            folderName: undefined,
+            fileLastModified: undefined,
+            fileSignature: undefined,
+            libraryOrigin: 'download',
+        });
+        // 以前被扫出来过的那条重复记录，这次扫描应该清掉。
+        const duplicateImport = createSong({ id: 'local-duplicate' });
+        vi.mocked(getLocalSongs).mockResolvedValue([downloadedSong, duplicateImport]);
+        vi.mocked(getDirHandles).mockResolvedValue({ Music: createLibraryHandle() as unknown as FileSystemDirectoryHandle });
+
+        const importedSongs = await importFolder('Music');
+
+        expect(importedSongs).toEqual([]);
+        expect(saveLocalSongs).toHaveBeenCalledWith([]);
+        expect(deleteLocalSong).toHaveBeenCalledWith('local-duplicate');
+    });
+
+    it('imports a file whose download entry no longer matches its on-disk size', async () => {
+        const staleDownload = createSong({
+            id: 'download-track-01',
+            filePath: 'D:\\Music\\Disc 1\\Track 01.mp3',
+            folderName: undefined,
+            libraryOrigin: 'download',
+            fileSize: 999,
+        });
+        vi.mocked(getLocalSongs).mockResolvedValue([staleDownload]);
+        vi.mocked(getDirHandles).mockResolvedValue({ Music: createLibraryHandle() as unknown as FileSystemDirectoryHandle });
+
+        const importedSongs = await importFolder('Music');
+
+        expect(importedSongs.map(song => song.filePath)).toEqual(['Music/Disc 1/Track 01.mp3']);
+        expect(deleteLocalSong).not.toHaveBeenCalled();
+    });
+
     it('imports formats handled by the Electron transcode fallback', async () => {
         (window as any).electron.requestTranscodeFallback = vi.fn();
         const fallbackFileNames = [

@@ -179,6 +179,10 @@ describe('store contract', () => {
             // persisting each): the settings modal store's own persistence modules, not other
             // stores, kept beside it in src/stores/. They import no store besides storagePrimitives.
             useSettingsModalStore: ['pinnedCommandPreferences', 'favoriteCommandPreferences'],
+            // A download reads the download settings (folder, quality, whether to add to the
+            // library) and pushes the queue's concurrency/retry values to the main process. The
+            // settings store imports no download store, so the edge stays one-way.
+            useSongDownloadStore: ['useDownloadSettingsStore'],
         };
         const INFRASTRUCTURE = new Set([
             'storagePrimitives', 'useStatusMessageStore', 'visualizerSettingsPersistence', 'motionSignals',

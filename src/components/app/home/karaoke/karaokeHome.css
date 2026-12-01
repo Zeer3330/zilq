@@ -1,0 +1,214 @@
+/* K 歌一级组的 C1 骨架：zinc 导航世界，白/5 面板 + white/10 描边，不引入粉色（那是舞台世界）。 */
+.khome-root {
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 18px 4% 48px;
+  color: var(--tx, #f4f4f5);
+}
+
+.khome-searchpill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(12px);
+}
+
+.khome-searchpill input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+}
+
+.khome-block {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 18px;
+  padding: 16px 18px;
+}
+
+.khome-block h3 { margin: 0 0 10px; font-size: 18px; font-weight: 700; }
+.khome-empty { margin: 0; opacity: 0.6; font-size: 13px; }
+
+/* 最近唱过：一行一首，名字与歌手分两段（行骨架照 explore 的 CollectionTrackList 收窄版）。 */
+.khome-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.khome-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  min-width: 0;
+}
+.khome-row:hover { background: rgba(255, 255, 255, 0.06); }
+.khome-row-name { flex: 1; min-width: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.khome-row-meta { flex: none; max-width: 42%; font-size: 12px; opacity: 0.6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.khome-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.khome-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.khome-stat span { font-size: 22px; font-weight: 700; }
+.khome-stat small { opacity: 0.6; font-size: 12px; }
+
+@media (max-width: 720px) {
+  .khome-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* C2：搜索平台胶囊 + 推荐行（透明行 + hover white/5 + 分隔 white/5）。 */
+.khome-pills { display: flex; gap: 6px; flex: none; }
+.khome-pills button,
+.khome-head button {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.khome-pills button.active { background: #fff; color: #09090b; border-color: #fff; }
+.khome-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.khome-head h3 { margin-bottom: 10px; }
+.khome-notice { margin: 0; font-size: 12px; color: #fbbf24; }
+
+/* 搜索结果里的二级导航：全部 + 有命中的平台，各带一个数字。 */
+.khome-result-tabs { flex-wrap: wrap; margin-bottom: 10px; }
+.khome-count {
+  margin-left: 6px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.55;
+}
+.khome-pills button.active .khome-count { opacity: 0.75; }
+
+.kfeed-list { display: flex; flex-direction: column; }
+.kfeed-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  min-width: 0;
+}
+.kfeed-row:first-child { border-top: 0; }
+.kfeed-row:hover { background: rgba(255, 255, 255, 0.05); }
+.kfeed-cover { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: rgba(255,255,255,.07); }
+.kfeed-cover-fallback { display: block; }
+.kfeed-name, .kfeed-artist, .kfeed-source, .kfeed-album { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kfeed-name { font-size: 14px; }
+.kfeed-artist { font-size: 12px; opacity: 0.6; }
+.kfeed-source { font-size: 11px; opacity: 0.6; }
+/* 第三列是专辑名（平台来源交给结果区的二级导航，不再占这一列）。 */
+.kfeed-album { font-size: 11px; opacity: 0.55; }
+.kfeed-action {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.kfeed-action-sing { background: #fff; color: #09090b; border-color: #fff; }
+.kfeed-action:disabled { opacity: 0.4; cursor: default; }
+.kfeed-sentinel { height: 1px; }
+
+/* 「最近唱过」的卡片行：竖卡（封面 + 歌名 + 歌手），指上去浮出播放与 K 歌两个圆钮。 */
+.krec-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 14px 12px;
+}
+.krec-card { min-width: 0; }
+.krec-cover {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.07);
+}
+.krec-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.krec-cover-fallback { display: block; width: 100%; height: 100%; }
+.krec-actions {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+.krec-card:hover .krec-actions,
+.krec-card:focus-within .krec-actions { opacity: 1; }
+.krec-actions button {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #09090b;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+.krec-actions button:hover { transform: scale(1.08); }
+.krec-actions button:disabled { opacity: 0.5; cursor: default; transform: none; }
+.krec-name {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.krec-artist {
+  margin-top: 2px;
+  font-size: 11px;
+  opacity: 0.6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .kfeed-row { grid-template-columns: 44px minmax(0, 1fr) auto auto; }
+  .kfeed-artist, .kfeed-source, .kfeed-album { display: none; }
+}
+
+.kfeed-row-take {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, .8fr) auto 64px auto auto;
+}
+.kfeed-take-title { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kfeed-select {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(24, 24, 27, 0.9);
+  color: inherit;
+  border-radius: 999px;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+@media (max-width: 980px) {
+  .kfeed-row-take { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .kfeed-row-take .kfeed-artist, .kfeed-row-take .kfeed-source, .kfeed-row-take .kfeed-select { display: none; }
+}

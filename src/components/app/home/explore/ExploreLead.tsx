@@ -1,11 +1,13 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Heart, ListEnd, ListPlus, Play } from 'lucide-react';
+import { Download, Heart, ListEnd, ListPlus, Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { OmniExploreItem } from '../../../../types/onlineMusic';
 import { useUnifiedSongLike } from '../../../../hooks/useUnifiedSongLike';
 import { pressUnifiedSongLike } from '../../../../services/songLike/unifiedSongLike';
 import { canOpenPlaylistPickerFor, openAddSongsToPlaylist } from '../../../../stores/useAddToPlaylistStore';
+import { useSongDownloadStore } from '../../../../stores/useSongDownloadStore';
+import { canDownloadSong } from '../../../../utils/songDownloadAvailability';
 import { playNextInQueue, playNowInQueue } from '../../../../services/playback/explorePlayback';
 import { ActionMark, DurationChip, EXPLORE_SERIF, FOCUS_RING, Hairline, Picture, Record, Sheen, Uncovered, MORPH_TITLE, formatDuration, morphSourceOf, scrollChildToStart, useRow, type RowBodyProps } from './ExploreParts';
 import { faceOf } from './exploreFace';
@@ -42,6 +44,7 @@ const LeadLine: React.FC<{ item: OmniExploreItem; place: number; hasWideSlot: bo
     const playing = usePlaying(item);
     // 和探索页其他歌曲行、播放器、速记簿同一颗红心：只看 Folia「我喜欢的音乐」。
     const liked = useUnifiedSongLike(song);
+    const openDownload = useSongDownloadStore(state => state.openDialog);
     useSound(own, playing);
     const action = `grid h-7 w-7 shrink-0 place-items-center rounded-md text-[color:var(--ex-soft)] transition-colors hover:bg-[var(--ex-tint-strong)] hover:text-[color:var(--text-primary)] ${FOCUS_RING}`;
     const timing = playing
@@ -64,10 +67,11 @@ const LeadLine: React.FC<{ item: OmniExploreItem; place: number; hasWideSlot: bo
             className={`group/lead-line relative flex w-full cursor-pointer items-center rounded-2xl px-2.5 py-2 text-left transition-colors hover:bg-[var(--ex-tint)]`}
             style={cellOf(place)}
         >
-            {/* 封面和歌名仍是一整块可点的播放入口；键盘 Enter/Space 冒泡给上面这一行。 */}
+            {/* 封面和歌名仍是一整块可点的播放入口；键盘 Enter/Space 冒泡给上面这一行。
+                右边只给常驻的时长/声波留位置（4.5rem），操作组悬浮时才浮出来压在文字上面。 */}
             <button
                 type="button"
-                className={`flex min-w-0 flex-1 items-center gap-4 pr-[8.5rem] text-left ${FOCUS_RING}`}
+                className={`flex min-w-0 flex-1 items-center gap-4 pr-[4.5rem] text-left ${FOCUS_RING}`}
             >
                 <span className={`flex shrink-0 justify-center ${hasWideSlot ? 'w-24' : 'w-[54px]'}`}>
                     <span data-explore-beat className={`relative block h-[54px] overflow-hidden bg-[var(--ex-tint)] ${face.shape === 'wide' ? 'w-24 rounded-xl' : face.shape === 'round' ? 'w-[54px] rounded-full' : 'w-[54px] rounded-xl'}`}>
@@ -80,7 +84,7 @@ const LeadLine: React.FC<{ item: OmniExploreItem; place: number; hasWideSlot: bo
                         <Hairline />
                     </span>
                 </span>
-                <span className="block min-w-0 flex-1">
+                <span className={`block min-w-0 flex-1 transition-[mask-image] duration-200 group-hover/lead-line:[mask-image:linear-gradient(to_right,black_calc(100%_-_5.5rem),transparent_calc(100%_-_4.5rem))] group-focus-within/lead-line:[mask-image:linear-gradient(to_right,black_calc(100%_-_5.5rem),transparent_calc(100%_-_4.5rem))]`}>
                     <span {...MORPH_TITLE} className="block truncate text-sm font-medium">{face.title}</span>
                     {face.subtitle && <span className="mt-0.5 block truncate text-xs text-[color:var(--ex-soft)]">{face.subtitle}</span>}
                 </span>
@@ -91,8 +95,9 @@ const LeadLine: React.FC<{ item: OmniExploreItem; place: number; hasWideSlot: bo
                     <span className="pointer-events-none absolute right-10 top-1/2 flex -translate-y-1/2 items-center transition-opacity duration-200 group-hover/lead-line:opacity-0 group-focus-within/lead-line:opacity-0">
                         {timing}
                     </span>
-                    {/* 指上去才浮出：播放 → 下一首播放 → 加入歌单。不另垫渐变底色，整行共用同一个悬浮底色。 */}
-                    <span className="pointer-events-none absolute right-10 top-1/2 flex -translate-y-1/2 items-center gap-0.5 opacity-0 transition-opacity duration-200 group-hover/lead-line:pointer-events-auto group-hover/lead-line:opacity-100 group-focus-within/lead-line:pointer-events-auto group-focus-within/lead-line:opacity-100">
+                    {/* 指上去才浮出：播放 → 下一首播放 → 加入歌单 → 下载。歌名平时占满整行，
+                        按钮组透明但压在歌名上面（z-10）；文字右端同步渐隐，图标区只看见按钮。 */}
+                    <span className="pointer-events-none absolute right-10 top-1/2 z-10 flex -translate-y-1/2 items-center gap-0.5 opacity-0 transition-opacity duration-200 group-hover/lead-line:pointer-events-auto group-hover/lead-line:opacity-100 group-focus-within/lead-line:pointer-events-auto group-focus-within/lead-line:opacity-100">
                         <button
                             type="button"
                             onClick={event => { event.stopPropagation(); playNowInQueue(song); }}
@@ -122,6 +127,18 @@ const LeadLine: React.FC<{ item: OmniExploreItem; place: number; hasWideSlot: bo
                                 <ListPlus size={15} strokeWidth={1.8} />
                             </button>
                         )}
+                        {canDownloadSong(song) && (
+                            <button
+                                type="button"
+                                data-explore-action="download"
+                                onClick={event => { event.stopPropagation(); openDownload(song); }}
+                                title={t('options.playerControlSlotAction_download')}
+                                aria-label={t('options.playerControlSlotAction_download')}
+                                className={action}
+                            >
+                                <Download size={15} strokeWidth={1.8} />
+                            </button>
+                        )}
                     </span>
                     {/* 常驻最右：只看 Folia 喜爱歌单，点击沿用统一红心语义。 */}
                     <button
@@ -130,7 +147,6 @@ const LeadLine: React.FC<{ item: OmniExploreItem; place: number; hasWideSlot: bo
                         title={t(liked ? 'player.unlike' : 'player.like')}
                         aria-label={t(liked ? 'player.unlike' : 'player.like')}
                         aria-pressed={liked}
-                        style={liked ? { color: 'var(--ex-like)' } : undefined}
                         className={`absolute right-1 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-md transition-colors hover:bg-[var(--ex-tint-strong)] ${FOCUS_RING}`}
                     >
                         <Heart size={16} fill={liked ? 'currentColor' : 'none'} />

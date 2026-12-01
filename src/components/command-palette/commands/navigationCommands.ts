@@ -1,7 +1,10 @@
 import type { CommandPaletteCommand } from '../types';
-import { defineCommand, createToggleCommand, createHomeTabCommand } from '../commandFactories';
+import { defineCommand, createToggleCommand, createHomeTabCommand, createZilqSectionCommand } from '../commandFactories';
 import { omni } from '../../../services/onlineMusic/omni';
 import { useHomeLayoutSettingsStore } from '../../../stores/useHomeLayoutSettingsStore';
+import { useLibraryHomeSurfaceStore } from '../../../library/core/home/useLibraryHomeSurfaceStore';
+import { useZilqHomeSectionStore } from '../../../library/core/home/zilqHomeSection';
+import { getLocalLibraryAvailability } from '../../../services/localLibraryAvailability';
 
 // src/components/command-palette/commands/navigationCommands.ts
 // Commands in the `navigation` group: moving between home tabs, the player, and window-level views.
@@ -43,11 +46,36 @@ export const navigationCommands: CommandPaletteCommand[] = [
     },
     {
         ...createHomeTabCommand('folia', 'Open Folia playlists', 'Open the Folia home tab', ['folia', 'folia playlists', 'scratchpad', '聚合歌单', 'Folia 歌单']),
-        // Hidden in settings, there is no Folia tab to open.
-        isAvailable: () => useHomeLayoutSettingsStore.getState().showHomeTabFolia,
+        // 藏起来就没有这一页；但本地并进 Zilq 之后，本地开着时这一页仍留着当本地入口。
+        isAvailable: () => {
+            const settings = useHomeLayoutSettingsStore.getState();
+            return settings.showHomeTabFolia || settings.showHomeTabLocal;
+        },
     },
     createHomeTabCommand('playlist', 'Open playlists', 'Open playlist home tab', ['playlist', 'playlists', '歌单']),
-    createHomeTabCommand('local', 'Open local music', 'Open local music tab', ['local music', 'local', '本地', '本地音乐']),
+    {
+        // 本地并进了 Zilq 之后，网格与 Bravais 没有这一页：落回 Zilq 的单曲分区。TUI 仍是单独一页（它先接住）。
+        id: 'home-local',
+        group: 'navigation',
+        title: 'Open local music',
+        description: 'Open the local songs section of Zilq',
+        keywords: ['local music', 'local', '本地', '本地音乐', '单曲'],
+        execute: (_input, context) => {
+            // 本地分区在设置里关掉、或本地曲库不可用时，落点会是歌单而不是本地：不要假装打开了它。
+            if (!useHomeLayoutSettingsStore.getState().showHomeTabLocal || !getLocalLibraryAvailability().supported) return false;
+            const tabs = useLibraryHomeSurfaceStore.getState().tabs;
+            if (!tabs?.setTab('local')) {
+                useZilqHomeSectionStore.getState().setSection('songs');
+                if (!tabs?.setTab('folia')) context.navigation.selectHomeViewTab('folia');
+            }
+            context.navigation.navigateToHome();
+            return true;
+        },
+    },
+    createZilqSectionCommand('tags', 'Open Zilq tags', 'Open the tags section of the Zilq home tab', ['zilq tags', 'tags', '标签', 'Zilq 标签']),
+    createZilqSectionCommand('songs', 'Open Zilq songs', 'Open the local songs section of Zilq', ['zilq songs', 'local songs', '单曲', '全部歌曲']),
+    createZilqSectionCommand('albums', 'Open Zilq albums', 'Open the local albums section of Zilq', ['zilq albums', 'local albums', '专辑', '本地专辑']),
+    createZilqSectionCommand('artists', 'Open Zilq artists', 'Open the local artists section of Zilq', ['zilq artists', 'local artists', '歌手', '本地歌手']),
     createHomeTabCommand('albums', 'Open albums', 'Open albums tab', ['albums', 'album', '专辑']),
     createHomeTabCommand('navidrome', 'Open Navidrome', 'Open Navidrome tab', ['navidrome', 'navi', '服务器']),
     createHomeTabCommand('radio', 'Open radio', 'Open radio tab', ['radio', 'fm', 'recommended', '电台', '推荐']),

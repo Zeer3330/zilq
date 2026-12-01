@@ -727,12 +727,17 @@ describe('command palette registry', () => {
 
     it('executes home tab navigation commands', () => {
         const context = createContext();
-        
+        // 本地这一页要求本地曲库可用（桌面版）：单测里补一个最小的 Electron 窗口。
+        vi.stubGlobal('window', { electron: {} });
+
         const [matchLocalTab] = getCommandPaletteMatches('local music');
         expect(matchLocalTab.command.id).toBe('home-local');
         matchLocalTab.command.execute('', context);
-        expect(context.navigation.selectHomeViewTab).toHaveBeenCalledWith('local');
+        // 没有挂首页（测试里没有页签句柄）：网格与 Bravais 已经没有单独的本地页，落到 Zilq 的单曲分区。
+        // TUI 仍把本地当单独一页，那一页在的时候 setTab('local') 先接住。
+        expect(context.navigation.selectHomeViewTab).toHaveBeenCalledWith('folia');
         expect(context.navigation.navigateToHome).toHaveBeenCalled();
+        vi.unstubAllGlobals();
     });
 
     it('executes playback controls', () => {

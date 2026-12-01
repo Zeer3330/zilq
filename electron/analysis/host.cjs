@@ -50,14 +50,16 @@ const CRASHED = Symbol('crashed');
 /**
  * @param getModelsDir the installer's models directory (in a dev checkout, the repo's models/), which
  *   holds both models (modelPaths.cjs).
+ * @param getExtraModelsDir userData/components/models, where the settings page repairs a missing
+ *   model; the same function answers "is it there?" for the renderer and the worker.
  */
-const createAnalysisHost = ({ app, ipcMain, getModelsDir, isTrustedSender, idleMs = IDLE_MS }) => {
+const createAnalysisHost = ({ app, ipcMain, getModelsDir, getExtraModelsDir, isTrustedSender, idleMs = IDLE_MS }) => {
     // 只给第一方窗口（主窗口、遥控窗口）：判断由宿主 main.cjs 注入，没注入时按不可信处理（fail closed）。
     // 单向的 send 通道对不可信来源静默忽略：监听函数里抛错会变成主进程的未捕获异常。
     const isTrusted = event => typeof isTrustedSender === 'function' && isTrustedSender(event);
     const firstParty = (channel, handler) => createSenderGuardedHandler({ channel, isTrusted, handler });
     const firstPartyEvent = (channel, handler) => createSenderGuardedHandler({ channel, isTrusted, handler, onUntrusted: () => undefined });
-    const modelsDirs = () => [getModelsDir?.()].filter(Boolean);
+    const modelsDirs = () => [getModelsDir?.(), getExtraModelsDir?.()].filter(Boolean);
 
     let child = null;
     /**

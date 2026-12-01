@@ -6,6 +6,8 @@ import type {
     FoliumSourceDef,
     FoliumSourceLyricAlias,
     FoliumSourceLyricsResult,
+    FoliumSourceMvItem,
+    FoliumSourceMvPlayUrl,
     FoliumSourceNamedRef,
     FoliumSourcePage,
     FoliumSourceSong,
@@ -564,6 +566,46 @@ const normalizeKugouSearchSongs = (rawItems: unknown[]): FoliumSourceSong[] => {
         });
 };
 
+// One MV row of `search` with `type: 'mv'` (2026-11 实测：MvID、MvHash、MvName、SingerName、Singers、Duration 秒、Pic、MvHot）。
+// MvHash 是这支 MV 的视频文件 hash，也就是 `video_url` 的 key；id 就用它，拿去直接换播放地址。
+const normalizeKugouMv = (raw: unknown, detailCover?: string): FoliumSourceMvItem | null => {
+    const hash = idText(valueOf(raw, 'MvHash', 'MvHashMark', 'mvHash'));
+    const title = String(valueOf(raw, 'MvName', 'mvName', 'SongName') || '').trim();
+    if (!hash || !title) return null;
+    // 列表里的 Duration 是秒（和歌一样）。
+    const seconds = toFiniteNumber(valueOf(raw, 'Duration', 'duration', 'TimeLength', 'timeLength'));
+    const playCount = toFiniteNumber(valueOf(raw, 'MvHot', 'mvHot', 'PlayCount', 'playCount'));
+    // `Pic`/`ErectPic` 拿到的是唱片占位图，真正的 MV 剧照预览在 `ThumbGif`（完整 http URL）。
+    // UGC 视频常常连 ThumbGif 也是空的，这时用 video_detail 的 cover（真剧照）。
+    // coverOf 负责 http→https 和 kgimg 文件名拼法。
+    const cover = coverOf({ pic: valueOf(raw, 'ThumbGif', 'thumbGif') })
+        || (detailCover ? coverOf({ pic: detailCover }) : undefined)
+        || coverOf({ pic: valueOf(raw, 'Pic', 'pic') });
+    return {
+        id: hash,
+        title,
+        artists: normalizeArtists(raw).map(artist => artist.name).filter(Boolean),
+        ...(cover ? { coverUrl: cover } : {}),
+        ...(seconds !== undefined && seconds > 0 ? { durationMs: Math.round(seconds * 1000) } : {}),
+        ...(playCount !== undefined && playCount > 0 ? { playCount } : {}),
+    };
+};
+
+// video_detail 按 video_id 返回一组详情；cover 是 MV 的真实剧照（搜索列表的 Pic 只是唱片占位图）。
+const detailCoversOf = (response: unknown): Map<string, string> => {
+    const data = dataOf(response);
+    const rows: unknown[] = Array.isArray(data)
+        ? data
+        : data && typeof data === 'object' ? Object.values(data) : [];
+    const covers = new Map<string, string>();
+    for (const row of rows) {
+        const id = idText(valueOf(row, 'video_id', 'MvID', 'MvId', 'id'));
+        const cover = coverOf({ pic: valueOf(row, 'cover', 'thumb_gif', 'ThumbGif') });
+        if (id && cover) covers.set(id, cover);
+    }
+    return covers;
+};
+
 const qualityValue = (quality: FoliumSourceAudioQuality): string => ({
     standard: '128', high: '320', ultra: '320', lossless: 'flac', hires: 'high',
 })[quality];
@@ -872,6 +914,24 @@ export const createKugouSource = (env: KugouSourceTexts, transport: KugouTranspo
         );
         kugouCatalogMetadataRequests.set(lookupId, request);
         return request;
+    };
+
+    /**
+     * 按 hash 找搜索接口那份完整歌曲（专辑、封面、歌手 id 都在里面）。
+     * /audio 与 /krm/audio 都不按 hash 回答这些，搜索是唯一按 hash 能认准的入口：
+     * 关键词只用来缩小范围，是不是同一首由 hash 说了算。搜不到或 hash 不在结果里时返回 null。
+     */
+    const findKugouSongByHash = async (keyword: string, hash: string): Promise<FoliumSourceSong | null> => {
+        if (!keyword || !hash) return null;
+        try {
+            const response = await requestKugou('search', { keywords: keyword, keyword, type: 'song', page: 1, pagesize: 20 });
+            const wanted = hash.toLowerCase();
+            const hit = songListOf(response).find(entry => hashOf(entry).toLowerCase() === wanted);
+            return hit ? normalizeKugouSong(hit) : null;
+        } catch (error) {
+            console.warn('[KugouProvider] song-detail:search-failed', { hash, ...errorFields(error) });
+            return null;
+        }
     };
 
     // Hydrates canonical KuGou album/artist ids only after KRM metadata matches the song hash.
@@ -1375,7 +1435,18 @@ export const createKugouSource = (env: KugouSourceTexts, transport: KugouTranspo
                 async getSong(id) {
                     const response = await requestKugou('audio', { hash: id });
                     const item = listOf(response)[0] ?? dataOf(response);
-                    return hashOf(item) ? normalizeKugouSong(item) : null;
+                    if (!hashOf(item)) return null;
+                    const fromAudio = normalizeKugouSong(item);
+                    // /audio 只回答音频文件本身（各音质 hash、大小、时长），没有专辑、封面、歌手 id。
+                    // 按 audio_name 再搜一次、用 hash 认准同一条，就能拿全搜索接口那份；认不准时仍用 /audio 的。
+                    const matched = await findKugouSongByHash(
+                        String(valueOf(item, 'audio_name', 'audioName', 'FileName', 'filename') ?? '').trim(),
+                        hashOf(item),
+                    );
+                    // 时长以 /audio 那份为准：它记的是实际音频文件的长度，搜索条目会取整到秒。
+                    return matched
+                        ? { ...matched, ...(fromAudio.durationMs ? { durationMs: fromAudio.durationMs } : {}) }
+                        : fromAudio;
                 },
             },
             'playback.audio@1': {
@@ -1629,6 +1700,53 @@ export const createKugouSource = (env: KugouSourceTexts, transport: KugouTranspo
                     if (noUrlSeen || firstFailure === undefined) throw kugouNoUrlError(env.error, noUrlSeen, !transport.hasAuthenticatedSearchSession());
                     // What failed first, as it was thrown (narrowed to `{} | null` by the check above, which says nothing new).
                     throw firstFailure as unknown;
+                },
+            },
+            'video.mv@1': {
+                async searchMvs(query, limit, offset) {
+                    const page = Math.floor(offset / limit) + 1;
+                    const response = await requestKugou('search', {
+                        keywords: query, keyword: query, type: 'mv', page, pagesize: limit,
+                    });
+                    const rawItems = listOf(response);
+                    // UGC 视频的搜索行往往没有 ThumbGif、Pic 又是唱片占位图；按 MvID 批量问一次详情取真剧照。
+                    const detailIds = rawItems
+                        .filter(raw => !valueOf(raw, 'ThumbGif', 'thumbGif'))
+                        .map(raw => idText(valueOf(raw, 'MvID', 'MvId', 'mvId')))
+                        .filter(Boolean);
+                    let detailCovers = new Map<string, string>();
+                    if (detailIds.length > 0) {
+                        try {
+                            detailCovers = detailCoversOf(await requestKugou('video_detail', { id: detailIds.join(',') }));
+                        } catch (error) {
+                            // 详情拿不到就保留搜索行自带的封面，搜索本身照常出结果。
+                            console.warn('[KugouProvider] mv-detail:failed', { count: detailIds.length, ...errorFields(error) });
+                        }
+                    }
+                    return pageOfWithRawItemCount(
+                        rawItems
+                            .map(raw => normalizeKugouMv(raw, detailCovers.get(idText(valueOf(raw, 'MvID', 'MvId', 'mvId')))))
+                            .filter((item): item is FoliumSourceMvItem => item !== null),
+                        response,
+                        limit,
+                        offset,
+                        rawItems.length,
+                    );
+                },
+                // 一支 MV 一个 hash，一个 hash 只有一个画质（更高清的换 `video_detail` 给的 hash）：`quality` 不参与挑流，
+                // 回 hash 那一档（hash 取自搜索，本来就是可播的那档）。
+                async getMvPlayUrl(id: string): Promise<FoliumSourceMvPlayUrl | null> {
+                    const hash = id.trim();
+                    if (!hash) return null;
+                    const response = await requestKugou('video_url', { hash });
+                    const data: unknown = dataOf(response);
+                    // 回答按 hash 分键；问的那次和键的大小写一致，也兜一下大小写不同的回答。
+                    const entry = (data as Record<string, unknown> | undefined)?.[hash]
+                        ?? (data as Record<string, unknown> | undefined)?.[hash.toUpperCase()]
+                        ?? (data as Record<string, unknown> | undefined)?.[hash.toLowerCase()];
+                    const url = audioUrlOf(valueOf(entry, 'downurl', 'backupdownurl'));
+                    if (!url) return null;
+                    return { url: kugouPlaybackUrl(url, transport.runtime) };
                 },
             },
             'lyrics@1': {

@@ -4,6 +4,7 @@ import type { AudioBands, Theme } from '../../types';
 import type { VisualizerRegistryEntry, VisualizerSharedProps } from './definition';
 import VisualizerBackgroundRenderer from './backgrounds/VisualizerBackgroundRenderer';
 import VideoLayer from './videoLayer/VideoLayer';
+import MvBackgroundLayer from '../../videoBackground/MvBackgroundLayer';
 import VisualizerBackgroundTransition from './styleTransition/VisualizerBackgroundTransition';
 import type { LayerTransition } from './styleTransition/layerTransition';
 import { getSizedCoverUrl } from '../../utils/coverUrl';
@@ -90,6 +91,12 @@ export const VisualizerBackdropLayers: React.FC<VisualizerBackdropLayersProps> =
                 waits={waits}
                 render={inputs => <VisualizerBackgroundRenderer {...inputs} />}
             />
+
+            {/* 「视频背景」（B 站 MV）与内置视频图层同一层：背景之上、歌词之下。层自己决定画不画
+                （窗口模式、没解析到 MV 时不占位），这里的两个条件决定它能不能出现在预览和 OBS 里。 */}
+            {!sharedProps?.isPreviewMode && !staticMode && isMainAppSurface && (
+                <MvBackgroundLayer paused={paused} visible={renderBackground} />
+            )}
 
             {/* The built-in video layer follows the same rule as stage layers and stays out of the OBS
                 sources, which cannot open the main window's local file handle. */}

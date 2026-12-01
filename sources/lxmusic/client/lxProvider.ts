@@ -2,6 +2,7 @@ import type {
     FoliumSourceAudio, FoliumSourceCollection, FoliumSourceDef, FoliumSourcePage, FoliumSourceSong, FoliumText,
 } from '@folia/folium';
 import { counterpartSourcesOf, counterpartsOf, LX_PLATFORM_OF_SOURCE } from './lxCounterparts';
+import { describeLxFailure } from './lxFailure';
 import type { LxTransport } from './lxTransport';
 
 // sources/lxmusic/client/lxProvider.ts
@@ -19,6 +20,8 @@ interface LxLyric {
 export interface LxSourceEnv {
     transport: LxTransport;
     text(key: string, params?: Record<string, string | number>): FoliumText;
+    /** 这句文案现在这一门语言的字符串（要放进歌曲 `data` 时用：`data` 只能是 JSON 值）。 */
+    plainText(key: string): string;
     /** 有没有导入脚本；同步，宿主画行时问。 */
     isConfigured(): boolean;
     /** 当前搜的平台键（榜单区块的标题里要它的名字）。 */
@@ -46,9 +49,22 @@ export const createLxSource = (env: LxSourceEnv): FoliumSourceDef => {
         getAvailability: () => (env.isConfigured()
             ? { configured: true }
             : { configured: false, reason: 'not-configured', message: env.text('availability.noScript') }),
+        // 取不到地址时说出是哪一种情况（lxFailure.ts）：不写这一项，宿主一律按 unknown 报「未知错误」。
+        describeFailure: (operation, error) => describeLxFailure(operation, error),
         capabilities: {
             'search@1': {
-                searchSongs: (query, limit, offset) => songPage(transport, 'searchSongs', { query, limit, offset }),
+                // 四家一起搜时，每首标明来自哪一家：宿主的搜索列表据此在行里显示平台标记、分类模式按它分组。
+                searchSongs: async (query, limit, offset) => {
+                    const page = await songPage(transport, 'searchSongs', { query, limit, offset });
+                    return {
+                        ...page,
+                        items: page.items.map(song => {
+                            const platform = typeof song.data?.platform === 'string' ? song.data.platform : '';
+                            if (!platform) return song;
+                            return { ...song, data: { ...song.data, platformKey: platform, platformBadge: env.plainText(`platform.${platform}`) } };
+                        }),
+                    };
+                },
                 searchPlaylists: (query, limit, offset) => collectionPage(transport, 'searchPlaylists', { query, limit, offset }),
                 searchAlbums: (query, limit, offset) => collectionPage(transport, 'searchAlbums', { query, limit, offset }),
             },

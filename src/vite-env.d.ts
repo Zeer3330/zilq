@@ -21,6 +21,116 @@ declare global {
   const __APP_RELEASE_CHANNEL__: string;
   const __DOCKER_STACK_VERSION__: string;
 
+  /** 「我的作品」列表的一行；与主进程 karaokeTakes.cjs 的返回一致。 */
+  interface KaraokeTakeSummary {
+    id: string;
+    songTitle: string;
+    artist: string;
+    score: number;
+    bestCombo: number;
+    durationMs: number;
+    savedAt: string;
+    hasWav: boolean;
+  }
+
+  /** 视频背景：主进程解析一首歌的 MV 时的入参。 */
+  interface VideoBackgroundResolveInput {
+    title: string;
+    artist: string;
+    durationMs?: number;
+    quality?: '4k' | '1080p60' | '1080p' | '720p' | '480p';
+    ignoreCase?: boolean;
+    /** off / picked / best；best 会在命中第一名时顺手存到本地。 */
+    cacheMode?: 'off' | 'picked' | 'best';
+    preferLocal?: boolean;
+    cacheLimitMb?: number;
+    /** 缓存位置；mode 与设置页的「存放位置」一致。 */
+    cacheSpec?: { mode: string; path: string };
+    /** 用户手选的 MV：先试它，取不到流再回到搜索。老的裸 BV 照旧，音乐源用 `source:id`。 */
+    bvid?: string;
+    /** 自由搜索的关键词；缺省用「歌名 歌手」。 */
+    keyword?: string;
+  }
+
+  interface VideoBackgroundVideo {
+    url: string;
+    /** 来源限定的 MV id（`bili:BV…` 或 `source:id`）；老数据是裸 BV，按 B 站读。 */
+    bvid: string;
+    /** 挑片页签的来源 id；缺省是 B 站。 */
+    source?: string;
+    title: string;
+    author: string;
+    cover: string;
+    durationSec: number;
+    fromCache: boolean;
+    /** durl 兜底（含音轨）时为 true，播放必须静音。 */
+    muted?: boolean;
+    quality?: { id: number; width: number; height: number; codecid: number } | null;
+    error?: string;
+  }
+
+  interface VideoBackgroundCandidate {
+    /** 来源限定的 MV id；老接口回来的裸 BV 由 store 补上 B 站前缀。 */
+    bvid: string;
+    /** 挑片页签的来源 id；缺省是 B 站。 */
+    source?: string;
+    title: string;
+    author: string;
+    cover: string;
+    durationSec: number;
+    score: number;
+    nameScore: number;
+    artistScore: number;
+    nameHit: boolean;
+    artistHit: boolean;
+    artistSource: 'uploader' | 'title' | null;
+  }
+
+  interface VideoBackgroundResolveResult {
+    ok: boolean;
+    video?: VideoBackgroundVideo;
+    candidates?: VideoBackgroundCandidate[];
+    error?: string;
+  }
+
+  interface VideoBackgroundSearchInput {
+    keyword?: string;
+    title?: string;
+    artist?: string;
+    durationMs?: number;
+    ignoreCase?: boolean;
+  }
+
+  interface VideoBackgroundSearchResult {
+    ok: boolean;
+    keyword?: string;
+    candidates: VideoBackgroundCandidate[];
+    error?: string;
+  }
+
+  interface VideoBackgroundAccount {
+    loggedIn: boolean;
+    uname: string;
+    vip: boolean;
+    hasCookie: boolean;
+  }
+
+  interface VideoBackgroundCacheInput {
+    /** 存放位置（auto / videos / downloads / music / custom）。 */
+    mode?: string;
+    path?: string;
+  }
+
+  interface VideoBackgroundCacheStats {
+    ok: boolean;
+    count: number;
+    bytes: number;
+    dir: string;
+    removed?: number;
+    items?: { bvid: string; title: string; artist: string; bytes: number; at: number }[];
+    error?: string;
+  }
+
   interface Window {
     __FOLIA_RUNTIME_CONFIG__?: {
       aiProvider?: 'gemini' | 'openai';
@@ -236,6 +346,23 @@ declare global {
   interface ElectronSaveDialogResult {
     canceled: boolean;
     filePath: string | null;
+  }
+
+  /** 主进程歌曲下载器的进度推送（字节流不经过渲染层）。 */
+  interface SongDownloadProgress {
+    id: string;
+    state: 'queued' | 'downloading' | 'paused' | 'done' | 'error' | 'canceled';
+    targetPath: string;
+    received: number;
+    expected: number;
+    speed: number;
+    error: string | null;
+  }
+
+  /** 主进程下载队列的参数（设置页可调）。 */
+  interface SongDownloadConfig {
+    maxConcurrent: number;
+    retryCount: number;
   }
 
   interface ElectronRemoteControlSnapshot {
@@ -803,6 +930,24 @@ declare global {
        * weights" rather than as "unknown".
        */
       getAutomixModelsPresent?: () => Promise<{ beat_this: boolean; htdemucs: boolean; htdemucs_gpu?: boolean }>;
+      /** 设置 → 帮助 → 运行环境的扫描与一键补模型。Absent in the browser build, where callers no-op. */
+      runtimeHealth?: {
+        scan: () => Promise<{
+          scannedAt: number;
+          components: Record<string, {
+            status: 'ok' | 'missing' | 'damaged' | 'software' | 'unknown';
+            path?: string | null;
+            bytes?: number;
+            expected?: number;
+            missing?: string[];
+            active?: string | null;
+            adapters?: number;
+          }>;
+          repairable: string[];
+        }>;
+        repair: (id: string) => Promise<{ ok: boolean; from?: string; already?: boolean; error?: string }>;
+        onProgress: (callback: (payload: { id: string; received: number; total: number }) => void) => () => void;
+      };
       /** Developer debug module. Absent in the browser build, where every caller no-ops. */
       debugGetState?: () => Promise<DebugModuleState>;
       debugSetState?: (patch: Partial<Pick<DebugModuleState, 'runtimeLogEnabled' | 'runtimeLogMode' | 'consoleCaptureEnabled' | 'memoryMonitorEnabled' | 'memoryLogEnabled' | 'memoryLogMode' | 'memoryIntervalMs'>>) => Promise<DebugModuleState>;
@@ -847,6 +992,8 @@ declare global {
           applied: 'auto' | 'high-performance' | 'low-power';
           source: 'setting' | 'command-line';
           activeGpu: string | null;
+          /** How many adapters DXGI lists; 1 means there is no card to switch to. */
+          adapters?: number;
       } | null>;
       /** The connected displays and the display chosen for wallpaper mode. null when the asking page is not the main window. */
       getWallpaperDisplays?: () => Promise<ElectronWallpaperDisplaysState | null>;
@@ -863,6 +1010,9 @@ declare global {
        * minimised or hidden to the tray.
        */
       getBackgroundThrottlingState?: () => Promise<{ active: boolean; hidden: boolean }>;
+      /** K 歌 WASAPI 独占音频开关（Windows）；改后要重启才生效。 */
+      getKaraokeExclusiveAudio?: () => Promise<boolean>;
+      setKaraokeExclusiveAudio?: (on: boolean) => Promise<boolean>;
       onBackgroundThrottlingChanged?: (callback: (state: { active: boolean; hidden: boolean }) => void) => () => void;
       setAppLocale: (localeKey: 'en' | 'zh-CN' | 'zh-TW' | 'in' | 'vi') => Promise<string>;
       getCacheDirectory: () => Promise<ElectronCacheDirectoryResult>;
@@ -1009,6 +1159,49 @@ declare global {
       appendVideoExportChunk: (sessionId: string, data: ArrayBuffer) => Promise<number>;
       finishVideoExportFile: (sessionId: string) => Promise<{ filePath: string; bytesWritten: number; finalized: boolean }>;
       abortVideoExportFile: (sessionId: string) => Promise<boolean>;
+      // K 歌作品：成品 WAV 与 take.json 由主进程写到 userData/karaoke/takes/<id>。
+      saveKaraokeTake: (payload: { id: string; wav: ArrayBuffer; meta: unknown }) => Promise<{ filePath: string }>;
+      /** 多格式导出（P3-2）：主进程落 mix.wav 后按格式转码，返回产物路径与字节数。 */
+      exportKaraokeTake?: (payload: {
+        id: string;
+        wav: ArrayBuffer;
+        format: 'wav' | 'flac' | 'mp3' | 'm4a';
+        /** true = 玩家干声（写 vocal.<ext>），缺省 = 成品混音（mix.<ext>）。 */
+        vocal?: boolean;
+      }) => Promise<{ filePath: string; size: number }>;
+      /** 「我的作品」：主进程列/删固定目录里的 take，渲染层不碰文件系统。 */
+      listKaraokeTakes?: () => Promise<KaraokeTakeSummary[]>;
+      deleteKaraokeTake?: (id: string) => Promise<{ id: string; deleted: boolean }>;
+      readKaraokeTakeWav?: (id: string) => Promise<ArrayBuffer>;
+      /** 视频背景：主进程搜片、取流、缓存、登录；流地址是 127.0.0.1 的本地代理地址。 */
+      videoBackground: {
+        resolve: (input: VideoBackgroundResolveInput) => Promise<VideoBackgroundResolveResult>;
+        search: (input: VideoBackgroundSearchInput) => Promise<VideoBackgroundSearchResult>;
+        /** 音源在渲染层取到的 MV 直链交主进程代理（带防盗链头），回 127.0.0.1 地址。 */
+        registerRemote: (input: { url: string; headers?: Record<string, string> }) => Promise<{ ok: boolean; url?: string; error?: string }>;
+        account: () => Promise<VideoBackgroundAccount>;
+        cacheStats: (input: VideoBackgroundCacheInput) => Promise<VideoBackgroundCacheStats>;
+        cacheClear: (input: VideoBackgroundCacheInput) => Promise<VideoBackgroundCacheStats & { removed: number }>;
+        cacheRemove: (input: VideoBackgroundCacheInput & { bvid?: string; title?: string; artist?: string }) => Promise<VideoBackgroundCacheStats>;
+        cacheVideo: (input: VideoBackgroundResolveInput & { bvid: string; title?: string; artist?: string }) => Promise<VideoBackgroundCacheStats & { cached?: boolean; already?: boolean }>;
+        saveCookie: (cookie: string) => Promise<{ ok: boolean; persistent: boolean; loggedIn: boolean; uname: string; vip: boolean }>;
+        qr: () => Promise<{ ok: boolean; key: string; url: string; error?: string }>;
+        qrPoll: (key: string) => Promise<{ state: 'waiting' | 'scanned' | 'confirmed' | 'expired' | 'error'; message?: string; persistent?: boolean }>;
+        logout: () => Promise<{ ok: boolean }>;
+      };
+      // 歌曲下载：主进程直接下载（net.fetch → 写盘），渲染层只发命令、收进度。
+      chooseSongDownloadDirectory: (current?: string) => Promise<{ canceled: boolean; path: string | null }>;
+      startSongDownload: (id: string, url: string, targetPath: string) => Promise<void>;
+      pauseSongDownload: (id: string) => Promise<void>;
+      resumeSongDownload: (id: string) => Promise<void>;
+      cancelSongDownload: (id: string) => Promise<void>;
+      configureSongDownloads: (config: SongDownloadConfig) => Promise<SongDownloadConfig>;
+      /** 读本次运行里已下载的文件字节（只认下载器写过的路径）。 */
+      readSongDownloadFile: (targetPath: string) => Promise<Uint8Array>;
+      listSongDownloads: () => Promise<SongDownloadProgress[]>;
+      /** 把封面写成音频旁的同名图片（重新导入这个文件夹时靠它认封面）；不认识的格式回 null。 */
+      saveDownloadedSongCover: (targetPath: string, coverUrl: string) => Promise<string | null>;
+      onSongDownloadProgress: (listener: (progress: SongDownloadProgress) => void) => () => void;
       getVideoExportFfmpegStatus?: (refresh?: boolean) => Promise<VideoExportFfmpegStatus>;
       chooseVideoExportFfmpeg?: () => Promise<VideoExportFfmpegChooseResult>;
       clearVideoExportFfmpeg?: () => Promise<VideoExportFfmpegStatus>;

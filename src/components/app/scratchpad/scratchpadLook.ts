@@ -31,10 +31,14 @@ export const scratchpadLookVars = (isDaylight: boolean): Record<string, string> 
     '--scratchpad-rest-ink': isDaylight ? SCRATCHPAD_INK : SCRATCHPAD_PAPER,
 });
 
-/** 四页的先后：换页动画的方向、细纸带的上下、信息条上的编号（01–04）都按它。 */
-export const SCRATCHPAD_TABS: readonly ScratchpadTab[] = ['notes', 'history', 'queue', 'comments'];
+/** 五页的先后：换页动画的方向、细纸带的上下、信息条上的编号（01–05）都按它。 */
+export const SCRATCHPAD_TABS: readonly ScratchpadTab[] = ['notes', 'history', 'queue', 'comments', 'downloads'];
 
-export type ScratchpadShapeKind = 'circle' | 'tri' | 'chev' | 'bracket';
+/** 有歌曲卡片的三行总览只收这四页：下载队列不是歌，进总览没有卡片可画。 */
+export const SCRATCHPAD_SONG_TABS = ['notes', 'history', 'queue', 'comments'] as const;
+export type ScratchpadSongTab = typeof SCRATCHPAD_SONG_TABS[number];
+
+export type ScratchpadShapeKind = 'circle' | 'tri' | 'chev' | 'bracket' | 'arrow';
 
 /** 信息条上一颗装饰：实心（点缀色）、线框、墨色、镂空（面板底下的黑）、或一张裁成这一页几何体的队列封面。 */
 export type ScratchpadDecoStyle = 'fill' | 'wire' | 'ink' | 'hollow' | 'image';
@@ -66,12 +70,12 @@ export const mulberry32 = (seed: number) => {
     };
 };
 
-const DECO_SEEDS: Record<ScratchpadTab, number> = { notes: 11, history: 23, queue: 37, comments: 53 };
+const DECO_SEEDS: Record<ScratchpadTab, number> = { notes: 11, history: 23, queue: 37, comments: 53, downloads: 67 };
 const SCATTER_STYLES: readonly ScratchpadDecoStyle[] = ['fill', 'wire', 'hollow', 'image', 'ink', 'wire', 'fill', 'image', 'hollow', 'fill', 'ink', 'wire'];
 /** 信息条右端留给按钮的宽度（按钮宽度不同，装饰的右界跟着变；最右 220px 转出屏幕）。三行总览那一版右端只有短短一截。 */
 const ACTION_ROOM: Record<'full' | 'row', Record<ScratchpadTab, number>> = {
-    full: { notes: 538, history: 488, queue: 448, comments: 448 },
-    row: { notes: 538, history: 492, queue: 448, comments: 448 },
+    full: { notes: 538, history: 488, queue: 448, comments: 448, downloads: 448 },
+    row: { notes: 538, history: 492, queue: 448, comments: 448, downloads: 448 },
 };
 /** 信息条高度（含上下边）：展开整页 120px，三行总览 72px。 */
 export const BAND_HEIGHTS = { full: 120, row: 72 } as const;
@@ -135,6 +139,7 @@ export const SCRATCHPAD_PANEL_BAND_DECOS: Record<ScratchpadTab, readonly Scratch
     history: [deco(246, 8, 28, 'wire', -14), deco(280, -12, 36, 'image', 18), deco(322, 26, 18, 'fill', -22), deco(346, -8, 30, 'fill', 9), deco(382, 18, 22, 'hollow', -6), deco(240, 40, 12, 'ink', 25)],
     queue: [deco(242, 12, 28, 'fill', -8), deco(278, -10, 40, 'image', 12), deco(326, 18, 24, 'wire', -20), deco(356, -6, 22, 'ink', 16), deco(380, 26, 18, 'hollow'), deco(254, -12, 14, 'fill', 24)],
     comments: [deco(244, -8, 30, 'fill'), deco(282, 16, 26, 'wire'), deco(314, -10, 38, 'image'), deco(358, 20, 22, 'hollow'), deco(378, -12, 28, 'ink'), deco(250, 34, 14, 'fill')],
+    downloads: [deco(242, -12, 26, 'fill', 8), deco(276, 10, 34, 'image', -10), deco(320, -8, 22, 'wire', 16), deco(352, 22, 26, 'hollow'), deco(382, -10, 24, 'ink', -14), deco(252, 32, 12, 'fill')],
 };
 
 /** 每一页的几何体。 */
@@ -143,11 +148,12 @@ export const SCRATCHPAD_TAB_SHAPES: Record<ScratchpadTab, ScratchpadShapeKind> =
     history: 'tri',
     queue: 'chev',
     comments: 'bracket',
+    downloads: 'arrow',
 };
 
 type Point = readonly [number, number];
 
-/** 几何体在 size × size 的方框里的多边形（圆用 36 边形近似）；「》」是两个分开的粗尖角；「」是左上、右下两个直角。 */
+/** 几何体在 size × size 的方框里的多边形（圆用 36 边形近似）；「》」是两个分开的粗尖角；「」是左上、右下两个直角；箭头朝下。 */
 export const scratchpadShapePolygons = (kind: ScratchpadShapeKind, size: number): Point[][] => {
     if (kind === 'circle') {
         const r = size / 2;
@@ -157,6 +163,14 @@ export const scratchpadShapePolygons = (kind: ScratchpadShapeKind, size: number)
         })];
     }
     if (kind === 'tri') return [[[size / 2, 0], [size, size], [0, size]]];
+    if (kind === 'arrow') {
+        // 下载：一根竖杆加一个朝下的三角头。
+        return [[
+            [size * 0.38, 0], [size * 0.62, 0], [size * 0.62, size * 0.48],
+            [size * 0.86, size * 0.48], [size * 0.5, size], [size * 0.14, size * 0.48],
+            [size * 0.38, size * 0.48],
+        ]];
+    }
     if (kind === 'bracket') {
         // 两笔粗 0.2、长 0.56 / 0.72（设计稿 G 组的 bracket）。
         const stroke = size * 0.2;

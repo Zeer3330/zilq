@@ -34,6 +34,7 @@ import { useLyricSettingsStore } from '../stores/useLyricSettingsStore';
 import { getLocalLyricFilePriority, isSameLocalLyricFormatOrder, normalizeLocalLyricFormatOrder, type LocalLyricFileFormat } from '../utils/lyrics/localLyricFormatOrder';
 import { readLyricFile } from '../utils/lyrics/lyricFileDecoding';
 import { isLocalFolderIgnored, normalizeLocalFolderPath, runLocalFolderMutation, setLocalFolderIgnored } from './localLibraryFolderIgnore';
+import { buildDownloadedFileIndex, downloadFileTailKey, isSameFileSize } from '../utils/downloadedFilePath';
 
 
 type EmbeddedMetadata = EmbeddedMetadataResult;
@@ -141,6 +142,8 @@ interface ImportDiffPlan {
     lrcMap: Map<string, LocalLyricFileCandidate>;
     tlrcMap: Map<string, File>;
     coverMap: Map<string, File>;
+    /** 音频同名的封面图，键是 getAudioCoverBasePath 的结果。 */
+    audioCoverMap: Map<string, File>;
     snapshot: LocalLibrarySnapshot;
 }
 
@@ -163,6 +166,9 @@ const HYDRATION_REFRESH_EVERY = 100;
 const SNAPSHOT_HASH_SEED = 2166136261;
 const REIMPORT_HANDLE_MISSING_ERROR = 'Missing persisted directory handle for reimport';
 const PREFERRED_FOLDER_COVER_FILES = ['cover.png', 'cover.jpg', 'cover.jpeg'];
+// 下载时写在音频旁边的封面（<音频同名>.jpg/.png）：每首一张，比目录级 cover.* 精确。
+const AUDIO_COVER_EXTENSIONS = /\.(png|jpe?g)$/i;
+const PREFERRED_AUDIO_COVER_EXTENSIONS = ['png', 'jpg', 'jpeg'];
 
 interface LocalMusicScanProgressDetail {
     active: boolean;
@@ -340,6 +346,17 @@ function getFolderCoverPriority(fileName: string): number {
     return PREFERRED_FOLDER_COVER_FILES.indexOf(fileName.toLowerCase());
 }
 
+/** <音频同名>.png/.jpg/.jpeg 的优先级；不是同名封面图时回 -1。 */
+function getAudioCoverPriority(fileName: string): number {
+    const extension = AUDIO_COVER_EXTENSIONS.exec(fileName)?.[1]?.toLowerCase();
+    return extension ? PREFERRED_AUDIO_COVER_EXTENSIONS.indexOf(extension) : -1;
+}
+
+/** 音频与其同名封面共用的键：去掉音频扩展名（或图片扩展名）后的相对路径。 */
+function getAudioCoverBasePath(relativePath: string): string {
+    return relativePath.replace(AUDIO_COVER_EXTENSIONS, '').replace(KNOWN_AUDIO_EXTENSIONS, '');
+}
+
 function getParentRelativePath(relativePath: string): string {
     const lastSlashIndex = relativePath.lastIndexOf('/');
     return lastSlashIndex === -1 ? '' : relativePath.slice(0, lastSlashIndex);
@@ -404,6 +421,10 @@ function getSnapshotFileKind(fileName: string): LocalLibrarySnapshotFile['kind']
     }
     if (isAudioFileName(fileName)) {
         return 'audio';
+    }
+    // 下载时写在音频旁边的封面（<音频同名>.jpg/.png）。目录级 cover.* 已在上面认领，不会走到这里。
+    if (getAudioCoverPriority(lowerName) !== -1) {
+        return 'audioCover';
     }
     return 'other';
 }
@@ -654,7 +675,8 @@ async function collectImportDiffPlan(
     dirHandle: FileSystemDirectoryHandle,
     existingSongs: LocalSong[],
     previousSnapshot: LocalLibrarySnapshot | null,
-    lyricFormatOrder: LocalLyricFileFormat[]
+    lyricFormatOrder: LocalLyricFileFormat[],
+    downloadedByTailKey: Map<string, LocalSong>
 ): Promise<ImportDiffPlan> {
     const ignoredFolderPaths = previousSnapshot?.ignoredFolderPaths || [];
     const notes: SnapshotTraversalNotes = { unreadablePaths: new Set(), ignoreRuleCount: 0 };
@@ -673,6 +695,8 @@ async function collectImportDiffPlan(
     const existingSongsByPath = new Map(existingSongs.map(song => [song.filePath, song]));
     const currentAudioPaths = new Set<string>();
     const changedAudioPaths = new Set<string>();
+    // 已经有下载记录的音频文件（下载目录就在这个导入根里）：交给那条下载记录，不建第二条。
+    const downloadedCoveredPaths = new Set<string>();
     const changedLyricBasePaths = new Set<string>();
     // Subset of changedLyricBasePaths whose files changed on disk, as opposed to only being
     // re-ranked by a format order change. Only these may replace lyrics the user uploaded.
@@ -693,6 +717,9 @@ async function collectImportDiffPlan(
     const lyricCandidates = new Map<string, { file: File; priority: number; format?: ExplicitFileTimedLyricFormat; }>();
     const translationLyricCandidates = new Map<string, { file: File; priority: number; }>();
     const coverCandidates = new Map<string, { file: File; priority: number; }>();
+    // 音频同名的封面图（下载时写下的 <音频同名>.jpg）：一个 base path 只留优先级最高的一张。
+    const audioCoverCandidates = new Map<string, { file: File; priority: number; }>();
+    const changedAudioCoverBasePaths = new Set<string>();
 
     currentFiles.forEach((file) => {
         const previousFile = previousFiles.get(file.relativePath);
@@ -702,6 +729,12 @@ async function collectImportDiffPlan(
             currentAudioPaths.add(file.relativePath);
             appendToGroup(audioPathsByBasePath, getAudioBasePath(file.relativePath), file.relativePath);
             appendToGroup(audioPathsByFolder, getParentRelativePath(file.relativePath), file.relativePath);
+            // 这个文件已经由下载入库（那条记的是绝对路径，字符串对不上）：跳过，免得库里出现两条一样的歌。
+            const downloaded = downloadedByTailKey.get(downloadFileTailKey(file.relativePath));
+            if (downloaded && isSameFileSize(downloaded.fileSize, file.size)) {
+                downloadedCoveredPaths.add(file.relativePath);
+                return;
+            }
             if (hasChanged || !existingSongsByPath.has(file.relativePath)) {
                 changedAudioPaths.add(file.relativePath);
             }
@@ -716,6 +749,22 @@ async function collectImportDiffPlan(
 
         if (file.kind === 'cover' && hasChanged) {
             changedCoverFolders.add(getParentRelativePath(file.relativePath));
+        }
+
+        if (file.kind === 'audioCover') {
+            const traversed = traversalResult.filesByPath.get(file.relativePath);
+            const basePath = getAudioCoverBasePath(file.relativePath);
+            if (traversed) {
+                const priority = getAudioCoverPriority(file.name);
+                const existing = audioCoverCandidates.get(basePath);
+                if (!existing || priority < existing.priority) {
+                    audioCoverCandidates.set(basePath, { file: traversed.file, priority });
+                }
+            }
+            // 图片换了 / 新加 / 删掉，对应那首歌要重读一次封面。
+            if (hasChanged) {
+                changedAudioCoverBasePaths.add(basePath);
+            }
         }
     });
 
@@ -748,10 +797,17 @@ async function collectImportDiffPlan(
         if (file.kind === 'cover' && !currentFiles.has(file.relativePath)) {
             changedCoverFolders.add(getParentRelativePath(file.relativePath));
         }
+        if (file.kind === 'audioCover' && !currentFiles.has(file.relativePath)) {
+            changedAudioCoverBasePaths.add(getAudioCoverBasePath(file.relativePath));
+        }
     });
 
     changedCoverFolders.forEach(folderPath => {
         audioPathsByFolder.get(folderPath)?.forEach(audioPath => changedAudioPaths.add(audioPath));
+    });
+
+    changedAudioCoverBasePaths.forEach(basePath => {
+        audioPathsByBasePath.get(basePath)?.forEach(audioPath => changedAudioPaths.add(audioPath));
     });
 
     const changedEntries: FileEntryForImport[] = [];
@@ -761,7 +817,11 @@ async function collectImportDiffPlan(
         : [];
     const keptUnreadableSongIds = new Set(keptUnreadableSongs.map(song => song.id));
     const reusedSongs: LocalSong[] = [...keptUnreadableSongs];
-    const removedSongs = existingSongs.filter(song => !currentAudioPaths.has(song.filePath) && !keptUnreadableSongIds.has(song.id));
+    const removedSongs = existingSongs.filter(song => (
+        (!currentAudioPaths.has(song.filePath) && !keptUnreadableSongIds.has(song.id))
+        // 以前扫出来的那条已经被下载记录接管（同一个文件）：清掉重复的那一份。
+        || downloadedCoveredPaths.has(song.filePath)
+    ));
     const allRelevantFiles = Array.from(currentFiles.values()).sort((a, b) => a.relativePath.localeCompare(b.relativePath));
 
     for (const snapshotFile of allRelevantFiles) {
@@ -812,6 +872,11 @@ async function collectImportDiffPlan(
             continue;
         }
 
+        // 这条音频归下载记录管（上面已经判过同一个文件）：不重导入，旧的那条重复记录也会被 removedSongs 清掉。
+        if (downloadedCoveredPaths.has(snapshotFile.relativePath)) {
+            continue;
+        }
+
         const existingSong = existingSongsByPath.get(snapshotFile.relativePath);
         // 已经整支保留的歌不再对账（子目录读到一半才出错时，它的一部分文件可能已经有句柄了）。
         if (existingSong && keptUnreadableSongIds.has(existingSong.id)) continue;
@@ -850,6 +915,7 @@ async function collectImportDiffPlan(
         lrcMap: new Map(Array.from(lyricCandidates.entries()).map(([baseName, value]) => [baseName, { file: value.file, format: value.format }])),
         tlrcMap: new Map(Array.from(translationLyricCandidates.entries()).map(([baseName, value]) => [baseName, value.file])),
         coverMap: new Map(Array.from(coverCandidates.entries()).map(([folderKey, value]) => [folderKey, value.file])),
+        audioCoverMap: new Map(Array.from(audioCoverCandidates.entries()).map(([basePath, value]) => [basePath, value.file])),
         snapshot
     };
 }
@@ -859,6 +925,7 @@ async function buildImportedSong(
     lrcMap: Map<string, LocalLyricFileCandidate>,
     tlrcMap: Map<string, File>,
     coverMap: Map<string, File>,
+    audioCoverMap: Map<string, File>,
     coverBlobCache: Map<string, Promise<PreparedLocalCoverBlob | undefined>>,
     includeEmbeddedMetadata = true,
     existingSong?: LocalSong
@@ -919,7 +986,23 @@ async function buildImportedSong(
 
     let folderCover: PreparedLocalCoverBlob | undefined;
     const coverReadStartedAt = performance.now();
-    if (coverMap.has(entry.folderName)) {
+    // 下载时写在音频旁边的封面优先：它只属于这一首，目录级 cover.* 是整个目录共用的。
+    const audioCoverFile = audioCoverMap.get(baseName);
+    if (audioCoverFile) {
+        const audioCoverCacheKey = `audio:${baseName}`;
+        if (!coverBlobCache.has(audioCoverCacheKey)) {
+            coverBlobCache.set(audioCoverCacheKey, (async () => {
+                try {
+                    return (await prepareLocalCoverBlob(audioCoverFile)) || undefined;
+                } catch (error) {
+                    console.warn(`[LocalMusic] Failed to read audio cover for ${file.name}:`, error);
+                    return undefined;
+                }
+            })());
+        }
+        folderCover = (await coverBlobCache.get(audioCoverCacheKey)) || undefined;
+    }
+    if (!folderCover && coverMap.has(entry.folderName)) {
         if (!coverBlobCache.has(entry.folderName)) {
             coverBlobCache.set(entry.folderName, (async () => {
                 try {
@@ -986,9 +1069,11 @@ async function buildImportedSong(
         onlineMetadata: existingSong?.onlineMetadata,
         trackNumber: embeddedMetadata.trackNumber,
         discNumber: embeddedMetadata.discNumber,
-        localCoverAssetId: folderCover?.assetId,
-        localCoverSource: folderCover ? 'folder' : undefined,
-        localCoverNeedsAssetMigration: folderCover && !folderCover.assetId ? true : undefined,
+        localCoverAssetId: folderCover?.assetId ?? existingSong?.localCoverAssetId,
+        localCoverSource: folderCover ? 'folder' : existingSong?.localCoverSource,
+        localCoverNeedsAssetMigration: folderCover
+            ? (folderCover.assetId ? undefined : true)
+            : existingSong?.localCoverNeedsAssetMigration,
         hasManualLyricSelection: existingSong?.hasManualLyricSelection ?? false,
         folderName: entry.folderName,
         hasLocalLyrics: !!localLyricsContent,
@@ -1252,12 +1337,15 @@ async function importFolderContents(dirHandle: FileSystemDirectoryHandle, expect
             song.folderName === rootFolderName || (song.folderName && song.folderName.startsWith(`${rootFolderName}/`))
         );
         const previousSnapshot = await getLocalLibrarySnapshot(rootFolderName);
+        // 下载目录常常就配在导入根里：这些文件已经有下载记录，扫描只跳不建。
+        const downloadedByTailKey = buildDownloadedFileIndex(allSongs);
         const diffPlan = await collectImportDiffPlan(
             rootFolderName,
             dirHandle,
             existingRootSongs,
             previousSnapshot,
-            useLyricSettingsStore.getState().localLyricFormatOrder
+            useLyricSettingsStore.getState().localLyricFormatOrder,
+            downloadedByTailKey
         );
         console.log(`[LocalMusic][Import] Traversed ${diffPlan.relevantFileCount} relevant files in ${formatImportDuration(performance.now() - traversalStartedAt)}.`);
 
@@ -1299,6 +1387,7 @@ async function importFolderContents(dirHandle: FileSystemDirectoryHandle, expect
                     diffPlan.lrcMap,
                     diffPlan.tlrcMap,
                     diffPlan.coverMap,
+                    diffPlan.audioCoverMap,
                     coverBlobCache,
                     false,
                     existingSongsByPath.get(entry.relativePath)
@@ -1711,9 +1800,34 @@ async function cleanupDirHandleIfUnused(rootFolderName: string): Promise<void> {
     }
 }
 
+/** 下载器写出的文件没有 File System Access 句柄；从主进程只读它自己写过的那一条。 */
+const DOWNLOAD_MIME_BY_EXT: Readonly<Record<string, string>> = {
+    mp3: 'audio/mpeg', flac: 'audio/flac', m4a: 'audio/mp4', aac: 'audio/aac',
+    ogg: 'audio/ogg', wav: 'audio/wav', opus: 'audio/ogg', wma: 'audio/x-ms-wma',
+};
+
+async function fileOfDownloadedSong(song: LocalSong): Promise<File | null> {
+    if (song.libraryOrigin !== 'download' || !song.filePath) return null;
+    const read = typeof window !== 'undefined' ? window.electron?.readSongDownloadFile : undefined;
+    if (!read) return null;
+    try {
+        const bytes = await read(song.filePath);
+        const name = song.fileName || song.filePath.split(/[\\/]/).pop() || 'download';
+        const ext = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '';
+        return new File([new Uint8Array(bytes)], name, { type: DOWNLOAD_MIME_BY_EXT[ext] || 'audio/mpeg' });
+    } catch (error) {
+        console.warn(`[LocalMusic] Failed to read downloaded file for ${song.id}:`, error);
+        return null;
+    }
+}
+
 // Get audio blob from local song using fileHandle
 // Returns blob URL if fileHandle exists, null otherwise
 export async function getAudioFromLocalSong(song: LocalSong): Promise<string | null> {
+    // 下载来的歌走主进程只读桥，不经过文件夹句柄。
+    const downloaded = await fileOfDownloadedSong(song);
+    if (downloaded) return await getAudioFromFile(downloaded);
+
     const fileHandle = await getAccessibleFileHandle(song);
 
     if (fileHandle) {
@@ -1745,6 +1859,9 @@ export async function getAudioFromLocalSong(song: LocalSong): Promise<string | n
 
 /** Resolves the current File for playback recovery without changing the song or minting a URL. */
 export async function getFileFromLocalSong(song: LocalSong): Promise<File | null> {
+    const downloaded = await fileOfDownloadedSong(song);
+    if (downloaded) return downloaded;
+
     const fileHandle = await getAccessibleFileHandle(song);
     if (fileHandle) {
         try {

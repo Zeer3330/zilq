@@ -6,6 +6,7 @@ import UnavailableReplacementDialog from '../../modal/UnavailableReplacementDial
 import SettingsModal from '../../modal/SettingsModal';
 import ConfirmDialog from '../../shared/ConfirmDialog';
 import PerfCheckOffer from '../../perfCheck/PerfCheckOffer';
+import GpuHintOffer from '../../selfcheck/GpuHintOffer';
 import type { AppDialogsModel } from './buildAppDialogsModel';
 import { StatusToast } from './StatusToast';
 import { countRender } from '../../../dev/renderCount';
@@ -40,6 +41,7 @@ const AppDialogs: React.FC<AppDialogsProps> = ({ model }) => {
             {wallpaperEntryConfirmDialog && <ConfirmDialog {...wallpaperEntryConfirmDialog} />}
             {/* The performance check's offer on the first automix / 智能动感 switch-on, and its chosen settings. */}
             <PerfCheckOffer />
+            <GpuHintOffer />
             <AnimatePresence>
                 {isSettingsShown && settingsDialog && <SettingsModal {...settingsDialog} />}
             </AnimatePresence>

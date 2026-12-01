@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { X } from 'lucide-react';
+import { LayoutList, Rows3, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import type { Theme, UnifiedSong } from '../../../types';
@@ -19,6 +19,8 @@ import { useCollectionNavigationStore } from '../../../stores/useCollectionNavig
 import { useSearchSources } from './searchSources';
 import { collectToScratchpad } from '../../../stores/useScratchpadStore';
 import { canOpenPlaylistPickerFor, openAddSongsToPlaylist } from '../../../stores/useAddToPlaylistStore';
+import { useSongDownloadStore } from '../../../stores/useSongDownloadStore';
+import { searchPlatformTagOf } from './searchPlatformTag';
 import './search.css';
 
 // src/components/app/search/SearchWorkspace.tsx
@@ -77,6 +79,7 @@ const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
         searchSourceTab,
         searchKind,
         searchResults,
+        searchGrouping,
         collectionResults,
         resultTotal,
         isSearchOpen,
@@ -87,12 +90,14 @@ const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
         scrollTop,
         setSearchQuery,
         setSearchScrollTop,
+        setSearchGrouping,
     } = useSearchNavigationStore(useShallow(state => ({
         searchQuery: state.searchQuery,
         submittedQuery: state.submittedQuery,
         searchSourceTab: state.searchSourceTab,
         searchKind: state.searchKind,
         searchResults: state.searchResults,
+        searchGrouping: state.searchGrouping,
         collectionResults: state.collectionResults,
         resultTotal: state.resultTotal,
         isSearchOpen: state.isSearchOpen,
@@ -103,6 +108,7 @@ const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
         scrollTop: state.scrollTop,
         setSearchQuery: state.setSearchQuery,
         setSearchScrollTop: state.setSearchScrollTop,
+        setSearchGrouping: state.setSearchGrouping,
     })));
     const results = useMemo(() => {
         const raw = searchResults || [];
@@ -121,17 +127,28 @@ const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
     const saveTrackToPlaylist = useCallback((track: UnifiedSong) => {
         if (canOpenPlaylistPickerFor(track)) openAddSongsToPlaylist([track]);
     }, []);
+    // 下载载体统一走洛雪音源：酷狗/网易/QQ/洛雪四个 tab 都能下载，
+    // 非洛雪歌在 store 里经 songCarrier 换成洛雪的对应歌（纯 id 换算），入库时仍是官方源身份。
+    const canDownloadTab = searchSourceTab === 'lxmusic' || searchSourceTab === 'kugou' || searchSourceTab === 'netease' || searchSourceTab === 'qq';
+    const openDownload = useSongDownloadStore(s => s.openDialog);
+    const downloadTrack = useCallback((track: UnifiedSong) => openDownload(track), [openDownload]);
     const paperColor = isDaylight ? 'rgba(250,250,250,0.96)' : 'rgba(8,8,10,0.94)';
     const countLabel = resultTotal !== null && resultTotal >= resultCount
         ? String(resultTotal)
         : `${resultCount}${hasMore ? '+' : ''}`;
+    // 每首歌都说得出平台（音源在 `sourceRef.providerData.platformKey` 上标了）才谈得上分组；其它来源照旧平铺。
+    const canGroupByPlatform = useMemo(() => (
+        !isCollectionKind && results.length > 0 && results.every(track => searchPlatformTagOf(track) !== null)
+    ), [isCollectionKind, results]);
 
     // 选着的来源不再可用（退出了它的登录、mod 源关掉、本地曲库清空）：回落到当前平台，搜过词的话在那里再搜一遍。
     // 只在页面开着时看：启动时本地曲库还没读完，那时的「没有歌」不作数。
     useEffect(() => {
         if (!isSearchOpen) return;
-        // The current platform, or the first source listed where the current one has no search.
-        const fallback = sources.includes(activeProviderId) ? activeProviderId : (sources[0] ?? activeProviderId);
+        // The current platform, or the first online source listed where the current one has no search
+        // (local is listed first now, and 「当前平台没得搜」 should not silently land on the local library).
+        const onlineFallback = sources.find(source => source !== 'local' && source !== 'navidrome');
+        const fallback = sources.includes(activeProviderId) ? activeProviderId : (onlineFallback ?? sources[0] ?? activeProviderId);
         const fellBack = useSearchNavigationStore.getState().keepSearchSourceWithin(sources, fallback);
         if (fellBack && submittedQuery.trim()) onSubmitSearch(fallback);
     }, [activeProviderId, isSearchOpen, onSubmitSearch, sources, submittedQuery]);
@@ -215,6 +232,19 @@ const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
                             {!isSearching && resultCount > 0 && (
                                 <span>{t('search.resultCount', { n: countLabel })}</span>
                             )}
+                            {canGroupByPlatform && (
+                                <button
+                                    type="button"
+                                    onClick={() => setSearchGrouping(searchGrouping === 'platform' ? 'flat' : 'platform')}
+                                    className="search-group-toggle"
+                                    data-search-grouping={searchGrouping}
+                                    title={searchGrouping === 'platform' ? t('search.switchToFlat') : t('search.switchToGroups')}
+                                    aria-label={searchGrouping === 'platform' ? t('search.switchToFlat') : t('search.switchToGroups')}
+                                >
+                                    {searchGrouping === 'platform' ? <Rows3 size={13} /> : <LayoutList size={13} />}
+                                    <span>{searchGrouping === 'platform' ? t('search.grouped') : t('search.flat')}</span>
+                                </button>
+                            )}
                         </div>
                     </header>
 
@@ -250,12 +280,14 @@ const SearchWorkspace: React.FC<SearchWorkspaceProps> = ({
                                     <SearchResultsList
                                         tracks={isCollectionKind ? undefined : results}
                                         collections={isCollectionKind ? collections : undefined}
+                                        grouping={canGroupByPlatform ? searchGrouping : 'flat'}
                                         revealKey={`${searchSourceTab}:${searchKind}:${submittedQuery}`}
                                         scrollTop={scrollTop}
                                         onScrollTopChange={setSearchScrollTop}
                                         onPlayTrack={onPlayTrack}
                                         onAddTrackToQueue={onAddTrackToQueue}
                                         onCollectTrack={collectTrack}
+                                        onDownloadTrack={canDownloadTab ? downloadTrack : undefined}
                                         canSaveTrackToPlaylist={canOpenPlaylistPickerFor}
                                         onSaveTrackToPlaylist={saveTrackToPlaylist}
                                         onOpenArtist={onOpenArtist}

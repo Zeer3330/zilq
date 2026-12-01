@@ -1,10 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
-import { Map as MapIcon } from 'lucide-react';
 import GridMap, { type GridMapBatchConfig } from '../directory/GridMap';
 import { Theme } from '../../../../types';
 import { Grid3DSlider, Grid3DSliderItem } from './Grid3DSlider';
-import { GridViewTabs, gridChromeClassesFor } from './GridViewTabs';
+import HomeGridTabRow, { type DesktopGrid3DAction } from './HomeGridTabRow';
 import { filterDirectoryByVisibility, resolveSourceDirectoryIndex, resolveVisibleDirectoryIndex } from '../../../core/directory/directoryVisibility';
 import type { LibraryHiddenScope } from '../../../core/directory/directory.contract';
 import type { LibraryDeclaredActions } from '../../../core/suite/suite.contract';
@@ -17,15 +16,7 @@ import { useHomeCardPosition } from '../../../../hooks/useHomeCardPosition';
 // src/library/suites/grid/home/DesktopGrid3DSurface.tsx
 // Shared desktop home surface that keeps Grid3D slider and GridMap controls visually consistent.
 
-export interface DesktopGrid3DAction {
-    id: string;
-    label: React.ReactNode;
-    icon?: React.ReactNode;
-    onClick: () => void;
-    active?: boolean;
-    disabled?: boolean;
-    title?: string;
-}
+export type { DesktopGrid3DAction } from './HomeGridTabRow';
 
 interface DesktopGrid3DSurfaceProps {
     focusMemoryScope?: string;
@@ -35,6 +26,8 @@ interface DesktopGrid3DSurfaceProps {
     focusedIndex: number;
     onFocusedIndexChange: (index: number) => void;
     onSelect: (item: Grid3DSliderItem, index: number) => void;
+    /** 卡片封面上悬浮出来的整张播放键；不给就不画（例如文件夹和标签卡）。 */
+    onPlayItem?: (item: Grid3DSliderItem, index: number) => Promise<void> | void;
     tabs?: DesktopGrid3DAction[];
     /** 二级页签那一组的读屏名。 */
     tabsLabel?: string;
@@ -66,6 +59,7 @@ export const DesktopGrid3DSurface: React.FC<DesktopGrid3DSurfaceProps> = ({
     focusedIndex: legacyFocusedIndex,
     onFocusedIndexChange: onLegacyFocusedIndexChange,
     onSelect,
+    onPlayItem,
     tabs = [],
     tabsLabel,
     actions = [],
@@ -120,7 +114,6 @@ export const DesktopGrid3DSurface: React.FC<DesktopGrid3DSurfaceProps> = ({
         closingDirectoryKeyRef.current = null;
         if (closedKey) useLibraryDirectorySessionStore.getState().closeDirectory(closedKey);
     }, []);
-    const chrome = gridChromeClassesFor(isDaylight);
     const { hiddenIds: hiddenPlaylistIds, toggleHidden: togglePlaylistHidden } = useHiddenCollections(playlistVisibilityScope);
     const { focusedIndex, onFocusedIndexChange } = useHomeCardPosition(
         focusMemoryScope, items, legacyFocusedIndex, onLegacyFocusedIndexChange, isLoading,
@@ -153,45 +146,16 @@ export const DesktopGrid3DSurface: React.FC<DesktopGrid3DSurfaceProps> = ({
                 types) sits right under the header's view capsule, the library actions on the right
                 under the search box. The row itself lets clicks through to the grid; only the
                 controls take them. */}
-            <div className="pointer-events-none absolute inset-x-0 top-2 z-10">
-                <div className="page-measure mx-auto grid w-full grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 md:px-8">
-                    <div />
-                    <div className="flex justify-center">
-                        {(!isLoading || tabs.length > 0) && (
-                            <GridViewTabs
-                                tabs={tabs}
-                                isDaylight={isDaylight}
-                                onOpenMap={isLoading ? undefined : openGridMap}
-                                mapLabel={mapButtonLabel}
-                                mapIcon={<MapIcon size={13} />}
-                                ponderId={ponderControls}
-                                label={tabsLabel}
-                            />
-                        )}
-                    </div>
-
-                    <div className="flex min-w-0 justify-end">
-                        {actions.length > 0 && (
-                            <div data-ponder={ponderControls} className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
-                                {actions.map(action => (
-                                    <button
-                                        key={action.id}
-                                        onClick={action.onClick}
-                                        disabled={action.disabled}
-                                        title={action.title}
-                                        className={`flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-medium backdrop-blur-md transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${chrome.pill} ${
-                                            action.active ? chrome.strongText : chrome.softText
-                                        }`}
-                                    >
-                                        {action.icon}
-                                        <span className="whitespace-nowrap">{action.label}</span>
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </div>
+            <HomeGridTabRow
+                tabs={tabs}
+                tabsLabel={tabsLabel}
+                actions={actions}
+                isDaylight={isDaylight}
+                mapLabel={mapButtonLabel}
+                onOpenMap={openGridMap}
+                isLoading={isLoading}
+                ponderId={ponderControls}
+            />
 
             <Grid3DSlider
                 key={focusMemoryScope}
@@ -199,6 +163,7 @@ export const DesktopGrid3DSurface: React.FC<DesktopGrid3DSurfaceProps> = ({
                 focusedIndex={visibleFocusedIndex}
                 onFocusedIndexChange={handleVisibleFocusedIndexChange}
                 onSelect={handleVisibleSelect}
+                onPlayItem={onPlayItem}
                 isInteractive={isInteractive && !showGridMap}
                 isLoading={isLoading}
                 emptyMessage={emptyMessage}

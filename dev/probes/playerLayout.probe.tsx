@@ -95,6 +95,7 @@ const PlayerLayoutProbe: React.FC = () => {
                     onNavigateToPlayer={noop} isDaylight={false} isHidden={hidden}
                     slotPrimary="loop" slotSecondary="lyrics-timeline" slotContext={{
                         onShuffle: noop, canShuffle: true, onLike: noop, isLiked: false, likeDisabled: false,
+                        onDownload: noop, canDownload: false,
                         invokeCommandById: noop, canInvokeCommandById: () => true,
                     }} onCommitBottomBarOffset={noop} />
                 <NowPlayingToast song={{ title: 'Native song card', artist: 'Probe', coverUrl: null }}

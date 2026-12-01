@@ -19,7 +19,7 @@ import { useReducedMotionFor } from '../../../hooks/useReducedMotionFor';
 // 信息条左端是收起（返回箭头，用户定），右端探出面板的那一截上是「展开整页」。分区靠深浅不同的黑，不画描边与分割线。
 // 展开整页时不用它，换成 ScratchpadSheet（倾斜的纸）。
 
-const TAB_TITLE_KEYS: Record<ScratchpadTab, string> = { notes: 'scratchpad.title', history: 'scratchpad.history', queue: 'scratchpad.queue', comments: 'songNotes.title' };
+const TAB_TITLE_KEYS: Record<ScratchpadTab, string> = { notes: 'scratchpad.title', history: 'scratchpad.history', queue: 'scratchpad.queue', comments: 'songNotes.title', downloads: 'scratchpad.downloads' };
 
 type PaperMode = 'band' | 'slim';
 
@@ -29,6 +29,8 @@ type ScratchpadPanelProps = {
     queueCount: number;
     /** 写过评论或打过标签的歌有几首。 */
     commentsCount: number;
+    /** 传输列表里的任务数。 */
+    downloadsCount: number;
     /** 底部细纸带的上下次序（与展开整页共用，useSlimOrder）。 */
     slimOrder: readonly ScratchpadTab[];
     onSelectTab: (tab: ScratchpadTab) => void;
@@ -43,13 +45,13 @@ type ScratchpadPanelProps = {
 };
 
 const ScratchpadPanel: React.FC<ScratchpadPanelProps> = ({
-    tab, notesCount, queueCount, commentsCount, slimOrder, onSelectTab, onClose, expandLabel, expandDisabled, onExpand, expandRef, showIntro = true, children,
+    tab, notesCount, queueCount, commentsCount, downloadsCount, slimOrder, onSelectTab, onClose, expandLabel, expandDisabled, onExpand, expandRef, showIntro = true, children,
 }) => {
     const { t } = useTranslation();
     const calm = useReducedMotionFor('uiMicroMotion');
     // 纸上写播放历史有几首：只在面板开着时读（面板关着不挂这个组件）。
     const historyCount = useScratchpadHistory().length;
-    const counts: Record<ScratchpadTab, number> = { notes: notesCount, history: historyCount, queue: queueCount, comments: commentsCount };
+    const counts: Record<ScratchpadTab, number> = { notes: notesCount, history: historyCount, queue: queueCount, comments: commentsCount, downloads: downloadsCount };
     const view = useViewSize();
     const motionOf = usePaperMotions<PaperMode>('slim');
     const indexOf = (id: ScratchpadTab) => String(SCRATCHPAD_TABS.indexOf(id) + 1).padStart(2, '0');
@@ -62,7 +64,7 @@ const ScratchpadPanel: React.FC<ScratchpadPanelProps> = ({
                 // 绕一圈去底部时从窗口上方出去、从窗口下面回来。
                 const paperMotion = motionOf(id, mode, frame, { calm, above: -24, below: view.height + 24 });
                 const title = t(TAB_TITLE_KEYS[id]);
-                const countLabel = t('scratchpad.count', { count: counts[id] });
+                const countLabel = t(id === 'downloads' ? 'scratchpad.downloadsCount' : 'scratchpad.count', { count: counts[id] });
                 return (
                     <motion.div
                         key={id}

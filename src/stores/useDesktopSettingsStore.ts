@@ -74,6 +74,16 @@ const readGpuPreference = (value: unknown): GpuPreference | null => (
     GPU_PREFERENCES.includes(value as GpuPreference) ? value as GpuPreference : null
 );
 
+/**
+ * Mirrors `electron/gpuPreference.cjs`'s `defaultGpuPreference`: a Windows profile that never chose
+ * renders on the discrete card, because the integrated one cannot keep up with stem separation and
+ * the listener would only find that out as a greyed-out switch. Kept identical on both sides so this
+ * store cannot show 自动 while the main process is starting up on 高性能.
+ */
+const defaultGpuPreference = (): GpuPreference => (
+    typeof window !== 'undefined' && window.electron?.platform === 'win32' ? 'high-performance' : 'auto'
+);
+
 export type DesktopSettingsState = {
     minimizeToTray: boolean;
     /** Close button hides the main window to the tray instead of quitting the app. */
@@ -182,7 +192,7 @@ export const useDesktopSettingsStore = create<DesktopSettingsState>((set, get) =
     wallpaperEntryConfirmOpen: false,
     wallpaperMacAutohideDock: getStoredBoolean(WALLPAPER_MAC_AUTOHIDE_DOCK_STORAGE_KEY, true),
     openPlayerOnLaunch: getStoredBoolean(OPEN_PLAYER_ON_LAUNCH_STORAGE_KEY, false),
-    gpuPreference: readGpuPreference(getStoredString(GPU_PREFERENCE_STORAGE_KEY, 'auto')) ?? 'auto',
+    gpuPreference: readGpuPreference(getStoredString(GPU_PREFERENCE_STORAGE_KEY, defaultGpuPreference())) ?? defaultGpuPreference(),
     backgroundThrottling: getStoredBoolean(BACKGROUND_THROTTLING_STORAGE_KEY, false),
     uiZoomEnabled: getStoredBoolean(UI_ZOOM_ENABLED_STORAGE_KEY, false),
     uiZoomStep: readUiZoomStep(getStoredString(UI_ZOOM_STEP_STORAGE_KEY, '')) ?? DEFAULT_UI_ZOOM_STEP,

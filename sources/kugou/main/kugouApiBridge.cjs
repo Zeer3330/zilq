@@ -74,6 +74,8 @@ const OPERATION_MODULES = {
     search_lyric: ['search_lyric'],
     lyric: ['lyric'],
     playlist_track_all: ['playlist_track_all', 'playlist_track_all_new'],
+    video_url: ['video_url'],
+    video_detail: ['video_detail'],
     playlist_detail: ['playlist_detail'],
     album_detail: ['album_detail'],
     album_songs: ['album_songs'],

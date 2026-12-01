@@ -169,7 +169,6 @@ const CommandPaletteQueueRow = ({
                         }
                         void pressUnifiedSongLike(song);
                     }}
-                    style={liked ? { color: 'var(--pn-like, #f2607a)' } : undefined}
                     className={`absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 transition-colors ${
                         isDaylight ? 'hover:bg-black/10' : 'hover:bg-white/10'
                     }`}

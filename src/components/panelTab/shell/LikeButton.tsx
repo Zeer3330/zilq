@@ -37,7 +37,6 @@ export const LikeButton: React.FC<LikeButtonProps> = ({ like, filled, size = 'm'
             disabled={like.disabled}
             onClick={like.onLike}
             className={className}
-            style={like.isLiked ? { color: 'var(--pn-like)' } : undefined}
         >
             {/* The heart that was just filled or emptied comes in a little small. */}
             <IconSwap name={String(like.isLiked)} speed="move">

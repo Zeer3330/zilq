@@ -120,6 +120,8 @@ describe('player control slot loop action resolution', () => {
             onLike: () => {},
             isLiked: false,
             likeDisabled: false,
+            onDownload: () => {},
+            canDownload: false,
             onToggleTimeline: () => {},
             hasLyrics: true,
             invokeCommandById: () => {},

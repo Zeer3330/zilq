@@ -93,6 +93,8 @@ const PlayerBarModButtonsProbe: React.FC = () => {
                     onLike: () => { },
                     isLiked: false,
                     likeDisabled: false,
+                    onDownload: () => {},
+                    canDownload: false,
                     invokeCommandById: () => { },
                     canInvokeCommandById: () => true,
                 }}

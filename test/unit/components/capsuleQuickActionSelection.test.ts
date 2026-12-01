@@ -86,7 +86,7 @@ describe('placePlayerControl', () => {
     it('浮岛满了，池子里的插不进去，浮岛里挪位置照样行', () => {
         const full: PlayerControlLayout = {
             ...layout,
-            island: ['like', 'shuffle', 'volume', 'queue', 'prev', 'next', 'locate', 'sleep-timer'],
+            island: ['like', 'shuffle', 'volume', 'queue', 'prev', 'next', 'locate', 'sleep-timer', 'download'],
         };
         expect(placePlayerControl(full, 'song-wall', { kind: 'island', index: 0 })).toBeNull();
         expect(placePlayerControl(full, 'sleep-timer', { kind: 'island', index: 0 })?.island[0]).toBe('sleep-timer');

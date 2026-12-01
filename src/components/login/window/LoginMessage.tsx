@@ -1,12 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AppWindow, ChevronDown, ExternalLink, ListChecks, Loader2, QrCode, Smartphone, User, type LucideIcon } from 'lucide-react';
+import { AppWindow, ChevronDown, ListChecks, Loader2, QrCode, Smartphone, User, type LucideIcon } from 'lucide-react';
 import type { LoginFailure } from '../../../types/loginFailure';
-import { buildLoginIssueUrl } from '../../../services/onlineMusic/login/loginDiagnosticReport';
 import type { OnlineProviderId } from '../../../types/onlineMusic';
 import { Button, CopyButton, Segmented } from '../../modal/settings/kit';
-import { openOutsideLink } from '../../../utils/system/outsideLink';
-import { copyText } from '../../../utils/system/clipboard';
 import { useKitReducedMotion } from '../../modal/settings/kit/motion';
 import type { LibraryLoginSelfCheckView } from '../../../library/core/account/useLibraryAccount';
 import { retryWaitEndsAt, secondsLeft } from '../../../library/core/account/accountRules';
@@ -195,9 +192,10 @@ const SelfCheckNote: React.FC<{ view: LibraryLoginSelfCheckView }> = ({ view }) 
     );
 };
 
-/** 详情：这一次失败的事实、自检的结论，复制诊断信息和去 GitHub 反馈，和隐私的那一句。 */
+/** 详情：这一次失败的事实、自检的结论，复制诊断信息，和隐私的那一句。 */
 export const LoginDetails: React.FC<LoginDetailsProps> = ({ providerId, providerLabel, failure, selfCheck, reportElsewhere, buildReport }) => {
     const { t } = useTranslation();
+    void providerId;
     const { facts } = failure;
     // 原始信息：平台的码、HTTP 状态、上游编号、主进程的代号、共用的错误代码，有哪样写哪样。
     const raw = [
@@ -215,13 +213,6 @@ export const LoginDetails: React.FC<LoginDetailsProps> = ({ providerId, provider
         [t('login.factRaw'), raw || '—'],
         [t('login.factTime'), new Date(failure.at).toLocaleTimeString([], { hour12: false })],
     ];
-    // 去反馈之前先把报告放进剪贴板：链接放不下完整报告时，在 issue 页直接粘贴。
-    const report = async () => {
-        const text = await buildReport().catch(() => '');
-        if (text) await copyText(text).catch(() => undefined);
-        void openOutsideLink(buildLoginIssueUrl({ providerId, report: text, pasteHint: t('home.qrDiagnosticsPasteHint') }));
-    };
-
     return (
         <div className="mt-4 border-t border-[var(--st-line)] pt-4">
             <dl className="grid select-text grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-0.5 rounded-lg bg-[var(--st-pv)] px-3 py-2.5 font-mono text-xs leading-5">
@@ -238,7 +229,6 @@ export const LoginDetails: React.FC<LoginDetailsProps> = ({ providerId, provider
                 <span className="min-w-0 flex-[1_1_100%] text-xs leading-[18px] text-[color:var(--st-t3)]">{t('home.qrDiagnosticsDisclosure')}</span>
                 <div className="ml-auto flex shrink-0 flex-wrap gap-2">
                     <CopyButton text={buildReport}>{t('home.qrDiagnosticsCopy')}</CopyButton>
-                    {!reportElsewhere && <Button icon={ExternalLink} onClick={() => void report()}>{t('home.qrDiagnosticsReport')}</Button>}
                 </div>
             </div>
         </div>

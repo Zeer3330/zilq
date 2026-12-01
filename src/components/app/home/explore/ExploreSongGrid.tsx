@@ -1,10 +1,12 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
-import { Heart, ListEnd, ListPlus, Play } from 'lucide-react';
+import { Download, Heart, ListEnd, ListPlus, Play } from 'lucide-react';
 import type { SongResult } from '../../../../types';
 import type { OmniExploreItem } from '../../../../types/onlineMusic';
 import { canOpenPlaylistPickerFor, openAddSongsToPlaylist } from '../../../../stores/useAddToPlaylistStore';
+import { useSongDownloadStore } from '../../../../stores/useSongDownloadStore';
+import { canDownloadSong } from '../../../../utils/songDownloadAvailability';
 import { useUnifiedSongLike } from '../../../../hooks/useUnifiedSongLike';
 import { pressUnifiedSongLike } from '../../../../services/songLike/unifiedSongLike';
 import { FOCUS_RING, Picture } from './ExploreParts';
@@ -31,6 +33,7 @@ const SongTile: React.FC<{
     const playing = usePlaying(item);
     // 和播放器红心同一个口径：平台收藏与 Folia「我喜欢的音乐」任一边点亮，这里就点亮。
     const liked = useUnifiedSongLike(song);
+    const openDownload = useSongDownloadStore(state => state.openDialog);
 
     return (
         <motion.div
@@ -59,7 +62,7 @@ const SongTile: React.FC<{
                 <span className="block truncate text-[13px] font-medium leading-snug">{face.title}</span>
                 {face.subtitle && <span className="mt-0.5 block truncate text-[11px] leading-snug text-[color:var(--ex-soft)]">{face.subtitle}</span>}
             </button>
-            {/* 指上去才浮出的一排操作：播放 → 下一首播放 → 加入歌单。红心不在这里，它在最右常驻。
+            {/* 指上去才浮出的一排操作：播放 → 下一首播放 → 加入歌单 → 下载。红心不在这里，它在最右常驻。
                 不要给这排按钮再垫渐变的覆盖层：卡片本身悬浮时只铺 3% 的底色。 */}
             <span className="pointer-events-none absolute inset-y-0 right-9 flex items-center gap-0.5 opacity-0 transition-opacity duration-200 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
                 <button
@@ -93,8 +96,20 @@ const SongTile: React.FC<{
                         <ListPlus size={15} strokeWidth={1.8} />
                     </button>
                 )}
+                {song && canDownloadSong(song) && (
+                    <button
+                        type="button"
+                        data-explore-action="download"
+                        onClick={() => openDownload(song)}
+                        title={t('options.playerControlSlotAction_download')}
+                        aria-label={t('options.playerControlSlotAction_download')}
+                        className={`grid h-7 w-7 place-items-center rounded-md text-[color:var(--ex-soft)] transition-colors hover:bg-[var(--ex-tint-strong)] hover:text-[color:var(--text-primary)] ${FOCUS_RING}`}
+                    >
+                        <Download size={15} strokeWidth={1.8} />
+                    </button>
+                )}
             </span>
-            {/* 常驻的收藏红心：收进 Folia「我喜欢的音乐」时填红。 */}
+            {/* 常驻的收藏心形：收进 Folia「我喜欢的音乐」时用当前色填充。 */}
             {song && (
                 <button
                     type="button"
@@ -102,7 +117,6 @@ const SongTile: React.FC<{
                     title={t(liked ? 'player.unlike' : 'player.like')}
                     aria-label={t(liked ? 'player.unlike' : 'player.like')}
                     aria-pressed={liked}
-                    style={liked ? { color: 'var(--ex-like)' } : undefined}
                     className={`grid h-7 w-7 shrink-0 place-items-center rounded-md transition-colors hover:bg-[var(--ex-tint-strong)] ${FOCUS_RING}`}
                 >
                     <Heart size={16} fill={liked ? 'currentColor' : 'none'} />

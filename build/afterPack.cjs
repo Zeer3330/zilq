@@ -103,11 +103,13 @@ async function pruneLibrespotBinaries(context) {
 
 exports.default = async (context) => {
   await verifyBundledLocales(context);
-  await verifyBundledMnn(context);
+  // 精简包不编 MNN、也不编 Apple Music 的 C# 伴侣程序（都要求本机的 Visual Studio Build Tools）。
+  const lite = process.env.FOLIA_LITE_BUILD === "1";
+  if (!lite) await verifyBundledMnn(context);
   await pruneLibrespotBinaries(context);
   // The Apple Music companion is in the package only when it carries that source (build/bundledSources.mjs).
   const { bundlesSource } = await import('./bundledSources.mjs');
-  const withAppleMusic = bundlesSource('appleMusic');
+  const withAppleMusic = bundlesSource('appleMusic') && !lite;
   if (context.electronPlatformName === 'win32' && withAppleMusic) {
     const { verifyWindowsCompanion } = require('../sources/appleMusic/native/windows/prepareBundle.cjs');
     await verifyWindowsCompanion(context.packager.getResourcesDir(context.appOutDir));

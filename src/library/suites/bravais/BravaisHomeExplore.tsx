@@ -21,7 +21,7 @@ import { projectExploreHeadings, projectExploreItems } from './bravaisExplorePro
 import type { BravaisHomeChrome } from './useBravaisHomeChrome';
 import { useBravaisHomeAccount } from './useBravaisHomeAccount';
 import { useBravaisLayerRegistration } from './useBravaisLayerRegistration';
-import { availableLocalTabLabel, onlineWallHint } from './bravaisEmptyWallHint';
+import { availableLocalEntryLabel, onlineWallHint } from './bravaisEmptyWallHint';
 
 // src/library/suites/bravais/BravaisHomeExplore.tsx
 // 探索页签（设计稿 §10.5 之外的第六个页签）：墙本身就是拼贴，所以不另画一面拼贴——探索页的条目直接铺在 bravais 的墙上，
@@ -198,7 +198,7 @@ const BravaisHomeExplore: React.FC<{
             account: accountSeam,
         },
     }), [accountSeam, chrome.onSelectOnlineSection, chrome.onSelectTab, chrome.onlineSections, chrome.scan, chrome.search, chrome.tabs, chrome.title, entries, online.providerLabel, status, t, tools]);
-    const localTab = availableLocalTabLabel(chrome.tabs);
+    const localTab = availableLocalEntryLabel(chrome.tabs);
     const { accountView, needsRelogin, providerLabel } = online;
     const wallHint = useMemo(
         () => onlineWallHint({ accountView, needsRelogin, providerLabel }, localTab, t),

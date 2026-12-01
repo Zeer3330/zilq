@@ -3,6 +3,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const mnn = require('../../electron/analysis/mnn.cjs');
+const { applyGpuPreference, createActiveGpuReader } = require('../../electron/gpuPreference.cjs');
 
 // dev/stemSplit/main.cjs
 // 全曲人声/伴奏分离的独立原型：用应用已有的 htdemucs（models/htdemucs-wgsl.bin）把一首歌整首分成
@@ -30,6 +31,10 @@ const weightsFile = path.join(repoRoot, 'models', 'htdemucs-wgsl.bin');
 const ffmpegCandidates = [path.join(repoRoot, 'build', 'ffmpeg', `${process.platform === 'win32' ? 'win' : process.platform === 'darwin' ? 'mac' : 'linux'}-${process.arch}`, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'), 'ffmpeg'];
 
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'folia-stem-split-userdata-')));
+// 主程序在 ready 前加 force_high_performance_gpu；这个原型也要走同一套，
+// 否则 Windows 上 Chromium 默认拿 DXGI 第一块卡（核显），分轨会慢一个数量级。
+const gpuPreference = applyGpuPreference({ app, store: { get: () => undefined } });
+const readActiveGpu = createActiveGpuReader(app);
 
 /** CPU 上的 htdemucs：线程数变了就重建（MNN 建图时定死线程数）。 */
 let cpu = null;
@@ -83,6 +88,7 @@ ipcMain.on('stem-log', (_event, line) => console.log(line));
 ipcMain.on('stem-done', (_event, code) => app.exit(code));
 
 app.whenReady().then(() => {
+    console.log(`[stemSplit] GPU 偏好 ${gpuPreference.preference}（${gpuPreference.source}），当前 ${readActiveGpu() ?? '未知'}`);
     const auto = Boolean(process.env.STEM_AUTO);
     const win = new BrowserWindow({
         show: !auto,

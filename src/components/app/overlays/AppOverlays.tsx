@@ -5,6 +5,8 @@ import DevDebugOverlay from '../../DevDebugOverlay';
 import MemoryMonitorWindow from '../../debug/MemoryMonitorWindow';
 import NowPlayingToast from './NowPlayingToast';
 import HifiSignalPathPanel from '../../hifi/HifiSignalPathPanel';
+import KaraokeStage from '../../../karaoke/KaraokeStage';
+import ImmersiveExitButton from './ImmersiveExitButton';
 import type { AppOverlaysModel } from './buildAppOverlaysModel';
 import { countRender } from '../../../dev/renderCount';
 import { useLatticeControlsStore } from '../../../stores/useLatticeControlsStore';
@@ -13,6 +15,7 @@ import { useBottomLayoutTracking } from '../../../hooks/useBottomLayoutTracking'
 import { useNowPlayingCardLayoutStore } from './now-playing-toast/nowPlayingCardLayoutStore';
 import { useTrackEndCountdownStore, withTrackEndCountdown } from './now-playing-toast/trackEndCountdownStore';
 import { useTransitionBorderCue } from './now-playing-toast/useTransitionBorderCue';
+import { useImmersivePlaybackStore } from '../../../stores/useImmersivePlaybackStore';
 
 // Centralized app-level overlay renderer so App.tsx does not mount leaf overlays directly.
 type AppOverlaysProps = {
@@ -27,6 +30,8 @@ const AppOverlays: React.FC<AppOverlaysProps> = ({ model }) => {
     useBottomLayoutTracking();
     const isCompact = useBottomDockStore(state => state.layout === 'compact');
     const isPositioningCard = useNowPlayingCardLayoutStore(state => state.isPositioning);
+    // 沉浸播放要的是干净的画面：播放条、「正在播放」卡片都得让开。
+    const isImmersive = useImmersivePlaybackStore(state => state.isImmersive);
     const { searchOverlay, debugOverlay, memoryMonitor } = model;
     // 模型里的 isNextUp 只算混音。普通曲末的倒计时每首歌翻两次，放在 App 里每翻一次整棵重渲染一遍，
     // 所以在这里读，合进卡片和胶囊拿到的 props；没在倒计时就原样传下去。
@@ -62,7 +67,13 @@ const AppOverlays: React.FC<AppOverlaysProps> = ({ model }) => {
 
             {floatingControls && showsCapsule && <FloatingPlayerControls {...floatingControls} />}
 
-            {nowPlayingToast && (!capsuleCarriesCard || isPositioningCard) && <NowPlayingToast {...nowPlayingToast} />}
+            {nowPlayingToast && !isImmersive && (!capsuleCarriesCard || isPositioningCard) && <NowPlayingToast {...nowPlayingToast} />}
+
+            {/* K 歌舞台侧窗：和播放页面板平级，切页签不会中断会话。沉浸播放时让开（它的按钮也是要藏的控件）。 */}
+            {model.karaokeStage && !isImmersive && <KaraokeStage {...model.karaokeStage} />}
+
+            {/* 沉浸播放的退出按钮：自己读 store，不占模型的字段。 */}
+            <ImmersiveExitButton />
 
             {/* The one HiFi signal-path sheet: the badge, the controls tab tile and the palette command open it through hifiPanelStore. */}
             <HifiSignalPathPanel />

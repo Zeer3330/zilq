@@ -159,6 +159,11 @@ export function buildUnifiedLocalSong({
     const displayAlbum = localSong.titleOrigin === 'import'
         ? localSong.importedMetadata.albumName
         : localSong.onlineMetadata?.album?.name || localSong.importedMetadata.albumName;
+    // 下载入库的歌记着线上原曲身份：红心按那首歌算，队列与播放仍按本地文件。
+    const online = localSong.onlineMetadata;
+    const likeIdentityRef = online?.source && online.songId
+        ? { kind: 'online' as const, providerId: online.source, mediaId: String(online.songId) }
+        : undefined;
 
     const unifiedSong: UnifiedSong = {
         id: getLocalSongId(localSong),
@@ -172,6 +177,7 @@ export function buildUnifiedLocalSong({
         isLocal: true,
         localRef: { songId: localSong.id },
         sourceRef: { kind: 'local', mediaId: localSong.id },
+        ...(likeIdentityRef ? { likeIdentityRef } : {}),
         playbackSourceRevision: buildLocalSourceRevision(localSong),
     };
 

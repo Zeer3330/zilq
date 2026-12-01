@@ -19,8 +19,10 @@ export type PlayerControlSlotActionId =
     | 'locate'
     | 'mark-moment'
     | 'add-to-playlist'
+    | 'download'
     | 'subtitles'
-    | 'lyric-style';
+    | 'lyric-style'
+    | 'karaoke';
 
 export const PLAYER_CONTROL_SLOT_ACTION_IDS: readonly PlayerControlSlotActionId[] = [
     'loop',
@@ -36,8 +38,10 @@ export const PLAYER_CONTROL_SLOT_ACTION_IDS: readonly PlayerControlSlotActionId[
     'locate',
     'mark-moment',
     'add-to-playlist',
+    'download',
     'subtitles',
     'lyric-style',
+    'karaoke',
 ];
 
 /** 默认保持改动前的样子：循环模式 + 歌词时间轴。 */
@@ -45,9 +49,9 @@ export const DEFAULT_PLAYER_CONTROL_SLOT_PRIMARY: PlayerControlSlotActionId = 'l
 export const DEFAULT_PLAYER_CONTROL_SLOT_SECONDARY: PlayerControlSlotActionId = 'lyrics-timeline';
 
 /** 浮岛最多放几个（不算最右那个固定的命令面板按钮）。 */
-export const CAPSULE_ISLAND_MAX = 8;
+export const CAPSULE_ISLAND_MAX = 9;
 
-/** 浮岛默认放的：改成用户自己摆之前，命令注册表里声明上浮岛的那七条，按原来的顺序。 */
+/** 浮岛默认放的：改成用户自己摆之前，命令注册表里声明上浮岛的那八条，按原来的顺序。 */
 export const DEFAULT_CAPSULE_ISLAND: readonly PlayerControlSlotActionId[] = [
     'volume',
     'like',
@@ -56,6 +60,9 @@ export const DEFAULT_CAPSULE_ISLAND: readonly PlayerControlSlotActionId[] = [
     'subtitles',
     'mark-moment',
     'lyric-style',
+    'download',
+    // K 歌是这一版新加的：默认摆进来，不用先到设置里找。
+    'karaoke',
 ];
 
 export const isPlayerControlSlotActionId = (value: unknown): value is PlayerControlSlotActionId => (

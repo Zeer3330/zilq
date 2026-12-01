@@ -18,7 +18,7 @@
         "vi": "LX Music Source"
       },
       "requires": ["search@1", "songs@1", "playback.audio@1", "lyrics@1", "catalog@1", "explore@1"],
-      "offByDefault": true,
+      "offByDefault": false,
       "enableNotice": {
         "zh-CN": "要自己导入洛雪「自定义源」脚本才能用。脚本是第三方代码，Folia 不提供也不审核，来源由你自己负责。",
         "en": "Needs an LX Music “custom source” script that you import yourself. The script is third-party code that Folia neither provides nor reviews; where it comes from is your responsibility.",

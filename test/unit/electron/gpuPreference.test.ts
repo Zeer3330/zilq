@@ -13,14 +13,16 @@ const {
     activeGpuName,
     applyGpuPreference,
     createActiveGpuReader,
+    defaultGpuPreference,
     gpuPreferenceSwitch,
     normalizeGpuPreference,
 } = require('../../../electron/gpuPreference.cjs') as {
     activeGpuName: (info: unknown) => string | null;
     applyGpuPreference: (input: { app: FakeApp; store: { get: (key: string) => unknown }; platform: string }) => { preference: string; source: string };
     createActiveGpuReader: (app: FakeApp) => () => Promise<string | null>;
+    defaultGpuPreference: (platform: string) => string;
     gpuPreferenceSwitch: (preference: unknown, platform: string) => string | null;
-    normalizeGpuPreference: (value: unknown) => string;
+    normalizeGpuPreference: (value: unknown, platform?: string) => string;
 };
 
 const fakeApp = (passed: string[] = [], getGPUInfo: FakeApp['getGPUInfo'] = async () => ({})) => {
@@ -38,11 +40,19 @@ const fakeApp = (passed: string[] = [], getGPUInfo: FakeApp['getGPUInfo'] = asyn
 const storeWith = (value: unknown) => ({ get: (key: string) => (key === 'GPU_PREFERENCE' ? value : undefined) });
 
 describe('gpuPreference', () => {
-    it('reads anything but the three choices as auto', () => {
-        expect(normalizeGpuPreference('high-performance')).toBe('high-performance');
-        expect(normalizeGpuPreference('low-power')).toBe('low-power');
-        expect(normalizeGpuPreference(undefined)).toBe('auto');
-        expect(normalizeGpuPreference('dgpu')).toBe('auto');
+    it('reads anything but the three choices as this platform\'s default', () => {
+        expect(normalizeGpuPreference('high-performance', 'win32')).toBe('high-performance');
+        expect(normalizeGpuPreference('low-power', 'win32')).toBe('low-power');
+        expect(normalizeGpuPreference(undefined, 'win32')).toBe('high-performance');
+        expect(normalizeGpuPreference('dgpu', 'win32')).toBe('high-performance');
+        expect(normalizeGpuPreference(undefined, 'darwin')).toBe('auto');
+        expect(normalizeGpuPreference('dgpu', 'linux')).toBe('auto');
+    });
+
+    it('starts a Windows profile that never chose on the high-performance adapter', () => {
+        expect(defaultGpuPreference('win32')).toBe('high-performance');
+        expect(defaultGpuPreference('darwin')).toBe('auto');
+        expect(defaultGpuPreference('linux')).toBe('auto');
     });
 
     it('maps a choice to a switch on Windows and to nothing elsewhere', () => {
@@ -60,11 +70,16 @@ describe('gpuPreference', () => {
         expect(appended).toEqual(['force_high_performance_gpu']);
     });
 
-    it('adds nothing for auto or an unknown stored value', () => {
-        const { app, appended } = fakeApp();
-        expect(applyGpuPreference({ app, store: storeWith('turbo'), platform: 'win32' }))
+    it('adds nothing when the choice is auto, and the Windows default when it is unknown', () => {
+        const auto = fakeApp();
+        expect(applyGpuPreference({ app: auto.app, store: storeWith('auto'), platform: 'win32' }))
             .toEqual({ preference: 'auto', source: 'setting' });
-        expect(appended).toEqual([]);
+        expect(auto.appended).toEqual([]);
+
+        const unknown = fakeApp();
+        expect(applyGpuPreference({ app: unknown.app, store: storeWith('turbo'), platform: 'win32' }))
+            .toEqual({ preference: 'high-performance', source: 'setting' });
+        expect(unknown.appended).toEqual(['force_high_performance_gpu']);
     });
 
     it('leaves macOS and Linux alone whatever is stored', () => {

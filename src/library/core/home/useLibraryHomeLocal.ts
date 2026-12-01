@@ -8,6 +8,7 @@ import {
     buildLocalHomeCards,
     buildLocalHomeGroups,
     localBatchSelectionType,
+    localSongsSectionGroup,
     localHomeSectionOfRow,
     LOCAL_HOME_SECTIONS,
     type LocalHomeRow,
@@ -20,7 +21,8 @@ import { useLocalCollectionCoverUrls } from '../collection/cover/useLocalCollect
 // src/library/core/home/useLibraryHomeLocal.ts
 // 本地页签的模型：三组条目（core/home/localHomeModel，曲库实体用宿主那份 catalog）、三个 section 的文案与卡片、
 // 当前 section 与它的批量类型；以及本地文件夹树（首页宿主持有的 core/directory/localDirectoryTrees.service，跟着曲库重读）。
-// 文件夹、专辑设了自定义封面的（core/collection/cover），分组与卡片带的是那张封面。Folia 聚合歌单的列表在 useLibraryHomeFolia。
+// 「单曲」那一组只有虚拟的「全部歌曲」：它打开的是一张曲目的集合页，不在这面墙上。
+// 文件夹、专辑设了自定义封面的（core/collection/cover），分组与卡片带的是那张封面。
 
 export type LibraryHomeLocalSection = {
     key: LocalHomeSectionKey;
@@ -38,28 +40,37 @@ export type LibraryHomeLocal = {
     batchSelectionType: LibraryDirectorySelectionType | null;
 };
 
+export const EMPTY_LOCAL_GROUPS: ReturnType<typeof buildLocalHomeGroups> = { folders: [], albums: [], artists: [] };
+
 export const useLibraryHomeLocal = ({
     localSongs,
     catalog,
     activeRow,
+    enabled = true,
 }: {
     localSongs: LocalSong[];
     /** 宿主的曲库实体快照（与应用其它地方同一份；没读好时按歌曲的原始标签分组）。 */
     catalog: LibraryLocalCatalogSnapshot;
     activeRow: number;
+    /**
+     * 要不要现在算这三组（文件夹 / 专辑 / 歌手，O(n) 加排序）。Zilq 只在本地三个分区上给 true：
+     * 歌单、标签两页不必为了它们把大曲库过一遍。缺省 true（TUI、Bravais 的老调用点不用改）。
+     */
+    enabled?: boolean;
 }): LibraryHomeLocal => {
     const { t } = useTranslation();
     const { ready, entities, assignments } = catalog;
-    const builtGroups = useMemo(() => buildLocalHomeGroups(
+    const builtGroups = useMemo(() => (enabled ? buildLocalHomeGroups(
         localSongs,
         t,
         ready ? { entities, assignments } : undefined,
         getLocalCoverAssetUrl,
-    ), [assignments, entities, localSongs, ready, t]);
+    ) : EMPTY_LOCAL_GROUPS), [assignments, enabled, entities, localSongs, ready, t]);
     // 自定义封面盖在自动封面上：分组本身照旧按歌推出来，换封面不必重新分组。
     const coverOverrides = useLocalCollectionCoverUrls();
     const groups = useMemo(() => ({
-        folders: applyLocalCollectionCoverOverrides(builtGroups.folders, coverOverrides),
+        // 单曲：文件夹那一组最前面的虚拟「全部歌曲」，打开集合时就是一张完整的曲目列表。
+        songs: localSongsSectionGroup(applyLocalCollectionCoverOverrides(builtGroups.folders, coverOverrides)),
         albums: applyLocalCollectionCoverOverrides(builtGroups.albums, coverOverrides),
         artists: builtGroups.artists,
     }), [builtGroups, coverOverrides]);

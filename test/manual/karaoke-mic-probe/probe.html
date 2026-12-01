@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>mic probe</title>
+<style>
+    body { background: #14131a; color: #d7d3e0; font: 13px/1.6 ui-sans-serif, system-ui; padding: 24px; }
+    pre { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<pre id="log">idle</pre>
+<script>
+    const log = (s) => { document.getElementById('log').textContent = s; };
+
+    // 采一段音频，返回逐帧 RMS/峰值（已被 track 内部的处理链处理过）
+    async function capture(constraints, seconds) {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: constraints });
+        const track = stream.getAudioTracks()[0];
+        const settings = track.getSettings();
+        const caps = track.getCapabilities ? track.getCapabilities() : {};
+
+        const ctx = new AudioContext();
+        await ctx.resume();
+        const src = ctx.createMediaStreamSource(stream);
+        const proc = ctx.createScriptProcessor(2048, 1, 1);
+        const sink = ctx.createGain();
+        sink.gain.value = 0; // 静音，避免把麦克风外放成回授
+        const frames = [];
+        let mutedEvents = 0;
+        track.addEventListener('mute', () => { mutedEvents += 1; });
+        proc.onaudioprocess = (e) => {
+            const d = e.inputBuffer.getChannelData(0);
+            let sum = 0, peak = 0;
+            for (let i = 0; i < d.length; i += 1) {
+                const v = d[i];
+                sum += v * v;
+                const a = Math.abs(v);
+                if (a > peak) peak = a;
+            }
+            frames.push([Math.sqrt(sum / d.length), peak]);
+        };
+        src.connect(proc);
+        proc.connect(sink);
+        sink.connect(ctx.destination);
+
+        await new Promise((r) => setTimeout(r, seconds * 1000 + 260));
+
+        proc.onaudioprocess = null;
+        src.disconnect();
+        proc.disconnect();
+        sink.disconnect();
+        const ctxSampleRate = ctx.sampleRate;
+        await ctx.close();
+        track.stop();
+        stream.getTracks().forEach((t) => t.stop());
+
+        return { settings, caps, frames, mutedEvents, sampleRate: ctxSampleRate, frameMs: (2048 / ctxSampleRate) * 1000 };
+    }
+
+    function summarize(run) {
+        const db = run.frames.map(([rms]) => (rms > 1e-7 ? 20 * Math.log10(rms) : -140));
+        const voiced = db.filter((v) => v > -60);
+        const sorted = [...db].sort((a, b) => a - b);
+        return {
+            n: run.frames.length,
+            meanDb: voiced.length ? voiced.reduce((a, b) => a + b, 0) / voiced.length : -140,
+            p95Db: sorted[Math.floor(sorted.length * 0.95)] ?? -140,
+            p05Db: sorted[Math.floor(sorted.length * 0.05)] ?? -140,
+            silenceRatio: db.filter((v) => v < -60).length / db.length,
+            mutedEvents: run.mutedEvents,
+        };
+    }
+
+    // 与基线的差异：用互相关对齐后逐帧比较电平
+    function compareTo(baseline, run) {
+        const toDb = (frames) => frames.map(([rms]) => (rms > 1e-7 ? 20 * Math.log10(rms) : -140));
+        const a = toDb(baseline.frames);
+        const b = toDb(run.frames);
+        let bestShift = 0, bestScore = -Infinity;
+        for (let shift = -60; shift <= 60; shift += 1) {
+            let score = 0, n = 0;
+            for (let i = 0; i < a.length; i += 1) {
+                const j = i + shift;
+                if (j < 0 || j >= b.length) continue;
+                if (a[i] < -60 && b[j] < -60) continue;
+                score += Math.min(a[i], b[j]) - Math.abs(a[i] - b[j]);
+                n += 1;
+            }
+            if (n > 20) {
+                score /= n;
+                if (score > bestScore) { bestScore = score; bestShift = shift; }
+            }
+        }
+        const diffs = [];
+        for (let i = 0; i < a.length; i += 1) {
+            const j = i + bestShift;
+            if (j < 0 || j >= b.length) continue;
+            if (a[i] < -55) continue; // 只统计有声段
+            diffs.push(b[j] - a[i]);
+        }
+        diffs.sort((x, y) => x - y);
+        const q = (p) => (diffs.length ? diffs[Math.floor(diffs.length * p)] : 0);
+        const eaten = diffs.filter((d) => d < -12).length / (diffs.length || 1);
+        const boosted = diffs.filter((d) => d > 6).length / (diffs.length || 1);
+        return {
+            shiftFrames: bestShift,
+            shiftMs: Math.round(bestShift * baseline.frameMs),
+            voicedFrames: diffs.length,
+            medianDeltaDb: Number(q(0.5).toFixed(2)),
+            p10DeltaDb: Number(q(0.1).toFixed(2)),
+            p90DeltaDb: Number(q(0.9).toFixed(2)),
+            eatenRatio: Number(eaten.toFixed(3)),
+            boostedRatio: Number(boosted.toFixed(3)),
+        };
+    }
+
+    // 带耳返回采的采集：mic 同时接采集和 destination，模拟外放耳返（AEC 参考 = 自己的人声）
+    async function captureWithMonitor(constraints, seconds, loopGain) {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: constraints });
+        const track = stream.getAudioTracks()[0];
+        const ctx = new AudioContext();
+        await ctx.resume();
+        const src = ctx.createMediaStreamSource(stream);
+        const proc = ctx.createScriptProcessor(1024, 1, 1);
+        const zero = ctx.createGain();
+        zero.gain.value = 0;
+        const loop = ctx.createGain();
+        loop.gain.value = loopGain;
+        const frames = [];
+        proc.onaudioprocess = (e) => {
+            const d = e.inputBuffer.getChannelData(0);
+            let sum = 0, peak = 0;
+            for (let i = 0; i < d.length; i += 1) {
+                const v = d[i];
+                sum += v * v;
+                const a = Math.abs(v);
+                if (a > peak) peak = a;
+            }
+            frames.push([Math.sqrt(sum / d.length), peak]);
+        };
+        src.connect(proc);
+        proc.connect(zero);
+        zero.connect(ctx.destination);
+        if (loopGain > 0) {
+            src.connect(loop);
+            loop.connect(ctx.destination);
+        }
+        await new Promise((r) => setTimeout(r, seconds * 1000 + 300));
+        proc.onaudioprocess = null;
+        src.disconnect();
+        proc.disconnect();
+        zero.disconnect();
+        loop.disconnect();
+        const frameMs = (1024 / ctx.sampleRate) * 1000;
+        await ctx.close();
+        stream.getTracks().forEach((t) => t.stop());
+        return { settings: track.getSettings(), frames, frameMs };
+    }
+
+    window.captureWithMonitor = captureWithMonitor;
+    window.capture = capture;
+    window.summarize = summarize;
+    window.compareTo = compareTo;
+    window.ready = true;
+    log('ready');
+</script>
+</body>
+</html>

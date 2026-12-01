@@ -43,6 +43,7 @@
         "done": "“{{name}}” dihapus"
     },
     "platformSwitch": {
-        "done": "Sekarang mencari di {{platform}}"
+        "done": "Sekarang mencari di {{platform}}",
+        "all": "Sekarang mencari di keempatnya sekaligus"
     }
 }

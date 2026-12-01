@@ -3,10 +3,12 @@ import type {
     AudioQualityPreference,
     OnlineExternalPlaybackProvider,
     OnlineMusicProvider,
+    OnlineMvProvider,
     OnlinePlaybackProvider,
     OnlineSearchProvider,
     ProviderAudioSource,
     ProviderItemKind,
+    ProviderMvItem,
     ProviderPlaybackRoute,
     ProviderSongAvailability,
 } from '@/types/onlineMusic';
@@ -14,6 +16,7 @@ import type {
     FoliumSourceAudioPlayback,
     FoliumSourceDef,
     FoliumSourceExternalPlayback,
+    FoliumSourceMv,
     FoliumSourceReports,
     FoliumSourceSearch,
     FoliumSourceSongs,
@@ -48,6 +51,49 @@ export const buildSearch = (kit: SourceAdapterKit, search: FoliumSourceSearch): 
         } : {}),
     };
 };
+
+/** An MV as the host's (`video.mv@1`); null for a row that is not one. */
+const mvItemOf = (value: unknown): ProviderMvItem | null => {
+    const entry = record(value);
+    if (!entry || typeof entry.id !== 'string' || typeof entry.title !== 'string') return null;
+    const durationMs = finite(entry.durationMs);
+    const playCount = finite(entry.playCount);
+    return {
+        id: entry.id,
+        title: entry.title,
+        artists: list(entry.artists).filter((name): name is string => typeof name === 'string'),
+        ...(typeof entry.coverUrl === 'string' && entry.coverUrl ? { coverUrl: entry.coverUrl } : {}),
+        ...(durationMs !== undefined ? { durationMs } : {}),
+        ...(playCount !== undefined ? { playCount } : {}),
+    };
+};
+
+/** `video.mv@1` as the host's `mv` member. */
+export const buildMv = (kit: SourceAdapterKit, mv: FoliumSourceMv): OnlineMvProvider => ({
+    searchMvs: async (query, limit, offset) => toHostPage(
+        await kit.run('searchMvs', () => mv.searchMvs(query, limit, offset)),
+        offset,
+        mvItemOf,
+    ),
+    getMvPlayUrl: async (id, quality) => {
+        const answer = await kit.run('getMvPlayUrl', () => mv.getMvPlayUrl(String(id), quality));
+        const entry = record(answer);
+        if (!entry || typeof entry.url !== 'string' || !entry.url) return null;
+        const headers = record(entry.headers);
+        const width = finite(entry.width);
+        const height = finite(entry.height);
+        return {
+            url: entry.url,
+            ...(headers ? {
+                headers: Object.fromEntries(
+                    Object.entries(headers).filter((pair): pair is [string, string] => typeof pair[1] === 'string'),
+                ),
+            } : {}),
+            ...(width !== undefined ? { width } : {}),
+            ...(height !== undefined ? { height } : {}),
+        };
+    },
+});
 
 /*
  * A song's availability as the host's. Rows ask it while they are drawn, and a source answers with a few

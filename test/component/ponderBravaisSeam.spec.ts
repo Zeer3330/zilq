@@ -83,14 +83,14 @@ test('三档：点标题收成书脊，「⋯ 更多」里折叠之后只剩侧�
     await expect(hidden.locator('[data-ponder-bravais-wall="closed"]')).toBeAttached();
 });
 
-test('首页：换到本地页签之后多出二级切换，直达入口换成本地的', async ({ mount, page }) => {
+test('首页：换到 Zilq 页签之后多出五个分区，直达入口换成它的', async ({ mount, page }) => {
     const stage = await openScene(page, mount as unknown as Mount, 'home-navigation');
-    const local = stage.locator('[data-ponder-surface-state="home-local"]');
-    await seekUntilShown(page, local);
-    await expect(local.locator('[data-ponder-bravais-sections]')).toBeVisible();
-    // 一级页签是组：Folia、当前在线音源、本地、Navidrome——本地是第 3 个（下标 2）。
-    await expect(local.locator('[data-ponder-bravais-tab="2"][data-active]')).toBeVisible();
-    await expect(local.locator('[data-ponder-bravais-tab][data-active]')).toHaveCount(1);
+    const zilq = stage.locator('[data-ponder-surface-state="home-zilq"]');
+    await seekUntilShown(page, zilq);
+    await expect(zilq.locator('[data-ponder-bravais-sections]')).toBeVisible();
+    // 一级页签是组：Folia（Zilq）、当前在线音源、Navidrome——Zilq 是第 1 个（下标 0）。
+    await expect(zilq.locator('[data-ponder-bravais-tab="0"][data-active]')).toBeVisible();
+    await expect(zilq.locator('[data-ponder-bravais-tab][data-active]')).toHaveCount(1);
     await expect(stage.locator('[data-ponder-surface-state="base"] [data-ponder-bravais-sections]')).toHaveCount(0);
 });
 

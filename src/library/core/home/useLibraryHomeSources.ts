@@ -10,7 +10,7 @@ import type {
     LibraryHomeTabView,
 } from './homeModel.contract';
 import type { LibraryAccountController } from '../account/account.contract';
-import { homeGroupOfTab, isOnlineHomeTab, resolveHomeGroups, resolveHomeOnlineSource, resolveHomeTabs, translateHomeTabs } from './homeSources';
+import { homeGroupOfTab, isOnlineHomeTab, resolveHomeGroups, resolveHomeOnlineSource, resolveHomeTabs, resolveLocalUnavailableReason, translateHomeMessage, translateHomeTabs } from './homeSources';
 import { resolveActiveProviderSummary } from '../account/accountRules';
 import { readOnlineProviderCapabilities, readOnlineProviderLabel } from './online/onlineHomeProvider.service';
 import { useSearchNavigationStore } from '../../../stores/useSearchNavigationStore';
@@ -44,12 +44,18 @@ export type LibraryHomeSources = {
     noOnlineSources: boolean;
     /** FM 卡上的当前模式（provider 不支持模式时为空）。 */
     personalFmModeLabel: string;
+    /**
+     * 本地曲库现在不可用（非 https、不支持 File System Access）时的原因，可用时为 undefined。
+     * 本地三个分区并进 Zilq 之后，这一条交给 Zilq 页把三项禁掉，不再整页禁用。
+     */
+    localUnavailableReason?: string;
 };
 
 export const useLibraryHomeSources = ({
     account,
     navidromeEnabled = false,
     folia = false,
+    localInZilq = false,
 }: {
     /** 在线账户 controller：当前平台与它的账户摘要来自快照（未变时身份稳定）。 */
     account: LibraryAccountController;
@@ -66,6 +72,11 @@ export const useLibraryHomeSources = ({
      * 存下的当前页是 Folia 时按在线组上次停的那一页显示（不改存下的值，换回有 Folia 的 suite 仍在 Folia）。
      */
     folia?: boolean;
+    /**
+     * 本地三个分区并进了 Folia（Zilq）页：不再有单独的「本地」页，存着的当前页是 local 时按 Folia 显示并改存成 folia。
+     * 网格与 Bravais 给 true；TUI 不给，仍按来源分开。
+     */
+    localInZilq?: boolean;
 }): LibraryHomeSources => {
     const { t } = useTranslation();
     const { storedTab, rememberedOnlineTab, setTab } = useSearchNavigationStore(useShallow(state => ({
@@ -73,7 +84,8 @@ export const useLibraryHomeSources = ({
         rememberedOnlineTab: state.homeOnlineTab,
         setTab: state.setHomeViewTab,
     })));
-    const tab = storedTab === 'folia' && !folia ? rememberedOnlineTab : storedTab;
+    const mergedTab = localInZilq && storedTab === 'local' ? 'folia' : storedTab;
+    const tab = mergedTab === 'folia' && !folia ? rememberedOnlineTab : mergedTab;
     const visibility = useHomeLayoutSettingsStore(useShallow(state => ({
         folia: folia && state.showHomeTabFolia,
         playlist: state.showHomeTabPlaylist,
@@ -81,6 +93,7 @@ export const useLibraryHomeSources = ({
         explore: state.showHomeTabExplore,
         albums: state.showHomeTabAlbums,
         local: state.showHomeTabLocal,
+        karaoke: state.showHomeTabKaraoke,
     })));
     // The FM card doubles as the mode readout: the card is the only place the current mode shows
     // up outside the player, and the picker can change it while this grid stays mounted.
@@ -109,13 +122,19 @@ export const useLibraryHomeSources = ({
         if (storedTab === 'explore' && !online.canUseExplore) setTab('playlist');
     }, [online.canUseExplore, setTab, storedTab]);
 
+    // 本地并进 Zilq 之后没有 local 这一页了：把存着的当前页改成 Folia，别的读者（F6 循环、命令面板）也拿到有效的 key。
+    useEffect(() => {
+        if (localInZilq && storedTab === 'local') setTab('folia');
+    }, [localInZilq, setTab, storedTab]);
+
     const localAvailability = getLocalLibraryAvailability();
     const tabs = useMemo(() => translateHomeTabs(resolveHomeTabs({
         visibility,
         navidromeEnabled,
         online,
         localAvailability: { supported: localAvailability.supported, reason: localAvailability.reason },
-    }), t), [localAvailability.reason, localAvailability.supported, navidromeEnabled, online, t, visibility]);
+        localInZilq,
+    }), t), [localAvailability.reason, localAvailability.supported, localInZilq, navidromeEnabled, online, t, visibility]);
 
     // 一个音源都没启用：在线组的名字是通用的词。启动时音源模组还在注册的那一会儿列表也是空的，等它们都有过机会
     // 注册（builtinSourcesSettled）再下这个结论，免得「没有启用音源」闪一下。
@@ -130,13 +149,16 @@ export const useLibraryHomeSources = ({
     const noSources = sourcesSettled && providers.length === 0;
     const onlineLabel = noSources ? t('home.onlineGroup') : online.providerLabel;
     const groups = useMemo(
-        () => resolveHomeGroups({ tabs, active: tab, onlineLabel, rememberedOnlineTab }),
-        [onlineLabel, rememberedOnlineTab, tab, tabs],
+        () => resolveHomeGroups({ tabs, active: tab, onlineLabel, rememberedOnlineTab, karaokeLabel: t('home.karaokeTab') }),
+        [onlineLabel, rememberedOnlineTab, tab, t, tabs],
     );
 
     const personalFmModeLabel = online.hasPersonalFmModes
         ? getPersonalFmSelectionLabel(personalFmSelection, (key, fallback) => t(key, fallback ?? ''), catalog)
         : '';
+    // 本地曲库不可用的原因（并进 Zilq 之后由那里的三个分区自己说）。
+    const localUnavailable = resolveLocalUnavailableReason({ supported: localAvailability.supported, reason: localAvailability.reason });
+    const localUnavailableReason = localUnavailable ? translateHomeMessage(t, localUnavailable) : undefined;
 
     return {
         tab,
@@ -148,5 +170,6 @@ export const useLibraryHomeSources = ({
         group: homeGroupOfTab(tab),
         noOnlineSources: noSources,
         personalFmModeLabel,
+        ...(localUnavailableReason ? { localUnavailableReason } : {}),
     };
 };

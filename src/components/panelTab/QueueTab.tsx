@@ -145,7 +145,6 @@ const QueueRow = ({
                     size="s"
                     label={liked ? labels.unlike : labels.like}
                     pressed={liked}
-                    style={liked ? { color: 'var(--pn-like)' } : undefined}
                     onClick={(event) => {
                         event.stopPropagation();
                         if (event.detail > 0) event.currentTarget.blur();

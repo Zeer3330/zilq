@@ -1,0 +1,155 @@
+/* src/components/app/scratchpad/downloads.css
+   速记簿「下载队列」页：任务一行一块，细横线分隔；进度条用墙上的点缀色。
+   左缘面板里撑满列表区，展开整页时收窄居中（这一页没有右侧的操作提示栏）。 */
+
+.scratchpad-downloads {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 10px;
+    padding: 0 14px 12px 18px;
+}
+
+.scratchpad-downloads-list {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.scratchpad-downloads-row {
+    position: relative;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 10px 12px 12px;
+    border: 1px solid var(--scratchpad-rule);
+    border-radius: 4px;
+}
+
+.scratchpad-downloads-row:hover,
+.scratchpad-downloads-row:focus-within { background: var(--scratchpad-raise); }
+
+.scratchpad-downloads-row[data-state='downloading'] { background: var(--scratchpad-raise); }
+.scratchpad-downloads-row[data-state='error'] { border-color: color-mix(in srgb, var(--scratchpad-mark-wall) 55%, transparent); }
+
+.scratchpad-downloads-head {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+}
+
+.scratchpad-downloads-name {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+    color: var(--scratchpad-text);
+    font-size: 12.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.scratchpad-downloads-action {
+    display: grid;
+    width: 22px;
+    height: 22px;
+    flex: none;
+    place-items: center;
+    border-radius: 999px;
+    color: var(--scratchpad-text-soft);
+}
+
+.scratchpad-downloads-action:hover,
+.scratchpad-downloads-action:focus-visible { background: var(--scratchpad-raise); color: var(--scratchpad-text); }
+.scratchpad-downloads-action svg { width: 13px; height: 13px; }
+
+.scratchpad-downloads-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    color: var(--scratchpad-text-soft);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
+.scratchpad-downloads-meta > :first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.scratchpad-downloads-track {
+    height: 3px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--scratchpad-rule);
+}
+
+.scratchpad-downloads-bar {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--scratchpad-mark-wall);
+}
+
+/* 完成后的行内动作：播放、下一首播放、加入歌单、红心。用速记簿其他页同一套方角图标钮，
+   和列表行一样只在悬停 / 键盘聚焦时露出，免得四颗按钮常驻压住窄面板。 */
+.scratchpad-downloads-actions {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding-left: 28px;
+    /* 左边渐隐，压住它盖住的歌名，和速记簿列表行的悬浮按钮同一套。 */
+    background: linear-gradient(to right, transparent, var(--scratchpad-raise) 28px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.14s ease;
+}
+
+.scratchpad-downloads-row:hover .scratchpad-downloads-actions,
+.scratchpad-downloads-row:focus-within .scratchpad-downloads-actions { opacity: 1; pointer-events: auto; }
+
+@media (hover: none) {
+    .scratchpad-downloads-actions { opacity: 1; pointer-events: auto; }
+}
+
+.scratchpad-downloads-actions .scratchpad-icon-button { width: 28px; height: 28px; }
+.scratchpad-downloads-actions .scratchpad-icon-button svg { width: 14px; height: 14px; }
+/* 速记簿其他页的红心是浮在行右侧的绝对定位；这里四颗按钮在一行里，改回普通流。 */
+.scratchpad-downloads-actions .scratchpad-like-button {
+    position: static;
+    top: auto;
+    right: auto;
+    translate: none;
+}
+
+.scratchpad-downloads-clear {
+    flex: none;
+    align-self: flex-start;
+    color: var(--scratchpad-text-soft);
+    font-size: 11px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.scratchpad-downloads-clear:hover { color: var(--scratchpad-text); }
+
+/* 展开整页：没有右侧的跳到栏与提示，内容收窄居中。 */
+.scratchpad-drawer.is-expanded .scratchpad-panel-page[data-page='downloads'] { grid-template-columns: minmax(0, 1fr); }
+
+.scratchpad-downloads.is-expanded {
+    width: min(760px, 100%);
+    margin: 0 auto;
+    padding-right: 18px;
+    padding-bottom: calc(24px + var(--scratchpad-safe-cards, 0px));
+}

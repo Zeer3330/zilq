@@ -9,6 +9,7 @@ import AddToPlaylistHost from './components/app/AddToPlaylistHost';
 import ScratchpadHost from './components/app/scratchpad/ScratchpadHost';
 import { SongNotePinHost } from './components/song-notes/SongNoteProgress';
 import { useScratchpadPlayback, useScratchpadQueuePort } from './components/app/scratchpad/useScratchpadPlayback';
+import { registerKaraokePlayPort } from './karaoke/karaokePlayPort';
 import { useCommandPalette } from './components/command-palette/useCommandPalette';
 import { useCommandPaletteContext } from './hooks/useCommandPaletteContext';
 import { useReducedMotionFor } from './hooks/useReducedMotionFor';
@@ -33,6 +34,9 @@ import { useMorphKeepsHost } from './components/collectionFlight';
 import { UserGuideModal } from './components/modal/UserGuideModal';
 import ReleaseNotesDialog from './components/modal/ReleaseNotesDialog';
 import LegacyModelsPrompt from './components/modal/LegacyModelsPrompt';
+import SongDownloadDialog from './components/modal/SongDownloadDialog';
+import { BatchDownloadResultDialog } from './components/modal/BatchDownloadResultDialog';
+import { BatchDownloadPanel } from './components/modal/BatchDownloadPanel';
 import { PlaybackEntryViewPrompt } from './components/modal/playback-entry-view/PlaybackEntryViewPrompt';
 import { useStartupExperienceGate } from './hooks/useStartupExperienceGate';
 import { useAppDialogsModel } from './components/app/dialogs/useAppDialogsModel';
@@ -72,15 +76,22 @@ import {
     createSearchResultCollection,
 } from './components/app/search/searchCollectionAdapters';
 import { usePlayerPanelModel } from './components/app/player-panel/usePlayerPanelModel';
+import { useKaraokeStore } from './karaoke/useKaraokeStore';
+import { seekKaraokeToTime } from './karaoke/seekToLyric';
 import { createQueueMutations } from './components/app/player-panel/createQueueMutations';
 import { Album, Artist, LyricData, Theme, PlayerState, SongResult, ReplayGainMode, StatusMessage, PlaybackContext, StageLoopMode, UnifiedSong } from './types';
 import type { LocalSong } from './types';
 import { getLocalSongArrayBuffer } from './services/localMusicService';
 import { registerLocalTrackFileReader } from './services/analysis/trackAudio';
 import { registerExplorePlayback } from './services/playback/explorePlayback';
-import type { MediaId } from './types/onlineMusic';
+import type { AudioQualityPreference, MediaId } from './types/onlineMusic';
 import { resolveSongCatalogRef } from './services/onlineMusic/catalogRefs';
 import { omni } from './services/onlineMusic/omni';
+import { CARRIER_ATTEMPTS, resolveSongCarrier } from './services/onlineMusic/songCarrier';
+import { forgetTriedCarriers, rememberCarrierTried } from './services/onlineMusic/carrierTried';
+import { carrierMayHelp } from './services/onlineMusic/failure/onlineFailureCase';
+import type { OnlineFailure } from './services/onlineMusic/failure/onlineFailureCase';
+import { onlineFailureToast } from './components/app/playback/source/onlineFailureToast';
 import { consumeProgrammaticPause, playbackFade } from './services/playbackFade';
 import { getSongAlbumLabel, getSongArtistLabel, getSongCoverUrl } from './services/onlineMusic/songMetadata';
 import { isNavidromeEnabled } from './services/navidromeService';
@@ -152,7 +163,15 @@ import { useShallow } from 'zustand/react/shallow';
 import { clampMediaVolume, toSafeRemoteUrl } from './utils/appPlaybackHelpers';
 import { shownLoopMode } from './utils/loopMode';
 import { hasLoopedToStart } from './services/playedTrackCache';
-import { getOnlineProviderIdForSong, isLocalPlaybackSong, isNavidromePlaybackSong, isStagePlaybackSong } from './utils/appPlaybackGuards';
+import {
+    getAudioCarrier,
+    getOnlineProviderIdForSong,
+    isLocalPlaybackSong,
+    isNavidromePlaybackSong,
+    isSamePlaybackSong,
+    isStagePlaybackSong,
+    replacePlaybackSongWhereQueued,
+} from './utils/appPlaybackGuards';
 import { writeLyricOffset } from './utils/lyrics/lyricOffsetMemory';
 import { FALLBACK_AI_DUAL_THEME } from './services/themeSanitizer';
 import { BASE_DUAL_THEME, DAYLIGHT_THEME, DEFAULT_THEME } from './services/baseThemes';
@@ -164,6 +183,7 @@ import type { PlayerChromeVisibilityMode } from './types/remoteControl';
 import { setStatusMessage as setStatusMsg, useStatusMessage } from './stores/useStatusMessageStore';
 import { selectVisualizerSettingsSnapshot, useVisualizerSettingsStore } from './stores/useVisualizerSettingsStore';
 import { selectLyricSettingsSnapshot, useLyricSettingsStore } from './stores/useLyricSettingsStore';
+import { useSongDownloadStore } from './stores/useSongDownloadStore';
 import { selectTypographySettingsSnapshot, useTypographySettingsStore } from './stores/useTypographySettingsStore';
 import { selectPlayerChromeSettingsSnapshot, usePlayerChromeSettingsStore } from './stores/usePlayerChromeSettingsStore';
 import { selectThemeSettingsSnapshot, useThemeSettingsStore } from './stores/useThemeSettingsStore';
@@ -175,6 +195,7 @@ import { selectAudioSettingsSnapshot, useAudioSettingsStore } from './stores/use
 import { useSettingsModalStore } from './stores/useSettingsModalStore';
 import { audioBands, audioPower, bass, currentTime, lowMid, lyricCurrentTime, mid, spectrum, treble, vocal } from './stores/motionSignals';
 import { useAppChromeStore } from './stores/useAppChromeStore';
+import { useImmersivePlaybackStore } from './stores/useImmersivePlaybackStore';
 import { useAppViewStore } from './stores/useAppViewStore';
 import { endLoadingToPlay, selectDisplayCoverUrl, selectDisplayDuration, selectDisplayLyrics, selectDisplayPlayerState, selectDisplaySong, selectIsShowingTail, usePlaybackStore } from './stores/usePlaybackStore';
 import { askForSong, showSong } from './components/app/playback/currentSong';
@@ -191,6 +212,7 @@ import { useVisualizerRendererModel } from './components/visualizer/useVisualize
 import { useVisualizerTunings } from './components/visualizer/useVisualizerTunings';
 import { usePlaybackRuntimeRefs } from './components/app/playback/usePlaybackRuntimeRefs';
 import { useElectronWindowChrome } from './hooks/useElectronWindowChrome';
+import { useImmersivePlaybackController } from './components/app/playback/useImmersivePlaybackController';
 import { runTransportButtonAction, useTransportCommandRefs } from './components/app/playback/bridges/useTransportCommandRefs';
 import { useAccountReads } from './hooks/useAccountReads';
 import { useAudioOutputDevice } from './hooks/useAudioOutputDevice';
@@ -329,6 +351,9 @@ export default function App() {
         window.electron?.setAutomixEnabled?.(automixEnabled && transitionMode === 'automix');
     }, [automixEnabled, transitionMode]);
 
+    // 歌曲下载：挂一次主进程进度订阅，弹窗和进度条由 SongDownloadDialog 画。
+    useEffect(() => useSongDownloadStore.getState().subscribe(), []);
+
     const startupExperience = useStartupExperienceGate();
 
     useEffect(() => initializeSyncCoordinator(), []);
@@ -391,10 +416,19 @@ export default function App() {
         volumePreviewFrameRef,
         pendingVolumePreviewRef,
         pendingResumeTimeRef,
+        qualitySwitchFreezeUntilRef,
         onlinePlaybackRecoveryRef,
         lastAudioRecoverySourceRef,
         currentOnlineAudioUrlFetchedAtRef,
     } = usePlaybackRuntimeRefs();
+
+    // A quality switch swaps the deck's src while the song keeps sounding. Until the deck reports
+    // its metadata at the saved position, its clock events describe the NEW (unseeked) audio and
+    // must not overwrite the visible time the lyric animation reads.
+    const clockFrozenForQualitySwitch = useCallback(
+        () => Date.now() < qualitySwitchFreezeUntilRef.current,
+        [qualitySwitchFreezeUntilRef],
+    );
     // The automix decks are set up much further down, but a few reset paths declared above here
     // need to be able to stop a transition, and queue navigation needs the track being SHOWN. A ref
     // keeps both reachable without reordering them; it is reassigned on every render, so the
@@ -402,6 +436,9 @@ export default function App() {
     const automixRef = useRef<{
         abortTransition: () => void;
         transitionDisplay: { song: SongResult | null } | null;
+        // Declared further down by useAutomixDecks; a ref because the quality page's handler is
+        // built before the decks exist, and reading it at click time always gets the live method.
+        runQualitySwap: (src: string) => Promise<boolean>;
     } | null>(null);
     const queueScrollRef = useRef<HTMLDivElement>(null);
     // Buffer progress debug helper. Uncomment this ref, the reset effect below,
@@ -648,13 +685,107 @@ export default function App() {
         blobUrlRef,
         shouldAutoPlayRef: shouldAutoPlay,
         pendingResumeTimeRef,
+        qualitySwitchFreezeUntilRef,
         onlinePlaybackRecoveryRef,
         lastAudioRecoverySourceRef,
         currentOnlineAudioUrlFetchedAtRef,
         persistLastPlaybackCache,
         onlineAudioUrlTtlMs: ONLINE_AUDIO_URL_TTL_MS,
         onlineAudioUrlRefreshBufferMs: ONLINE_AUDIO_URL_REFRESH_BUFFER_MS,
-    }), [audioQuality, audioSrc, audioRef, blobUrlRef, currentOnlineAudioUrlFetchedAtRef, currentSong, lastAudioRecoverySourceRef, onlinePlaybackRecoveryRef, pendingResumeTimeRef, persistLastPlaybackCache, setAudioSrc, setCurrentSong, setPlayQueue, shouldAutoPlay]);
+    }), [audioQuality, audioSrc, audioRef, blobUrlRef, currentOnlineAudioUrlFetchedAtRef, currentSong, lastAudioRecoverySourceRef, onlinePlaybackRecoveryRef, pendingResumeTimeRef, qualitySwitchFreezeUntilRef, persistLastPlaybackCache, setAudioSrc, setCurrentSong, setPlayQueue, shouldAutoPlay]);
+
+    // 音质页换档：所有在线歌都立即生效——存偏好 + 用新档重新取址、保留当前进度续播。
+    // 走 recovery 而不是重新 playSong，是为了不把歌从头放、也不动队列/身份/红心。
+    // 洛雪出声时走的也是这一条（它的档位同样由 audioQuality 决定），区别只在音质页显示哪几档。
+    //
+    // 返回实际落到的那一档（音源可能只给到更低的一档），音质页据此点亮；没换成回 null。
+    const onOnlineQualityChange = useCallback(async (quality: AudioQualityPreference): Promise<AudioQualityPreference | null> => {
+        useAudioSettingsStore.getState().setAudioQuality(quality);
+        const song = usePlaybackStore.getState().currentSong;
+        const songProviderId = getOnlineProviderIdForSong(song);
+        if (!song || !songProviderId || isLocalPlaybackSong(song) || isNavidromePlaybackSong(song) || isStagePlaybackSong(song)) {
+            return null;
+        }
+        // 音源自己的播放器出声（Soloist 那类）：音质在它那边设，这里只存偏好。
+        if (omni.canPlayExternally(song)) return null;
+        // 切档期间旧音频继续播，进度在往后走：不传 resumeAt，让 recovery 在取址成功之后再读实时位置。
+        // 若在这里读一次就带过去，续播会跳回点击那一刻，听着像倒退。
+        //
+        // 关键：autoplay 不能读 shouldAutoPlay —— 稳定播放时它已被 onPlaying 消费成 false（见
+        // renderAudioDeck 的 onPlaying），拿它当 autoplay 会让 recovery 成功后把 intent 又写回 false，
+        // 新 src 落地时音桥的 effect 就不调 play()，于是「显示播放中却没声音、要点一下才响」。
+        // 切档本就发生在旧音频正在出声时，按 audio 元素的真实状态判断才对得上。
+        const wasSounding = () => {
+            const audio = audioRef.current;
+            return Boolean(audio && !audio.paused && !audio.ended);
+        };
+        const switchAt = (songOverride?: typeof song) => recoverOnlinePlaybackSource({
+            failedSrc: null,
+            autoplay: wasSounding(),
+            // 取址这几秒里用户可能按了暂停：实时读元素状态，别用点击那一刻的快照把暂停覆盖回播放。
+            shouldAutoplay: wasSounding,
+            force: true,
+            // 切档必须回源：媒体缓存即使按档分键，切档时也可能命中「同曲同档的旧副本」，
+            // 于是音源根本没被调用，实际档位停在旧档——音质页读它就弹回，
+            // 双 deck 也因为拿不到新档地址/旧 src 相同而拒绝无缝交接。
+            // 阶段 2 的双 deck 已经把回源等待吸收在后台旧 deck 里（缓冲好了才淡入），
+            // 所以这里可以放心 bypass：要的是「真的换到新档」，而不是省那一次取址。
+            bypassMediaCache: true,
+            audioQualityOverride: quality,
+            ...(songOverride ? { songOverride } : {}),
+            freezeClockOnSwap: true,
+            // Prefer the seamless handover: the new address is buffered on the idle deck and faded
+            // in at the same position, so the sounding deck is never reloaded. A refusal (no Web
+            // Audio graph, a blend in flight, a failed buffer) falls through to the phase-1 seek.
+            onQualitySwapReady: (src) => automixRef.current?.runQualitySwap(src) ?? Promise.resolve(false),
+        });
+        const result = await switchAt(song);
+        if (result.recovered) {
+            forgetTriedCarriers(song);
+            return result.level ?? omni.resolveAudioQuality(songProviderId, quality);
+        }
+        if (result.stale) return null;
+        // 这一档在这首歌上取不到。如果是「这首歌在这个音源上放不了」（没版权、要买、限区、没音频），
+        // 换载体再要一次同一档：歌还是那首，只是声音从别家出。
+        // 这家也不行时接着问下一家（最多 CARRIER_ATTEMPTS 家）：以前这里是「一次不成就放弃」，
+        // 而「给得出对应歌但放不出来」在载体里很常见，换一家往往就成了。失败的那家记进共用的
+        // carrierTried，所以下一次点同一个档也不会又撞回它。
+        const failure = result.failure;
+        if (failure && carrierMayHelp(failure)) {
+            const currentCarrier = getAudioCarrier(song);
+            const currentCarrierProviderId = currentCarrier ? getOnlineProviderIdForSong(currentCarrier) : null;
+            const never = currentCarrierProviderId ? [currentCarrierProviderId] : [];
+            let lastFailure: OnlineFailure = failure;
+            for (let attempt = 0; attempt < CARRIER_ATTEMPTS; attempt += 1) {
+                const carrier = await resolveSongCarrier(song, { exclude: never }).catch((error: unknown) => {
+                    console.warn('[App] Could not resolve a carrier for the quality switch:', error);
+                    return null;
+                });
+                if (!carrier) break;
+                console.log(`[App] "${song.name}" switches quality on ${carrier.sourceId} instead`);
+                const retried = await switchAt(carrier.song);
+                if (retried.recovered) {
+                    // 载体落地才写进当前歌：没换成时这首歌还是原来的样子，下一次播放不会白等这家。
+                    setCurrentSong(prev => (prev && isSamePlaybackSong(prev, song) ? carrier.song : prev));
+                    const liveQueue = usePlaybackStore.getState().playQueue;
+                    const carriedQueue = replacePlaybackSongWhereQueued(liveQueue, carrier.song);
+                    if (carriedQueue) setPlayQueue(carriedQueue);
+                    forgetTriedCarriers(carrier.song);
+                    const carrierProviderId = getOnlineProviderIdForSong(carrier.song) ?? songProviderId;
+                    return retried.level ?? omni.resolveAudioQuality(carrierProviderId, quality);
+                }
+                if (retried.stale) return null;
+                rememberCarrierTried(song, carrier.sourceId);
+                lastFailure = retried.failure ?? lastFailure;
+            }
+            // 载体全都没成：说的是「这首歌为什么出不了这一档」。
+            setStatusMsg(onlineFailureToast(lastFailure, t));
+            return null;
+        }
+        // 换不了（或换载体也没成）：如实说这首歌出不了这一档，旧档继续放，偏好留着等下一首。
+        if (failure) setStatusMsg(onlineFailureToast(failure, t));
+        return null;
+    }, [audioRef, recoverOnlinePlaybackSource, setCurrentSong, setPlayQueue, t]);
 
     const getCoverUrl = useMemo(
         () => createCoverUrlResolver(cachedCoverUrl, currentSong),
@@ -1059,6 +1190,10 @@ export default function App() {
         getDisplaySong,
         endHeldTransition,
     });
+
+    // K 歌导航页只认这个口：先把歌交给播放器，再由 karaokePlayPort 进会话。
+    useEffect(() => registerKaraokePlayPort(song => playSong(song)), [playSong]);
+
     const handleSearchResultArtistOpen = useCallback(async (
         track: UnifiedSong,
         artistName: string,
@@ -1269,6 +1404,19 @@ export default function App() {
     }, []);
 
     /**
+     * 底栏的麦克风按钮：开/关独立的 K 歌舞台侧窗。它不再碰 UnifiedPanel 的页签，
+     * 所以在别页开着面板、或切走面板，都不会中断一场演唱。
+     */
+    const toggleKaraokePanel = useCallback(() => {
+        const karaoke = useKaraokeStore.getState();
+        if (karaoke.karaokeActive) karaoke.exitKaraoke();
+        else {
+            if (useAppViewStore.getState().view !== 'player') navigateToPlayer();
+            karaoke.enterKaraoke();
+        }
+    }, [navigateToPlayer]);
+
+    /**
      * The queue track a plain track-end would advance to, or null when nothing resolvable.
      * Mirrors handleNextTrack's index rules so the preview is always the track that will actually play.
      */
@@ -1359,6 +1507,8 @@ export default function App() {
         getTargetPlaybackVolume,
         getCoverUrl,
         isTransitionAudible: automix.isTransitionAudible,
+        isQualitySwapHandoff: automix.isQualitySwapHandoff,
+        activeDeckId: automix.activeDeck,
     });
 
     const handleTranscodeFallback = useTranscodeFallback({
@@ -1629,7 +1779,10 @@ export default function App() {
     const playbackRoute = usePlaybackStore(state => state.playbackRoute);
     const hasHifiTrack = useHifiTrackStore(state => state.current !== null);
 
+    const isImmersive = useImmersivePlaybackStore(state => state.isImmersive);
     useElectronWindowChrome();
+    // 沉浸播放：全屏、收起面板、Esc 退出与鼠标唤回都在这里
+    useImmersivePlaybackController();
     const {
         isPlayerView,
         shouldPauseVisualizerBackground,
@@ -1642,7 +1795,8 @@ export default function App() {
         disableHomeDynamicBackground,
         hidePlayerProgressBar,
         hidePlayerTranslationSubtitle,
-        hidePlayerRightPanelButton,
+        // 沉浸播放时面板按钮一起收起来，画面上只剩歌词和 MV
+        hidePlayerRightPanelButton: hidePlayerRightPanelButton || isImmersive,
         isNowPlayingControlDisabled,
         activePlaybackContext,
         stageActiveEntryKind,
@@ -1663,6 +1817,7 @@ export default function App() {
         hidePlayerRightPanelButton,
         hidePlayerTranslationSubtitle,
         isNowPlayingControlDisabled,
+        isImmersive,
         playbackRoute,
         stageActiveEntryKind,
     ]);
@@ -2086,6 +2241,15 @@ export default function App() {
         }
     }, [publishStagePlayerPlaybackUpdate]);
 
+    /** 进度条手动跳转：K 歌时对齐到该句首字前 3 秒，并截断播放头之后的人声录音。 */
+    const seekForKaraoke = useCallback((time: number) => {
+        if (!useKaraokeStore.getState().karaokeActive) {
+            seekMainAudio(time);
+            return;
+        }
+        seekKaraokeToTime(usePlaybackStore.getState().lyrics?.lines ?? [], time, seekMainAudio);
+    }, [seekMainAudio]);
+
     const handleMonetLyricLineSeek = useCallback((lyricTimeSec: number) => {
         if (isNowPlayingControlDisabled) {
             return;
@@ -2319,6 +2483,7 @@ export default function App() {
         moveQueueSongToNext,
         saveCurrentQueueAsPlaylist,
         accountController,
+        onOnlineQualityChange,
         handleSyncData: handleActiveProviderSyncData,
         isSyncing: isProviderSyncing,
         handleToggleDaylight: toggleDaylightMode,
@@ -2353,7 +2518,10 @@ export default function App() {
         navigateToPlayer,
         navigateFromPlayerCapsule,
         shouldHidePlayerProgressBar,
-        onSeekMainAudio: seekMainAudio,
+        // K 歌会话里进度条的 seek 要顺带对齐歌词与录音时间轴（见 seekForKaraoke）。
+        onSeekMainAudio: seekForKaraoke,
+        // K 歌舞台点歌词时已经算出「首字前 3 秒」，这里要直接落播放头，不能再对齐一次。
+        onSeekRaw: seekMainAudio,
         onStagePlayerSeek: publishStagePlayerPlaybackUpdate,
         isNowPlayingStageActive,
         handlePrevTrack,
@@ -2367,6 +2535,9 @@ export default function App() {
         stageIsNextUp,
         stageTrackPillOnScreen,
         openSongCardPanel,
+        toggleKaraokePanel,
+        pausePlayback,
+        resumePlayback,
     });
     const settingsDialog = useSettingsDialogModel({
         themeController,
@@ -2515,14 +2686,16 @@ export default function App() {
                 // The same split onTimeUpdate, onSeeked and onLoadedMetadata all make, and the two
                 // handlers that were missing it: while the picture is held this deck is the track
                 // ARRIVING, so its position belongs to a song whose title nobody can see yet.
-                if (!isShowingTail) currentTime.set(e.currentTarget.currentTime);
+                // A quality switch is the other exception: until the deck is seeked back to the
+                // saved position, its clock is the unseeked new source and must not move the lyric.
+                if (!isShowingTail && !clockFrozenForQualitySwitch()) currentTime.set(e.currentTarget.currentTime);
                 setPlayerState(PlayerState.PLAYING);
             }}
             onPlaying={(e) => {
                 if (isHifiRoute()) return;
                 if (!automix.isActiveDeck(e.currentTarget)) return;
                 shouldAutoPlay.current = false;
-                if (!isShowingTail) currentTime.set(e.currentTarget.currentTime);
+                if (!isShowingTail && !clockFrozenForQualitySwitch()) currentTime.set(e.currentTarget.currentTime);
                 setupAudioAnalyzer();
                 playbackAutoSkipCountRef.current = 0;
                 // The source plays, so a later TTL refresh of the same media is legitimate again.
@@ -2563,7 +2736,9 @@ export default function App() {
                 // the title of yet, and left on it the bar jumps to zero the moment a blend arms.
                 // Only two decks exist and both render this handler, so "not active" is the tail.
                 if (isShowingTail ? !isActive : isActive) {
-                    if (!audioElement.paused && !audioElement.ended) currentTime.set(audioElement.currentTime);
+                    if (!audioElement.paused && !audioElement.ended && !clockFrozenForQualitySwitch()) {
+                        currentTime.set(audioElement.currentTime);
+                    }
                 }
                 // Everything below stays on the active deck whatever the picture is doing: player
                 // state describes what the app is playing, and the transition check has to read
@@ -2606,6 +2781,9 @@ export default function App() {
                 // on it has to be reflected from.
                 const isActive = automix.isActiveDeck(e.currentTarget);
                 if (isShowingTail ? !isActive : isActive) currentTime.set(e.currentTarget.currentTime);
+                // The seek back to the saved position is the end of a quality switch's src swap:
+                // from here the deck's clock describes the song the listener is hearing again.
+                qualitySwitchFreezeUntilRef.current = 0;
             }}
             // Buffer progress debug helper. Uncomment to inspect how much of
             // the current source the browser has actually buffered.
@@ -2680,13 +2858,20 @@ export default function App() {
                     audioElement.currentTime = nextTime;
                     currentTime.set(nextTime);
                     pendingResumeTimeRef.current = null;
+                    // The deck is now at the saved position: the visible clock is correct again.
+                    // Release the quality-switch hold here (and again on `seeked`, whichever comes
+                    // first) so a song that starts at 0 - where no seek event follows - is not held.
+                    qualitySwitchFreezeUntilRef.current = 0;
                     return;
                 }
 
                 currentTime.set(0); // Ensure currentTime is reset when new audio loads
+                qualitySwitchFreezeUntilRef.current = 0;
             }}
             onError={(e) => {
                 if (isHifiRoute()) return;
+                // A swapped-in address that fails has no `loadedmetadata` to release the hold.
+                qualitySwitchFreezeUntilRef.current = 0;
                 const audioElement = e.currentTarget;
                 const isActiveDeck = automix.isActiveDeck(audioElement);
                 const reportedDuration = Number.isFinite(audioElement.duration) && audioElement.duration > 0
@@ -2869,7 +3054,7 @@ export default function App() {
                                     void playSong(song, queue, asFm, { shouldNavigateToPlayer: false });
                                 }}
                                 onTogglePlayback={togglePlay}
-                                onSeek={seekMainAudio}
+                                onSeek={seekForKaraoke}
                                 // For a wall opened from the explore tab: the page that tab shows, named as
                                 // Grid3D names it, and a card's page opened as the tab opens it.
                                 exploreProviderId={activeProviderId}
@@ -2939,6 +3124,10 @@ export default function App() {
 
             {/* 旧版 automix 模型留在用户自选目录里时，问一次要不要删；没有就什么都不画。 */}
             <LegacyModelsPrompt isDaylight={isDaylight} />
+            <SongDownloadDialog isDaylight={isDaylight} />
+            {/* 批量下载跑着时的常驻面板（进度 + 暂停 / 继续 / 停止），跑完换成结果弹窗。 */}
+            <BatchDownloadPanel isDaylight={isDaylight} />
+            <BatchDownloadResultDialog isDaylight={isDaylight} />
 
             {/* 思索教程。常驻的只有悬停探测和提示胶囊；教程层自己走 React.lazy，
                 animejs 不进 bootstrap chunk。 */}

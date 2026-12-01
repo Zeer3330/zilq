@@ -28,3 +28,23 @@ export const VOCAL_ENVELOPE_PREFIX = 'vocal_envelope_v1_';
 
 /** Whether `key` is a track's stored vocal envelope. */
 export const isVocalEnvelopeKey = (key: string): boolean => key.startsWith(VOCAL_ENVELOPE_PREFIX);
+
+/** K 歌从人声轨反推的引导音高（karaoke/guidePitchRun.ts），同一趟分轨读出来，按版本存。
+ *  v4：帧级八度修复 + 逐帧人声 RMS，单 reader，分析最快；v5/v6 的多 reader 与帧级 Viterbi 已撤回。 */
+export const KARAOKE_GUIDE_PREFIX = 'karaoke_guide_v4_';
+
+/** 旧版本的引导音高缓存：仍然算「分析缓存」，清理时一起删，只是不再读。 */
+const LEGACY_KARAOKE_GUIDE_PREFIXES = ['karaoke_guide_v2_', 'karaoke_guide_v3_', 'karaoke_guide_v5_', 'karaoke_guide_v6_'];
+
+/** 换缓存版本时，旧 guide 仍可在新分析跑完前兜住画面。 */
+export const legacyKaraokeGuideKeys = (key: string): string[] =>
+    LEGACY_KARAOKE_GUIDE_PREFIXES.map(prefix => `${prefix}${key}`);
+
+export const isKaraokeGuideKey = (key: string): boolean => key.startsWith(KARAOKE_GUIDE_PREFIX)
+    || LEGACY_KARAOKE_GUIDE_PREFIXES.some(prefix => key.startsWith(prefix));
+
+/** K 歌逐字对齐的音符谱（karaoke/noteScoreRun.ts）：由引导音高 + 歌词算出来，按曲目缓存。 */
+export const KARAOKE_NOTES_PREFIX = 'karaoke_notes_v1_';
+
+/** Whether `key` is a track's stored karaoke note score. */
+export const isKaraokeNoteScoreKey = (key: string): boolean => key.startsWith(KARAOKE_NOTES_PREFIX);

@@ -43,6 +43,7 @@
         "done": "已移除「{{name}}」"
     },
     "platformSwitch": {
-        "done": "现在搜{{platform}}"
+        "done": "现在搜{{platform}}",
+        "all": "现在四家一起搜"
     }
 }

@@ -15,9 +15,27 @@ const SWITCHES = {
   'low-power': 'force_low_power_gpu',
 };
 
-/** A stored value read as one of the three choices; anything else is 'auto'. */
-function normalizeGpuPreference(value) {
-  return GPU_PREFERENCES.includes(value) ? value : 'auto';
+/**
+ * What a profile that never chose answers, per platform.
+ *
+ * Windows starts on 'high-performance' (2026-11-28). The old 'auto' meant "whatever DXGI lists first",
+ * which on a hybrid machine is the integrated adapter the built-in screen hangs off - measured here as
+ * an RDNA2 iGPU separating 3.9 s of audio in 2.2 s, slower than the track plays, while the discrete
+ * card next to it does the same segment in 46 ms (48x). The listener who never opens this row is
+ * exactly the one who never learns why 智能动感模式 and the stem mixer are greyed out, so the default
+ * has to be the adapter that can actually do the work. Anyone who wants the power saving still picks
+ * 自动 or 省电 in Settings > 动画与性能, and a command-line switch still wins over both.
+ *
+ * Everywhere else the choice stays 'auto': the switches reach no code on Linux, Apple Silicon has one
+ * GPU, and on an Intel Mac Chromium only switches adapters under ANGLE on Metal.
+ */
+function defaultGpuPreference(platform = process.platform) {
+  return platform === 'win32' ? 'high-performance' : 'auto';
+}
+
+/** A stored value read as one of the three choices; anything else is this platform's default. */
+function normalizeGpuPreference(value, platform = process.platform) {
+  return GPU_PREFERENCES.includes(value) ? value : defaultGpuPreference(platform);
 }
 
 /** The Chromium switch a choice adds on this platform, or null for none. */
@@ -32,7 +50,7 @@ function gpuPreferenceSwitch(preference, platform) {
  * left alone. Answers the choice in effect for this run of the app.
  */
 function applyGpuPreference({ app, store, platform = process.platform }) {
-  const preference = normalizeGpuPreference(store.get(GPU_PREFERENCE_SETTING_KEY));
+  const preference = normalizeGpuPreference(store.get(GPU_PREFERENCE_SETTING_KEY), platform);
   if (platform !== 'win32') {
     return { preference: 'auto', source: 'platform' };
   }
@@ -88,6 +106,7 @@ module.exports = {
   activeGpuName,
   applyGpuPreference,
   createActiveGpuReader,
+  defaultGpuPreference,
   gpuPreferenceSwitch,
   logGpuPreference,
   normalizeGpuPreference,

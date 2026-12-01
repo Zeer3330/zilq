@@ -112,6 +112,7 @@ describe('the source', () => {
         const source = createLxSource({
             transport,
             text: key => key,
+            plainText: key => key,
             isConfigured: () => configured,
             platform: () => 'wy',
             platforms: () => platforms,

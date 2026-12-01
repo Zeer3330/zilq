@@ -16,6 +16,11 @@ export interface LibraryPlaybackPort {
     playAll(tracks: SongResult[], options?: LibraryPlayAllOptions): void;
     enqueueTrack(track: SongResult): void;
     /**
+     * 「下一首播放」：插到正在播放的那首后面，不改队列其余顺序。宿主没给时为 undefined，
+     * 行上就不出这颗按钮（与「加入队列」是两件事）。
+     */
+    playNextTrack?(track: SongResult): void;
+    /**
      * 整批入队。`suppressToast` 让队列不弹自己的「已加入」提示（调用方要报自己的，例如歌手页的「已加入 N 首热门歌曲」）；
      * 返回队列真正收下的条数（已在队列里的不算），宿主不报数时为 void。
      */

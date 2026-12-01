@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Disc } from 'lucide-react';
+import { Disc, Loader2, Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { formatGridMapFolderTitle } from '../../../../utils/gridMapFolderPath';
 import { getSizedCoverUrl } from '../../../../utils/coverUrl';
@@ -28,6 +28,8 @@ interface Grid3DSliderProps {
     focusedIndex: number;
     onFocusedIndexChange: (index: number) => void;
     onSelect: (item: Grid3DSliderItem, index: number) => void;
+    /** 封面上悬浮出来的「整张播放」；没给就不画。 */
+    onPlayItem?: (item: Grid3DSliderItem, index: number) => Promise<void> | void;
     isInteractive?: boolean;
     isLoading?: boolean;
     emptyMessage?: string;
@@ -221,6 +223,7 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
     focusedIndex,
     onFocusedIndexChange,
     onSelect,
+    onPlayItem,
     isInteractive = true,
     isLoading = false,
     emptyMessage,
@@ -231,6 +234,9 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
     const { t } = useTranslation();
     const grid3dCardStyle = useHomeLayoutSettingsStore(state => state.grid3dCardStyle);
     const reduceMicroMotion = useReducedMotionFor('uiMicroMotion');
+    // 读整张歌单可能要几页：按下的那颗转圈，读完（或失败）才退回播放三角，期间不接受第二下。
+    const [playingItemId, setPlayingItemId] = useState<string | null>(null);
+    const playingItemRef = useRef<string | null>(null);
 
     const scrollContainerRef = useRef<HTMLDivElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
@@ -545,6 +551,21 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
         centerIndex(index, 'smooth');
     }, [centerIndex, isInteractive, reportFocusedIndex, stopKineticScroll]);
 
+    // 卡片的播放键：落在这颗钮上的按下不该被滑轨当成拖拽，点击也不该把卡片选中/打开。
+    const handlePlayItem = (item: Grid3DSliderItem, index: number) => {
+        if (!onPlayItem || !isInteractive || dragDistanceRef.current >= 8) return;
+        const key = String(item.id);
+        if (playingItemRef.current !== null) return;
+        playingItemRef.current = key;
+        setPlayingItemId(key);
+        Promise.resolve(onPlayItem(item, index))
+            .catch((error: unknown) => console.warn('[Grid3DSlider] Failed to play a card', error))
+            .finally(() => {
+                playingItemRef.current = null;
+                setPlayingItemId(null);
+            });
+    };
+
     useEffect(() => {
         if (isLoading || items.length === 0) return;
         const nextIndex = clampFocusedIndex(focusedIndex, items.length);
@@ -817,12 +838,30 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
                             const displayName = getGrid3DSliderDisplayName(item);
                             const secondaryText = getGrid3DSliderSecondaryText(item);
                             const summaryText = getGrid3DSliderSummaryText(item);
+                            const playButton = onPlayItem ? (
+                                <button
+                                    type="button"
+                                    data-grid3d-play
+                                    title={t('playlist.playAll')}
+                                    aria-label={t('playlist.playAll')}
+                                    onMouseDown={event => event.stopPropagation()}
+                                    onClick={event => {
+                                        event.stopPropagation();
+                                        handlePlayItem(item, index);
+                                    }}
+                                    className="absolute bottom-2 right-2 z-10 grid h-9 w-9 place-items-center rounded-full bg-white/95 text-black shadow-lg opacity-0 transition-all duration-200 hover:scale-110 focus-visible:opacity-100 group-hover/card:opacity-100 group-focus-within/card:opacity-100"
+                                >
+                                    {playingItemId === String(item.id)
+                                        ? <Loader2 size={18} className="animate-spin" />
+                                        : <Play size={18} fill="currentColor" strokeWidth={0} />}
+                                </button>
+                            ) : null;
 
                             return (
                                 <div
                                     key={item.id}
                                     data-grid3d-index={index}
-                                    className="shrink-0 cursor-pointer pointer-events-auto select-none"
+                                    className="group/card shrink-0 cursor-pointer pointer-events-auto select-none"
                                     style={{ marginRight: index < items.length - 1 ? cardGap : 0 }}
                                     onClick={() => {
                                         if (!isInteractive || dragDistanceRef.current >= 8) return;
@@ -848,6 +887,7 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
                                                 </div>
                                             )}
                                             <div className="absolute inset-0 bg-gradient-to-tr from-white/10 to-transparent opacity-0 hover:opacity-100 transition-opacity" />
+                                            {playButton}
                                         </div>
                                     ) : (
                                         <div
@@ -861,6 +901,7 @@ export const Grid3DSlider: React.FC<Grid3DSliderProps> = ({
                                                 ) : (
                                                     <Disc size={64} className="opacity-20" />
                                                 )}
+                                                {playButton}
                                             </div>
 
                                             <div className="w-full text-left pt-2 min-w-0">

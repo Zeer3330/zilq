@@ -47,6 +47,7 @@ const GridCollectionSurface: React.FC<LibraryCollectionSurfaceProps> = ({
             onSelectTrack={stayPlayback.selectTrack}
             trackPlaybackMark={stayPlayback.markFor}
             onAddTrackToQueue={playback.enqueueTrack}
+            onPlayNextTrack={playback.playNextTrack ? track => playback.playNextTrack?.(track) : undefined}
             onPlayAll={playback.playAll}
             onShufflePlayAll={declares('shuffle-scope') ? tracks => playback.playAll(tracks, { shuffle: true }) : undefined}
             onAddAllToQueue={playback.enqueueAll}

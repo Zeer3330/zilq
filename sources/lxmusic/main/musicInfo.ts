@@ -21,6 +21,42 @@ export const pickLxQuality = (wanted: LxQuality, supported: readonly LxQuality[]
     return null;
 };
 
+/** 档位从高到低的序号（索引越大越高）。 */
+export const LX_QUALITY_RANK: Record<LxQuality, number> = Object.fromEntries(LX_QUALITIES.map((quality, index) => [quality, index])) as Record<LxQuality, number>;
+
+/** 一组档位里最高的那档；空集回 null。 */
+export const highestLxQuality = (qualities: readonly LxQuality[]): LxQuality | null => {
+    let best: LxQuality | null = null;
+    for (const quality of qualities) if (best === null || LX_QUALITY_RANK[quality] > LX_QUALITY_RANK[best]) best = quality;
+    return best;
+};
+
+/**
+ * 从「实际探测可用」的档里挑一档给脚本取流，优先高音质：
+ *   1. 要的那档可用就用它（尊重用户显式选档）；
+ *   2. 否则先升档——更高的里面挑最高的；
+ *   3. 都没有再降档——更低的里面挑最高的（尽量不牺牲太多）。
+ * `available` 为空时退回脚本声明的档位集合。
+ */
+export const pickBestLxQuality = (wanted: LxQuality, available: readonly LxQuality[]): LxQuality | null => {
+    const usable = available.length ? available : [];
+    if (usable.includes(wanted)) return wanted;
+    const rank = LX_QUALITY_RANK[wanted];
+    const higher = usable.filter(quality => LX_QUALITY_RANK[quality] > rank);
+    if (higher.length) return highestLxQuality(higher);
+    return highestLxQuality(usable.filter(quality => LX_QUALITY_RANK[quality] < rank));
+};
+
+/**
+ * 严格按用户选的档取流：所选档可用就用它，不可用只往低档退（挑最接近的），绝不偷偷升档。
+ * 「预设了标准档却实际播了无损」违反用户预期，也让音质页显示的档和选中的对不上，所以取流只认这一条。
+ * 可用档为空时回 null（调用方再退回脚本声明的档）。
+ */
+export const pickStrictLxQuality = (wanted: LxQuality, available: readonly LxQuality[]): LxQuality | null => {
+    if (available.includes(wanted)) return wanted;
+    return highestLxQuality(available.filter(quality => LX_QUALITY_RANK[quality] < LX_QUALITY_RANK[wanted]));
+};
+
 const interval = (durationMs: number): string => {
     const seconds = Math.max(0, Math.round(durationMs / 1000));
     return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;

@@ -6,6 +6,9 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { MotionValue } from 'framer-motion';
 import { applyOnlineAudioSourceMetadata, loadOnlineSongLyrics } from '../../../../services/onlinePlayback';
 import { askPlayedSong, isSongUnavailable } from '../../../../services/onlineMusic/songAvailability';
+import { planPlayback } from '../../../../services/onlineMusic/playbackPlan';
+import { resolveSongCarrier } from '../../../../services/onlineMusic/songCarrier';
+import { forgetTriedCarriers, rememberCarrierTried } from '../../../../services/onlineMusic/carrierTried';
 import { getSongResourceCacheKey } from '../../../../services/onlineMusic/resourceKeys';
 import { getPersonalFmSelection, getStationRequestOptions } from '../../../../stores/usePersonalFmModeStore';
 import { omni } from '../../../../services/onlineMusic/omni';
@@ -24,6 +27,7 @@ import type { NextTrackOptions, PlaybackNavigationOptions, UnavailableReplacemen
 import type { NavidromeSong } from '../../../../types/navidrome';
 import type { FoliaPlaylistSummary } from '../../../../types/foliaPlaylist';
 import {
+    getAudioCarrier,
     getOnlineProviderIdForSong,
     getPlaybackSongKey,
     isLocalPlaybackSong,
@@ -71,7 +75,7 @@ import { askedSongKeyRef, askForSong, keepSongsOfProvidersStanding, playsDropped
 import { personalFmEndingsSoFar } from '../personalFmEndings';
 import { loadOnlineSongAudio } from '../source/songAudioSource';
 import { onlineFailureToast } from '../source/onlineFailureToast';
-import { offersRetry, onlineFailureOf, stopsPlayback, type OnlineFailure } from '../../../../services/onlineMusic/failure/onlineFailureCase';
+import { carrierMayHelp, offersRetry, onlineFailureOf, stopsPlayback, type OnlineFailure } from '../../../../services/onlineMusic/failure/onlineFailureCase';
 import { openLoginWindow } from '../../../login/loginWindowStore';
 import { announceQueueEnd } from '../../../scenes/engine/queueEnd';
 import { useTranslation } from 'react-i18next';
@@ -79,6 +83,7 @@ import { currentTime } from '../../../../stores/motionSignals';
 import { setIsPanelOpen, setPanelTab } from '../../../../stores/useAppViewStore';
 import { useAudioSettingsStore } from '../../../../stores/useAudioSettingsStore';
 import { useSearchNavigationStore } from '../../../../stores/useSearchNavigationStore';
+import { useKaraokeStore } from '../../../../karaoke/useKaraokeStore';
 import { useStableActionSurface } from '../../../../hooks/useStableCallbacks';
 import { hasBeforePlayHook, notifyPlaybackFailed, runBeforePlayHook } from '../../../../services/hostExtensionHooks';
 import { wholeQueueWritesSoFar } from '../../../../services/wholeQueueWrites';
@@ -192,6 +197,12 @@ const isSameSongsReordered = (live: readonly SongResult[], landed: readonly Song
 const isPassingFailure = (shown: OnlineFailure) => (
     shown.case === 'unreachable' || shown.case === 'retry-later' || shown.case === 'local-service-stopped'
 );
+
+/**
+ * 洛雪歌按平台标签换成官方身份、洛雪留作音频载体：音质页、账号区、红心、历史、队列都按身份走，
+ * 声音还是洛雪出的。规则在 planPlayback（和命令面板、下载、切档同一个入口），这里只取结果。
+ */
+const wrappedPlaybackSong = (song: SongResult): SongResult => planPlayback(song, 'play').identity;
 
 // The stops that leave the current song where it is pause what actually sounds it. On the HiFi route that
 // is mpv: the deck there has no source, so pausing it alone left the song playing under a stopped player.
@@ -524,11 +535,18 @@ export function usePlaybackQueueController({
 
     // Loads one requested song and normalizes queue behavior across sources.
     const playSong = useCallback(async (
-        requestedSong: SongResult,
-        queue: SongResult[] = [],
+        rawSong: SongResult,
+        rawQueue: SongResult[] = [],
         isFmCall: boolean = false,
         options: PlaybackNavigationOptions = {}
     ) => {
+        // 身份包装在钩子和队列写入之前做完：一次播放只跑一次 beforePlay、只写一次队列。
+        // 以前是包装完再递归调一次 playSong，钩子会跑两遍、队列计数也各读一次。
+        // 换了身份就换了播放 key，队列里那一条要跟着换，否则同一首会留两份（旧的那条仍在洛雪名下）。
+        const requestedSong = wrappedPlaybackSong(rawSong);
+        const queue = requestedSong === rawSong
+            ? rawQueue
+            : replacePlaybackSongWhereQueued(rawQueue, requestedSong) ?? rawQueue;
         // Extension layers (Folium `playback.beforePlay`) may cancel or redirect this play.
         // Without an installed hook this is skipped entirely, so the common path stays synchronous.
         // The hook is async, so a later playSong may finish its hook first; this call then drops
@@ -687,6 +705,9 @@ export function usePlaybackQueueController({
             startAtSec: undefined,
             autoplay: undefined,
             quietLoadedToast: undefined,
+            // 换载体走过的路是这一首歌的事（哪几家试过、它自己为什么不行）：下一次播放、下一首歌都不带着走，
+            // 否则别家音源会被一首歌的失败挡在候选之外。
+            carrierTrail: undefined,
         };
         // Where a local or Navidrome song starts, whether it plays and whether it shows its own toasts:
         // the HiFi bridge asks for them when it moves the song it was playing to the other engine.
@@ -783,11 +804,60 @@ export function usePlaybackQueueController({
             tellFailure(shown, false);
         };
 
-        // A song taken down (the platform's record says so) looks for another version first: found, the
-        // dialog offers it. A lookup that could not reach the platform is told as that; one that found
-        // none counts down to the next song.
-        const presentTakenDown = async (shown: OnlineFailure) => {
+        // 这首歌在这个音源上放不了（下架、没版权、这个账号没买、限区、没音频）：先按精确 id 找同一首的另一个
+        // 音源（载体）。找到了就保持官方身份、只换出声方，直接续播，不弹「换版本」。
+        // 已经挂了载体、那家也放不了时，排除它再找下一家——以前这里一头撞死在同一个载体上（「洛雪取不到」
+        // 就到此为止），而它可能只是这一家没找到，别家还有。试过的音源随播放选项带下去（carrierTrail），
+        // 所以「下一家」是接着排的，不会在两次播放之间来回换。
+        // 全都不成，才走「换版本」与失败提示；说的是这首歌自己的音源为什么不行（需要购买/已下架），
+        // 不是最后一家载体的原因——那只是后备方案没成。
+        const presentUnplayableSong = async (shown: OnlineFailure) => {
             setIsLyricsLoading(false);
+            const carrier = getAudioCarrier(song);
+            const carrierProviderId = carrier ? getOnlineProviderIdForSong(carrier) : null;
+            // 已经试过、或者正是现在这个载体的音源：不再问。
+            const tried = new Set<string>(options.carrierTrail?.tried ?? []);
+            if (carrierProviderId) tried.add(carrierProviderId);
+            // 记进全应用共用的一份（carrierTried）：命令面板「改由其它音源播放」和音质页切档时换载体
+            // 拿不到 carrierTrail，靠这份记录才不会又撞回刚刚失败的那家。
+            tried.forEach(sourceId => rememberCarrierTried(song, sourceId));
+            // 这首歌自己音源的那次拒绝，用来在全部失败时给一句能照做的话；载体失败只进日志。
+            const identityFailure = carrierProviderId && shown.providerId === carrierProviderId
+                ? (options.carrierTrail?.identityFailure as OnlineFailure | undefined) ?? null
+                : shown;
+
+            let nextCarrier: Awaited<ReturnType<typeof resolveSongCarrier>> = null;
+            try {
+                nextCarrier = await resolveSongCarrier(song, { exclude: [...tried] });
+            } catch (error) {
+                console.warn('[App] Could not resolve a carrier for an unavailable song:', error);
+            }
+            if (!isLatestPlaybackRequest()) {
+                cancelStatusLoading(loadingMessage);
+                isLatestPlaybackRequest.abandon();
+                return;
+            }
+            if (nextCarrier) {
+                cancelStatusLoading(loadingMessage);
+                const carriedQueue = replacePlaybackSongInQueue(newQueue, nextCarrier.song);
+                void latestQueueActionsRef.current.playSong(nextCarrier.song, carriedQueue, asFm(), {
+                    ...deferredPlayOptions,
+                    carrierTrail: {
+                        tried: [...tried, nextCarrier.sourceId],
+                        identityFailure: identityFailure ?? undefined,
+                    },
+                });
+                return;
+            }
+            // 说了算的是这首歌自己的音源那次失败；载体失败只进日志（它只是后备方案没成）。
+            const finalFailure = identityFailure ?? shown;
+            // 「换版本」只在平台说这首歌下架时才问（原来的行为）：那时平台往往还有另一版可给。
+            // 要买、限区、没音频这几种，平台一般也没有另一版——弹一个换了也放不了的对话框只是多一步，
+            // 该说的是这首歌现在为什么放不了。
+            if (finalFailure.case !== 'taken-down') {
+                presentOnlineFailure(finalFailure);
+                return;
+            }
             // A manual step's loader, still waiting or shown, goes on for the lookup.
             loadingMessage ??= beginStatusLoading(t('status.loadingSong'), isLatestPlaybackRequest);
             let replacement: Awaited<ReturnType<typeof omni.getSongReplacement>> = null;
@@ -827,14 +897,16 @@ export function usePlaybackQueueController({
                     fmEnded: fmEndedMeanwhile,
                 });
                 // A dialog shows instead of a failure, but this song itself cannot play: told once, with no countdown.
-                tellFailure(shown, false);
+                tellFailure(finalFailure, false);
                 return;
             }
-            presentOnlineFailure(lookupFailure && isPassingFailure(lookupFailure) ? lookupFailure : shown);
+            // 载体也没成：说的是这首歌自己音源的那句话（「需要购买」「已下架」），载体失败只进日志。
+            presentOnlineFailure(lookupFailure && isPassingFailure(lookupFailure) ? lookupFailure : finalFailure);
         };
 
-        if (!isLocal && !isNavidrome && isSongUnavailable(song)) {
-            await presentTakenDown(onlineFailureOf({ operation: 'audio', providerId }, { detail: { case: 'taken-down' } }));
+        // A song the platform says is gone gets another version, or another source, before it is given up on.
+        if (!isLocal && !isNavidrome && !getAudioCarrier(song) && isSongUnavailable(song)) {
+            await presentUnplayableSong(onlineFailureOf({ operation: 'audio', providerId }, { detail: { case: 'taken-down' } }));
             return;
         }
 
@@ -974,7 +1046,8 @@ export function usePlaybackQueueController({
 
             if (preloadedOnlineAudioResult?.kind === 'unavailable') {
                 const shown = preloadedOnlineAudioResult.failure;
-                if (shown.case === 'taken-down') await presentTakenDown(shown);
+                // 这首歌在这个音源上放不了（下架/没版权/要买/限区/没音频）：先找载体，别家可能就有。
+                if (carrierMayHelp(shown)) await presentUnplayableSong(shown);
                 else presentOnlineFailure(shown);
                 return;
             }
@@ -985,7 +1058,10 @@ export function usePlaybackQueueController({
                 return;
             }
             console.error('[App] Failed to fetch song URL:', error);
-            presentOnlineFailure(onlineFailureOf({ operation: 'audio', providerId }, { error }));
+            const thrown = onlineFailureOf({ operation: 'audio', providerId }, { error });
+            // 抛出来的错也要看是不是「这首歌在这个音源上放不了」：有些音源是抛错而不是答 null。
+            if (carrierMayHelp(thrown)) await presentUnplayableSong(thrown);
+            else presentOnlineFailure(thrown);
             return;
         }
 
@@ -1096,6 +1172,8 @@ export function usePlaybackQueueController({
             // every address that is not a blob).
             currentOnlineAudioUrlFetchedAtRef.current = audioResult.audioSrc.startsWith('http') ? audioResult.fetchedAt : null;
             setAudioSrc(audioResult.audioSrc);
+            // 地址落地了：这首歌这一轮「试过谁」的记录作废，下一次从第一家问起（试通过的那家不该被永久排除）。
+            forgetTriedCarriers(resolvedSong);
         }
 
         try {
@@ -1361,6 +1439,13 @@ export function usePlaybackQueueController({
             // last track played to its end: a failed one stopping the queue is no end of the show.
             if (options?.playedToEnd) announceQueueEnd();
         };
+
+        // 唱到结尾就停住：K 歌在放的是这一段录音，结算页后面不该有别的歌接着唱。
+        // 只有曲末自动切歌（playedToEnd）受这条约束，手动点「下一首」照常往下走。
+        if (options?.playedToEnd && useKaraokeStore.getState().karaokeActive) {
+            stopAtQueueEnd();
+            return;
+        }
 
         // An emptied queue still has to stop playback at the end of the current track; returning
         // early here left the audio element `ended` while playerState stayed PLAYING.

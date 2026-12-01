@@ -130,18 +130,25 @@ describe('the hidden sandbox window', () => {
         expect((await handlers.get('https')!(streamed)).status).toBe(413);
     });
 
-    it('runs one script a window: another script, or a destroy, replaces the window', async () => {
+    it('runs one script a window, keeps windows side by side, and destroys one or all on demand', async () => {
         const { sandbox, windows } = sandboxWith(pageAnswers);
         expect(await sandbox.call(SCRIPT, PAYLOAD)).toBe('http://example.com/a.mp3');
         expect(await sandbox.call(SCRIPT, PAYLOAD)).toBe('http://example.com/a.mp3');
         expect(windows).toHaveLength(1);
         expect(windows[0].evaluated.at(-1)).toBe(`globalThis.__lxHost.call(${JSON.stringify(PAYLOAD)}, 20000)`);
+        // 另一个脚本另开一个窗口，第一个脚本的窗口照旧留着（多脚本并存）。
         await sandbox.call({ ...SCRIPT, id: 's2' }, PAYLOAD);
         expect(windows).toHaveLength(2);
-        expect(windows[0].destroyed).toBe(true);
-        sandbox.destroy();
+        expect(windows[0].destroyed).toBe(false);
+        // 只销毁一个脚本：只关它的窗口。
+        sandbox.destroy('s2');
         await Promise.resolve();
         expect(windows[1].destroyed).toBe(true);
+        expect(windows[0].destroyed).toBe(false);
+        // 不传 id：全关。
+        sandbox.destroy();
+        await Promise.resolve();
+        expect(windows[0].destroyed).toBe(true);
         await sandbox.call({ ...SCRIPT, id: 's2' }, PAYLOAD);
         expect(windows).toHaveLength(3);
     });
@@ -176,13 +183,13 @@ describe('the hidden sandbox window', () => {
     });
 });
 
-const fakeApi = () => {
+const fakeApi = (answer: (code: string) => unknown = () => undefined) => {
     const rpc = new Map<string, (...args: unknown[]) => Promise<unknown>>();
     const media = new Map<string, (read: unknown) => unknown>();
     const storage = new Map<string, unknown>();
     const fetched: string[] = [];
     const { session, calls } = fakeSession();
-    const { windows, hidden } = fakeWindows(() => undefined);
+    const { windows, hidden } = fakeWindows(answer);
     const picked = { file: null as string | null };
     const api = {
         log: { info: () => undefined, warn: () => undefined, error: () => undefined },
@@ -220,13 +227,14 @@ describe('the main entry with no script imported', () => {
 
     it('answers its state as empty, and refuses the catalog and audio without a request', async () => {
         const { rpc, fetched, windows } = fakeApi();
-        expect(await rpc.get('state')!()).toEqual({ ok: true, data: { scripts: [], activeId: null, platform: null, platforms: [] } });
+        expect(await rpc.get('state')!()).toEqual({ ok: true, data: { scripts: [], activeId: null, platform: null, platforms: [], searchAll: false, lastAudio: null, recentAudio: [] } });
         // The songs a history or a playlist still holds are not asked about either: tracks, song and lyric too.
         for (const operation of ['searchSongs', 'searchPlaylists', 'searchAlbums', 'charts', 'tracks', 'song']) {
             expect(await rpc.get('catalog')!(operation, { query: 'x', id: 'kw:p:1', limit: 30, offset: 0 }), operation).toMatchObject({ ok: false, code: 'unavailable' });
         }
         expect(await rpc.get('lyric')!({ id: 'kw:1', title: 't', artists: [] })).toEqual({ ok: true, data: null });
-        expect(await rpc.get('audio')!({ id: 'kw:1', title: 't', artists: [] }, 'high')).toMatchObject({ ok: false, code: 'unavailable' });
+        // 没有任何启用脚本：洛雪自己的 id 报「没有启用的脚本」，别家的 id 报「不是这家音源的歌」。
+        expect(await rpc.get('audio')!({ id: 'kw:1', title: 't', artists: [] }, 'high')).toMatchObject({ ok: false, code: 'unsupported' });
         expect(await rpc.get('audio')!({ id: 'netease:1', title: 't', artists: [] }, 'high')).toMatchObject({ ok: false, code: 'unsupported' });
         expect(fetched).toEqual([]);
         expect(windows).toHaveLength(0);

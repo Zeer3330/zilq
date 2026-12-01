@@ -11,12 +11,14 @@ import * as home from './HomePage';
 import * as integration from './IntegrationPage';
 import * as interaction from './InteractionPage';
 import * as lyrics from './LyricsPage';
+import * as lxSources from './LxSourcesPage';
 import * as mods from './ModsPage';
 import * as playback from './PlaybackPage';
 import * as player from './PlayerPage';
 import * as remote from './RemotePage';
 import * as sources from './SourcesPage';
 import * as storage from './StoragePage';
+import * as videoBackground from './VideoBackgroundPage';
 
 // src/components/modal/settings/pages/index.ts
 // The page of every settings category. A category in settingsNavModel without an entry here does
@@ -32,7 +34,9 @@ const PAGE_MODULES: Record<SettingsSectionId, PageModule> = {
     home,
     playback,
     lyrics,
+    videoBackground,
     sources,
+    lxmusic: lxSources,
     general,
     interaction,
     integration,

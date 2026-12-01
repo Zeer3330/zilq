@@ -7,6 +7,8 @@ import { option, type SettingsGroupDef } from '../../kit';
 
 export const MEDIA: SettingsGroupDef = { id: 'mediaCache', titleKey: 'options.mediaCache' };
 export const CACHES: SettingsGroupDef = { id: 'cacheDetails', titleKey: 'options.cacheDetails' };
+// 歌曲下载：目录、音质、归档与队列参数，只在桌面端画。
+export const SONG_DOWNLOAD: SettingsGroupDef = { id: 'songDownload', titleKey: 'options.songDownload', electronOnly: true };
 // Drawn only where the browser can watch a folder (FolderWatchGroup).
 export const WATCH: SettingsGroupDef = { id: 'localLibraryWatch', titleKey: 'options.localLibraryWatch', available: isLocalLibraryAutoScanSupported };
 export const BACKUP: SettingsGroupDef = { id: 'importExportTitle', titleKey: 'options.importExportTitle' };
@@ -25,6 +27,16 @@ export const O = {
     mediaCache: option(MEDIA, 'enableMediaCache', 'options.enableMediaCache'),
     cacheDirectory: option(MEDIA, 'cacheDirectory', 'options.cacheDirectory', { electronOnly: true }),
     cacheLimit: option(MEDIA, 'mediaCacheLimit', 'options.mediaCacheLimit', { electronOnly: true }),
+    // 歌曲下载（StoragePage 的「歌曲下载」一组）。
+    downloadDirectory: option(SONG_DOWNLOAD, 'downloadDirectory', 'options.downloadDirectory', { electronOnly: true }),
+    downloadQuality: option(SONG_DOWNLOAD, 'downloadQuality', 'options.downloadQuality', { electronOnly: true }),
+    downloadAuto: option(SONG_DOWNLOAD, 'downloadAuto', 'options.downloadAuto', { electronOnly: true }),
+    downloadAutoQualities: option(SONG_DOWNLOAD, 'downloadAutoQualities', 'options.downloadAutoQualities', { electronOnly: true }),
+    downloadArtistSubdir: option(SONG_DOWNLOAD, 'downloadArtistSubdir', 'options.downloadArtistSubdir', { electronOnly: true }),
+    downloadAddToLibrary: option(SONG_DOWNLOAD, 'downloadAddToLibrary', 'options.downloadAddToLibrary', { electronOnly: true }),
+    downloadImportLibrary: option(SONG_DOWNLOAD, 'downloadImportLibrary', 'options.downloadImportLibrary', { electronOnly: true }),
+    downloadConcurrency: option(SONG_DOWNLOAD, 'downloadConcurrency', 'options.downloadConcurrency', { electronOnly: true }),
+    downloadRetries: option(SONG_DOWNLOAD, 'downloadRetries', 'options.downloadRetries', { electronOnly: true }),
     autoScan: option(WATCH, 'localLibraryAutoScan', 'options.localLibraryAutoScan'),
     exportConfig: option(BACKUP, 'exportConfig', 'options.exportThemeLabel'),
     importConfig: option(BACKUP, 'importConfig', 'options.importBtn'),

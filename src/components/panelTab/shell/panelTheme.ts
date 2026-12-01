@@ -6,8 +6,8 @@ import { kitMotionTokens } from '../../modal/settings/kit/motion';
 // src/components/panelTab/shell/panelTheme.ts
 // The colours of the playing page's panel. It is a glass surface over the playing page, drawn with
 // the settings kit's parts, so it sets the kit's colour and motion variables on itself and adds the
-// three the kit does not hold: the glass, its shadow and the colour of a liked heart. The text is
-// the song theme's, as it was before the panel used the kit.
+// two the kit does not hold: the glass and its shadow. The text is the song theme's, as it was
+// before the panel used the kit.
 
 /**
  * The 1px edge the glass carries inside its shadow. Exported so the player bar's small popovers
@@ -30,5 +30,4 @@ export const panelTokens = (isDaylight: boolean, theme: Theme, reduced: boolean)
     '--pn-shadow': isDaylight
         ? `0 30px 80px rgba(0, 0, 0, 0.24), 0 0 0 1px ${panelEdgeColor(true)}`
         : `0 30px 80px rgba(0, 0, 0, 0.55), 0 0 0 1px ${panelEdgeColor(false)}`,
-    '--pn-like': isDaylight ? '#e0354f' : '#f2607a',
 } as CSSProperties);

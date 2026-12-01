@@ -65,15 +65,21 @@ const readStoredGains = (): StemMixerGains => {
     return DEFAULT_STEM_MIXER_GAINS;
 };
 
+/**
+ * 这次改动写不写进存储。K 歌的临时接管传 `false`：会话里的开关与强度只活在内存里，
+ * 半路关窗、崩溃、热重载都不会把「伴奏 + 人声 0」写进用户自己的设置。
+ */
+export type StemMixerPersistOption = { persist?: boolean };
+
 export type StemMixerState = {
     stemMixerEnabled: boolean;
     stemMixerGains: StemMixerGains;
     stemMixerStatus: StemMixerStatus;
-    handleToggleStemMixer: (enable: boolean) => void;
+    handleToggleStemMixer: (enable: boolean, options?: StemMixerPersistOption) => void;
     /** 拖动中：立刻听到，不存；松手时 `handleCommitStemMixerGains` 存下。 */
     handleSetStemMixerGain: (stem: StemMixerStem, value: number) => void;
     handleCommitStemMixerGains: () => void;
-    handleApplyStemMixerPreset: (preset: StemMixerPreset) => void;
+    handleApplyStemMixerPreset: (preset: StemMixerPreset, options?: StemMixerPersistOption) => void;
     setStemMixerStatus: (status: StemMixerStatus) => void;
 };
 
@@ -83,8 +89,8 @@ export const useStemMixerStore = create<StemMixerState>((set, get) => ({
     stemMixerEnabled: getStoredBoolean(STEM_MIXER_ENABLED_KEY, false),
     stemMixerGains: readStoredGains(),
     stemMixerStatus: { phase: 'off' },
-    handleToggleStemMixer: (enable) => {
-        setStoredBoolean(STEM_MIXER_ENABLED_KEY, enable);
+    handleToggleStemMixer: (enable, options) => {
+        if (options?.persist !== false) setStoredBoolean(STEM_MIXER_ENABLED_KEY, enable);
         set({ stemMixerEnabled: enable });
     },
     handleSetStemMixerGain: (stem, value) => {
@@ -95,9 +101,9 @@ export const useStemMixerStore = create<StemMixerState>((set, get) => ({
         set({ stemMixerGains: next });
     },
     handleCommitStemMixerGains: () => writeGains(get().stemMixerGains),
-    handleApplyStemMixerPreset: (preset) => {
+    handleApplyStemMixerPreset: (preset, options) => {
         const next = STEM_MIXER_PRESETS[preset];
-        writeGains(next);
+        if (options?.persist !== false) writeGains(next);
         set({ stemMixerGains: next });
     },
     setStemMixerStatus: (status) => {

@@ -157,7 +157,7 @@ export function useAppNavigation() {
             const saved = localStorage.getItem(LOCAL_MUSIC_LAST_ROW_KEY);
             if (saved !== null) {
                 const parsed = parseInt(saved, 10);
-                // 以前的第 3 行是「歌单」，本地歌单并进 Folia 之后没有了：存着 3 的落回文件夹（0）。
+                // 0 单曲、1 专辑、2 歌手：三个都认得，越界的落回单曲。
                 if (!isNaN(parsed) && parsed >= 0 && parsed <= 2) {
                     savedRow = parsed;
                 }

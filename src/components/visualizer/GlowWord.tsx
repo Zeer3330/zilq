@@ -132,13 +132,20 @@ export const GlowWord = <TConfig extends { id: string }>({
                 {isChorus && status === 'active' && (
                     <motion.span
                         key="ripple"
-                        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-[150%] aspect-square rounded-full border-1 pointer-events-none z-0"
-                        style={{ borderColor: activeColor, filter: 'blur(1px)' }}
+                        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-[150%] aspect-square pointer-events-none z-0"
+                        style={{ willChange: 'transform, opacity' }}
                         initial={{ scale: 0.2, opacity: 0.8 }}
                         animate={{ scale: rippleScale, opacity: 0 }}
                         exit={{ opacity: 0 }}
                         transition={{ duration: 0.5, ease: 'easeOut' }}
-                    />
+                    >
+                        {/* 滤镜放在不参与动画的内层：边框和模糊只栅格化一次，外层交给合成器缩放，
+                            否则每帧改 scale 都会让 blur 跟着重算，副歌一响几十个涟漪一起拖帧 */}
+                        <span
+                            className="block h-full w-full rounded-full border-1"
+                            style={{ borderColor: activeColor, filter: 'blur(1px)', transform: 'translateZ(0)' }}
+                        />
+                    </motion.span>
                 )}
             </AnimatePresence>
         </motion.div>

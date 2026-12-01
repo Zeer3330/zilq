@@ -47,6 +47,17 @@ const ownConstants = text => {
     return values;
 };
 
+/** 本文件 `const NAME = { prop: '字面量', … }` 的常量对象表（键经 `NAME.prop` 成员引用读写，如 monitorSettings 的 KEYS）。 */
+const ownObjectMaps = text => {
+    const maps = new Map();
+    for (const match of text.matchAll(/\bconst\s+([A-Z][A-Z0-9_]*)\s*=\s*\{([^{}]*)\}/g)) {
+        const props = new Map();
+        for (const prop of match[2].matchAll(/([A-Za-z_$][\w$]*)\s*:\s*(['"])([^'"]+)\2/g)) props.set(prop[1], prop[3]);
+        if (props.size) maps.set(match[1], props);
+    }
+    return maps;
+};
+
 /** 本文件从相对路径导入的名字 → { from: 那个文件, name: 它在那边的名字 }（ES 的具名导入和 CJS 的解构 require）。 */
 const importedNames = (root, file, text) => {
     const names = new Map();
@@ -72,6 +83,7 @@ const importedNames = (root, file, text) => {
 const constantResolver = (root, files) => {
     const texts = new Map(files.map(file => [file, fs.readFileSync(path.join(root, file), 'utf8')]));
     const own = new Map([...texts].map(([file, text]) => [file, ownConstants(text)]));
+    const maps = new Map([...texts].map(([file, text]) => [file, ownObjectMaps(text)]));
     const imports = new Map([...texts].map(([file, text]) => [file, importedNames(root, file, text)]));
     const unique = new Map();
     const conflicted = new Set();
@@ -91,6 +103,14 @@ const constantResolver = (root, files) => {
         if (imported && own.has(imported.from)) return resolve(imported.from, imported.name, seen);
         return unique.get(name) ?? null;
     };
+    /** 常量对象的成员：本文件的表 → 导入来源文件的表。 */
+    resolve.member = (file, object, prop) => {
+        const local = maps.get(file)?.get(object)?.get(prop);
+        if (local !== undefined) return local;
+        const imported = imports.get(file)?.get(object);
+        if (imported && maps.has(imported.from)) return maps.get(imported.from)?.get(imported.name)?.get(prop) ?? null;
+        return null;
+    };
     return { texts, resolve };
 };
 
@@ -101,6 +121,8 @@ const keyOf = (raw, file, resolve) => {
     if (literal) return literal[2];
     const template = /^`([^`$]*)(\$\{)?/.exec(text);
     if (template) return template[2] ? `${template[1]}*` : template[1];
+    const member = /^([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)$/.exec(text);
+    if (member) return resolve.member ? resolve.member(file, member[1], member[2]) : null;
     if (/^[A-Za-z_$][\w$]*$/.test(text)) return resolve(file, text);
     const prefixed = /^([A-Za-z_$][\w$]*)\s*\+/.exec(text);
     if (prefixed) {
@@ -137,6 +159,11 @@ const pageStoreSourceOf = (raw, file, resolve) => (
 );
 
 const MAIN_FROM_RENDERER_CALL = /\bsaveSettings\??\.?\(\s*([^,)]+)/g;
+/**
+ * 键名只出现在工厂调用的参数里（bundledModsSeed 的 stampKey / communityKey）：主进程那边是通用的
+ * `store.get(stampKey)`，扫不出键名，照 saveSettings 的先例在这里认（2026-11-30 审计：BUNDLED_MODS_SEED 被误报废弃）。
+ */
+const MAIN_FROM_FACTORY_CALL = /\b(?:stampKey|communityKey)\s*:\s*([^,}\n]+)/g;
 const MAIN_CALL = /\bstore\.(?:get|set|delete|has)\(\s*([^,)]+)/g;
 /** 键的读写本身就在这些文件里（参数是变量），不当成键的出处。 */
 const HELPER_FILES = new Set(['src/stores/storagePrimitives.ts', 'src/services/onlineMusic/providerStorage.ts', 'src/hooks/useOneTimeHint.ts']);
@@ -182,6 +209,10 @@ export function scanStorageKeys(root) {
     }
     for (const file of mainFiles) {
         for (const match of texts.get(file).matchAll(MAIN_CALL)) {
+            const key = keyOf(match[1], file, resolve);
+            if (key) keys.add(`main:${key}`);
+        }
+        for (const match of texts.get(file).matchAll(MAIN_FROM_FACTORY_CALL)) {
             const key = keyOf(match[1], file, resolve);
             if (key) keys.add(`main:${key}`);
         }

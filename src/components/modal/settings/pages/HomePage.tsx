@@ -47,6 +47,7 @@ const O = {
     tabExplore: option(HOME, 'showHomeTabExplore', 'options.showHomeTabExplore'),
     tabAlbums: option(HOME, 'showHomeTabAlbums', 'options.showHomeTabAlbums'),
     tabLocal: option(HOME, 'showHomeTabLocal', 'options.showHomeTabLocal'),
+    tabKaraoke: option(HOME, 'showHomeTabKaraoke', 'options.showHomeTabKaraoke'),
     cardStyle: option(HOME, 'grid3dCardStyle', 'options.grid3dCardStyle', GRID_ONLY),
     rememberPosition: option(HOME, 'rememberHomeCardPosition', 'options.rememberHomeCardPosition', GRID_ONLY),
     fullBleedCover: option(GRID, 'gridViewFullBleedCover', 'options.gridViewFullBleedCover'),
@@ -72,6 +73,7 @@ const HomePage: React.FC = () => {
         tabRadio: state.showHomeTabRadio,
         tabAlbums: state.showHomeTabAlbums,
         tabLocal: state.showHomeTabLocal,
+        tabKaraoke: state.showHomeTabKaraoke,
         tabExplore: state.showHomeTabExplore,
         cardStyle: state.grid3dCardStyle,
         rememberPosition: state.rememberHomeCardPosition,
@@ -80,6 +82,7 @@ const HomePage: React.FC = () => {
         setTabRadio: state.handleToggleHomeTabRadio,
         setTabAlbums: state.handleToggleHomeTabAlbums,
         setTabLocal: state.handleToggleHomeTabLocal,
+        setTabKaraoke: state.handleToggleHomeTabKaraoke,
         setTabExplore: state.handleToggleHomeTabExplore,
         setCardStyle: state.handleSetGrid3dCardStyle,
         setRememberPosition: state.handleToggleRememberHomeCardPosition,
@@ -131,7 +134,8 @@ const HomePage: React.FC = () => {
                     <Chips
                         items={[
                             { id: O.tabFolia.id, label: t('home.foliaTab'), checked: home.tabFolia, onChange: home.setTabFolia },
-                            { id: O.tabLocal.id, label: t('localMusic.folder'), checked: home.tabLocal, onChange: home.setTabLocal },
+                            { id: O.tabLocal.id, label: t('options.showHomeTabLocal'), checked: home.tabLocal, onChange: home.setTabLocal },
+                            { id: O.tabKaraoke.id, label: t('home.karaokeTab'), checked: home.tabKaraoke, onChange: home.setTabKaraoke },
                         ]}
                     />
                 </Row>

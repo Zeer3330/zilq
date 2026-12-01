@@ -26,7 +26,7 @@ type SearchSourceAvailability = {
     canSearch?: (providerId: OnlineProviderId) => boolean;
 };
 
-/** 按上面的规则排出来源：当前平台在最前，其余在线平台按注册顺序，然后本地、Navidrome。 */
+/** 按上面的规则排出来源：本地在最前，然后当前平台、其余在线平台（按注册顺序）、Navidrome。 */
 export const resolveSearchSources = ({
     providers,
     activeProviderId,
@@ -55,10 +55,11 @@ export const resolveSearchSources = ({
         'search',
     );
     return [
+        // 本地排在最前：搜「自己库里的这首歌」是最常见的一步，不该排到最后一个页签去。
+        ...(hasLocalSongs ? ['local' as const] : []),
         // Not with no platform at all (the active id then names none), nor where the active one has no search.
         ...(byId.has(activeProviderId) ? [activeProviderId] : []),
         ...others,
-        ...(hasLocalSongs ? ['local' as const] : []),
         ...(navidromeReady ? ['navidrome' as const] : []),
     ];
 };

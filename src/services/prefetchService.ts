@@ -13,7 +13,7 @@ import { getPlatformLyricSource } from '../utils/lyrics/lyricSources';
 import { settlesOnOwnWordTiming } from '../utils/lyrics/ownWordTiming';
 import { loadOnlineLyricsState, markOnlineLyricsPureMusic, resolveOnlineLyrics, saveOnlineLyricsState } from '../utils/onlineLyricsState';
 import type { AudioQualityPreference, MediaId } from '../types/onlineMusic';
-import { getPlaybackSongKey, getPlaybackSourceRef, resolveNavidromePlaybackCarrier } from '../utils/appPlaybackGuards';
+import { getAudioCarrier, getOnlineProviderIdForSong, getPlaybackSongKey, getPlaybackSourceRef, resolveNavidromePlaybackCarrier } from '../utils/appPlaybackGuards';
 import { nextTransitionSong, queueIndexOf } from '../utils/playbackNeighbors';
 import { omni } from './onlineMusic/omni';
 import { itemTraits, soundsInHost } from './onlineMusic/itemTraits';
@@ -138,6 +138,8 @@ export interface PrefetchedSongData {
     audioUrl: string | null;
     audioUrlFetchedAt: number;
     audioUrlQuality: string | null; // Track which quality the URL was fetched for
+    /** 这个地址是哪个音源给的：挂了载体的歌要认出「这份不是将来要放的那一份」。旧条目没有这一项。 */
+    audioUrlProvider: string | null;
     replayGain?: ReplayGainInfo;
     lyrics: LyricData | null;
     lyricRaw: {
@@ -195,6 +197,16 @@ export const isUrlValid = (fetchedAt: number): boolean => {
     return Date.now() - fetchedAt < URL_TTL_MS;
 };
 
+
+// 这首歌的音频实际由谁出声：挂了载体（且那家还开着）时是载体，否则是歌自己。
+// 预取的地址、冷却、媒体缓存的档位都按它算；播放侧（loadOnlineSongAudioSource）也是这个口径。
+const soundingProviderIdOf = (song: SongResult): string | null => {
+    const carrier = getAudioCarrier(song);
+    const carrierProviderId = carrier ? getOnlineProviderIdForSong(carrier) : null;
+    if (carrierProviderId && omni.isSourceSwitchedOn(carrierProviderId)) return carrierProviderId;
+    return getOnlineProviderIdForSong(song);
+};
+
 /**
  * Get prefetched data for a song
  * @param songId - The song ID to get prefetched data for
@@ -240,6 +252,22 @@ export const getPrefetchedData = (song: SongResult, requiredQuality?: AudioQuali
         cached.replayGain = undefined;
     }
 
+    // 这份地址是谁的：挂了载体时只能用载体给的；改回自己出声时，载体那份也不能用。
+    // 以前只按歌曲身份存，换源之后旧地址照样被交出去——「换源」放着身份方那家（常常正好失败）的地址，
+    // 或者反过来，歌改回自己出声了却还在放载体的那份。旧条目没有来源标记：载体出声时不认它，自己出声时照旧认。
+    if (hasUrl) {
+        const from = cached.audioUrlProvider ?? null;
+        const carrierSounding = getAudioCarrier(song) !== null;
+        const sounding = soundingProviderIdOf(song);
+        if (carrierSounding ? from !== sounding : (from !== null && from !== sounding)) {
+            console.log(`[Prefetch] Audio address of song ${songId} is from ${from ?? 'an unknown source'}, ${sounding ?? 'unknown'} sounds now; asking again`);
+            cached.audioUrl = null;
+            cached.audioUrlQuality = null;
+            cached.audioUrlProvider = null;
+            cached.replayGain = undefined;
+        }
+    }
+
     return touchPrefetchCacheEntry(songKey, cached);
 };
 
@@ -264,27 +292,39 @@ export const resolvePrefetchAudioUrl = async (
     const providerId = sourceRef.kind === 'online' ? sourceRef.providerId : undefined;
     // The provider's own player fetches what it plays; there is no URL for this app to prefetch.
     if (!soundsInHost(song)) return null;
+    // 这首歌的音频实际由谁出声：挂了载体（平台受限、用户换源）时是载体，不是歌自己的音源。
+    // 以前这里直接问身份方，预取的不是将来要放的那份：身份方拒绝时白等一次，身份方恰好能给地址时
+    // 预取到的又是另一个音源的另一首歌的地址——播放侧照样会用它，因为预取只看「有没有地址」。
+    const carrier = getAudioCarrier(song);
+    const carrierProviderId = carrier ? getOnlineProviderIdForSong(carrier) : null;
+    const carrierSounding = Boolean(carrier && carrierProviderId && omni.isSourceSwitchedOn(carrierProviderId));
+    const soundingSong = carrierSounding ? carrier! : song;
+    const soundingProviderId = soundingProviderIdOf(song) ?? providerId;
     try {
         // A copy fetched at another level than the one asked for does not count: playback will
         // pass it over, so the song gets a URL here like one with no copy.
-        const audioExists = await hasCachedSongAudio(song, providerId ? omni.resolveAudioQuality(providerId, audioQuality) : undefined);
+        // 档位按出声方的口径认（各家的档位集合不一样）：错按身份方算，会把「同一档」认成别的档。
+        const audioExists = await hasCachedSongAudio(
+            song,
+            soundingProviderId ? omni.resolveAudioQuality(soundingProviderId, audioQuality) : undefined,
+        );
         if (signal.aborted) return null;
         if (audioExists) {
             console.log(`[Prefetch] Audio already cached for: ${song.name}`);
             return { audioUrl: 'CACHED_IN_DB' };
         }
 
-        const cooldown = providerId ? onlineRequestCooldown(providerId, 'prefetch') : null;
+        const cooldown = soundingProviderId ? onlineRequestCooldown(soundingProviderId, 'prefetch') : null;
         if (cooldown) {
-            console.log(`[Prefetch] Skipping audio URL for ${song.name}: ${providerId} is cooling down (${Math.ceil(cooldown.remainingMs / 1000)}s left)`);
+            console.log(`[Prefetch] Skipping audio URL for ${song.name}: ${soundingProviderId} is cooling down (${Math.ceil(cooldown.remainingMs / 1000)}s left)`);
             return null;
         }
 
-        const audioSource = await omni.getAudioSource(song, audioQuality);
+        const audioSource = await omni.getAudioSource(soundingSong, audioQuality);
         if (signal.aborted) return null;
         const url = toPlayableAudioUrl(audioSource?.url);
         if (!url) return null;
-        console.log(`[Prefetch] Got audio URL for: ${song.name} (quality: ${audioQuality})`);
+        console.log(`[Prefetch] Got audio URL for: ${song.name} (quality: ${audioQuality}, from ${soundingProviderId ?? '-'})`);
         return { audioUrl: url, replayGain: audioSource?.replayGain };
     } catch (e) {
         console.warn(`[Prefetch] Failed to get audio URL for ${song.name}:`, e);
@@ -348,6 +388,7 @@ const prefetchSong = async (
         audioUrl: existing?.audioUrl && existing.audioUrlQuality === audioQuality && isUrlValid(existing.audioUrlFetchedAt) ? existing.audioUrl : null,
         audioUrlFetchedAt: existing?.audioUrlFetchedAt || 0,
         audioUrlQuality: existing?.audioUrlQuality || null,
+        audioUrlProvider: existing?.audioUrlProvider ?? null,
         replayGain: existing?.replayGain ?? song.replayGain,
         lyrics: existing?.lyrics || null,
         lyricRaw: existing?.lyricRaw || null,
@@ -363,6 +404,8 @@ const prefetchSong = async (
             data.audioUrlFetchedAt = Date.now();
             if (resolved.audioUrl !== 'CACHED_IN_DB') {
                 data.audioUrlQuality = audioQuality;
+                // 记下是谁给的地址（出声方，可能是载体）：换源之后凭它判断这份还算不算数。
+                data.audioUrlProvider = soundingProviderIdOf(song);
                 data.replayGain = resolved.replayGain
                     ? { ...data.replayGain, ...resolved.replayGain }
                     : data.replayGain;
@@ -528,6 +571,8 @@ export const updatePrefetchedAudioUrl = (
     audioQuality: string,
     replayGain?: ReplayGainInfo,
 ): void => {
+    // 地址刚才是谁给的：播放侧此刻已经从出声方（可能是载体）取到了它，这里按同一口径记。
+    const audioUrlProvider = soundingProviderIdOf(song);
     const songKey = getPrefetchSongKey(song);
     const existing = prefetchCache.get(songKey);
 
@@ -537,6 +582,7 @@ export const updatePrefetchedAudioUrl = (
         audioUrl,
         audioUrlFetchedAt: Date.now(),
         audioUrlQuality: audioQuality,
+        audioUrlProvider,
         replayGain: replayGain
             ? { ...song.replayGain, ...existing?.replayGain, ...replayGain }
             : existing?.replayGain ?? song.replayGain,

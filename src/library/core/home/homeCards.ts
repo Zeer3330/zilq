@@ -23,17 +23,32 @@ export const getProviderCollectionArtistLabel = (
 };
 
 /** 账户歌单页签（含云盘）。 */
+/**
+ * 平台给的「我喜欢的音乐」不一定带 isLiked（酷狗的歌单列表里没有这个标记），名字是另一种认法：
+ * 只用来排序，不用来判断身份——认错了最坏只是把某张歌单排到最前面。
+ */
+const LIKED_PLAYLIST_NAME = /^(我喜欢|我喜欢的音乐|liked songs?|liked|favorites?)$/i;
+
+const isLikedPlaylistCollection = (collection: ProviderCollection): boolean => (
+    collection.isLiked === true || LIKED_PLAYLIST_NAME.test(collection.name.trim())
+);
+
+/** 歌单页签：「我喜欢的音乐」排到第一张，其余保持平台给的先后（sort 稳定）。 */
 export const buildOnlinePlaylistCards = (collections: readonly ProviderCollection[], t: TFunction): LibraryHomeCard[] => (
-    collections.map(collection => ({
-        id: collection.id,
-        name: collection.name,
-        coverUrl: collection.coverUrl,
-        trackCount: collection.trackCount,
-        description: collection.creator?.nickname || t('home.playlists'),
-        summary: collection.description || '',
-        type: collection.type,
-        raw: collection,
-    }))
+    collections
+        .map(collection => ({
+            id: collection.id,
+            name: collection.name,
+            coverUrl: collection.coverUrl,
+            trackCount: collection.trackCount,
+            description: collection.creator?.nickname || t('home.playlists'),
+            summary: collection.description || '',
+            type: collection.type,
+            raw: collection,
+            liked: isLikedPlaylistCollection(collection),
+        }))
+        .sort((left, right) => Number(right.liked) - Number(left.liked))
+        .map(({ liked: _liked, ...card }) => card)
 );
 
 /** 收藏专辑页签。 */

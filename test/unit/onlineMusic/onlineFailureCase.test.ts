@@ -5,7 +5,7 @@ import { listOnlineMusicProviders } from '@/services/onlineMusic/providerRegistr
 import { OnlineProviderError } from '@/types/onlineMusic';
 import type { OnlineFailureDetail, ProviderErrorCode } from '@/types/onlineMusic';
 import {
-    ONLINE_FAILURE_CASE_IDS, autoRetryDelaysMs, logOnlineFailure, mediaFailureOf, noteOnlineFailure, offersRetry, onlineFailureOf, stopsPlayback,
+    ONLINE_FAILURE_CASE_IDS, autoRetryDelaysMs, carrierMayHelp, logOnlineFailure, mediaFailureOf, noteOnlineFailure, offersRetry, onlineFailureOf, stopsPlayback,
 } from '@/services/onlineMusic/failure/onlineFailureCase';
 import { OnlineRequestTimeout } from '@/services/onlineMusic/failure/onlineRequestLimit';
 
@@ -149,5 +149,19 @@ describe('the shared folder knows no platform', () => {
         }
         expect(imports.length).toBeGreaterThan(0);
         expect(imports.filter(path => /services|onlineMusic\/[a-z]+\//i.test(path))).toEqual([]);
+    });
+});
+
+describe('which failures a carrier may mend', () => {
+    it('treats a song that this source cannot play as one another source may have', () => {
+        for (const id of ['taken-down', 'no-audio', 'audio-unplayable', 'not-public', 'subscription-required', 'purchase-required', 'entitlement-required', 'region-restricted'] as const) {
+            expect(carrierMayHelp(audio({ case: id })), id).toBe(true);
+        }
+    });
+
+    it('leaves alone the ones about this account, this network, or a wait', () => {
+        for (const id of ['unreachable', 'retry-later', 'sign-in-needed', 'account-refused', 'not-configured', 'local-service-stopped', 'refused', 'unknown', 'preview-only'] as const) {
+            expect(carrierMayHelp(audio({ case: id })), id).toBe(false);
+        }
     });
 });

@@ -13,6 +13,7 @@ import type {
 import { errorFields, errorMessage } from '@folia/folium-source-kit';
 import { isQqDesktop, isQqError, qqEnv, qqError, qqTextKey } from './qqEnv';
 import { fetchQQLyrics } from './qqLyricProvider';
+import { getQqMvPlayUrl, searchQqMvs } from './qqMv';
 import { getQqLyricSearchAlias, normalizeQqCollection, normalizeQqSong, normalizeQqUser, qqSongMidOf } from './qqNormalize';
 import {
     clearQqSession,
@@ -1094,6 +1095,10 @@ export const createQqSource = (): FoliumSourceDef => ({
         },
         'playback.audio@1': {
             getAudioSource,
+        },
+        'video.mv@1': {
+            searchMvs: (query, limit, offset) => searchQqMvs(query, limit, offset),
+            getMvPlayUrl: id => getQqMvPlayUrl(id),
         },
         'lyrics@1': {
             // A lyric source of other songs too (the match windows, the automatic pick), under its full name.

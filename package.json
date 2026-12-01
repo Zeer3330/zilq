@@ -1,14 +1,14 @@
 {
   "name": "folia-major",
-  "productName": "Folia",
-  "desktopName": "folia-major.desktop",
+  "productName": "Zilq",
+  "desktopName": "zilq.desktop",
   "description": "Lyrics Reimagine",
   "author": {
     "name": "chthollyphile",
     "email": "chthollyphile@users.noreply.github.com"
   },
   "private": true,
-  "version": "0.8.0",
+  "version": "0.9.1",
   "license": "AGPL-3.0",
   "type": "module",
   "main": "electron/main.cjs",
@@ -53,9 +53,16 @@
     "test:ui:update": "playwright test --update-snapshots",
     "test:render": "playwright test -c playwright.probe.config.ts",
     "benchmark:lyrics": "npx tsx test/manual/lyrics_benchmark.ts",
+    "benchmark:karaoke-guide": "npx tsx test/manual/guide_fixtures_benchmark.ts",
+    "benchmark:usdx": "npx tsx test/manual/usdx_corpus_benchmark.ts",
     "manual:lyrics": "npx tsx test/manual/netease_lyrics_cli.ts",
     "audit:lyrics-sources": "npx tsx test/manual/lyric-audit/index.ts",
     "probe:netease-xeapi": "node test/manual/netease_xeapi_probe.cjs",
+    "probe:node": "node dev/mobile-probe/node/probe-core.mjs",
+    "probe:deps": "node dev/mobile-probe/node/probe-deps.mjs",
+    "probe:web": "node dev/mobile-probe/node/launch-web-probe.mjs",
+    "probe:serve": "node dev/mobile-probe/node/serve-for-phone.mjs",
+    "probe:surface": "node dev/mobile-probe/node/probe-ipc-surface.mjs",
     "manual:wallpaper-watchdog": "npx tsx test/manual/wallpaper-watchdog-sim.ts",
     "manual:analysis-idle": "node test/manual/analysis_idle_release.mts",
     "manual:visualizer-memory": "node test/manual/visualizer-memory-probe.mjs",
@@ -71,19 +78,22 @@
     "dev:electron:dist:software": "node dev/sources/build.mjs && cross-env ELECTRON_DEV=false ELECTRON=true ELECTRON_LINUX_PACKAGED_GRAPHICS=true FOLIA_LINUX_GRAPHICS_MODE=software FOLIA_WINDOWTOLAYER_PATH=build/windowtolayer vite build && electron .",
     "build:electron:dir": "node dev/sources/build.mjs && cross-env ELECTRON_DEV=false ELECTRON=true vite build && npm run build:windowtolayer && npm run build:wallpaper-helper && electron-builder --linux dir",
     "build:electron": "node dev/sources/build.mjs && cross-env ELECTRON_DEV=false ELECTRON=true vite build && npm run build:windowtolayer && npm run build:wallpaper-helper && electron-builder",
+    "build:electron:lite": "node dev/sources/build.mjs && cross-env ELECTRON_DEV=false ELECTRON=true vite build && cross-env FOLIA_LITE_BUILD=1 electron-builder --config.electronDist=build/electron-dist",
+    "publish:stable": "node build/publishStable.mjs",
     "build:windowtolayer": "node packaging/linux/build-windowtolayer.mjs",
     "build:wallpaper-helper": "node packaging/windows/build-wallpaper-helper.mjs",
     "build:ffmpeg": "node packaging/ffmpeg/fetch-ffmpeg.mjs",
     "contributors:add": "npx all-contributors-cli add",
     "contributors:generate": "npx all-contributors-cli generate",
     "models:fetch": "node build/fetchModels.mjs",
+    "doctor": "node build/doctor.mjs",
     "steam-audio:fetch": "node build/fetchSteamAudio.mjs",
     "manual:ai-probe": "node test/manual/ai_probe.mjs"
   },
   "build": {
     "extends": "file:build/bundledSources.mjs",
-    "appId": "top.izuna.foliamajor",
-    "productName": "Folia",
+    "appId": "top.zilq.player",
+    "productName": "Zilq",
     "beforePack": "build/beforePack.cjs",
     "afterPack": "build/afterPack.cjs",
     "electronLanguages": [
@@ -100,8 +110,9 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "chthollyphile",
-        "repo": "folia-major"
+        "owner": "Zeer3330",
+        "repo": "zilq",
+        "releaseType": "release"
       }
     ],
     "files": [
@@ -143,6 +154,10 @@
           "beat_this-wgsl.bin",
           "htdemucs-wgsl.bin"
         ]
+      },
+      {
+        "from": "build/bundled-mods",
+        "to": "bundled-mods"
       },
       {
         "from": "build/icon.png",
@@ -272,6 +287,7 @@
   "dependencies": {
     "@google/genai": "^2.24.0",
     "@neteasecloudmusicapienhanced/api": "4.41.1",
+    "@shiguredo/rnnoise-wasm": "2025.1.5",
     "@xhayper/discord-rpc": "^1.5.1",
     "@yakult-green-tea/qq-music-api": "3.3.8",
     "axios": "^1.20.0",

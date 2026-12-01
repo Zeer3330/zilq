@@ -16,6 +16,9 @@ const PLATFORM_LABELS: Record<string, FoliumLabel> = {
     tx: label('QQ 音乐', 'QQ Music', 'QQ Music', 'QQ Music'),
     wy: label('网易云', 'NetEase', 'NetEase', 'NetEase'),
 };
+/** 「四家一起搜」在搜索范围里的值。 */
+const ALL_PLATFORMS = 'all';
+const ALL_PLATFORMS_LABEL = label('全部（四家一起）', 'All four at once', 'Keempatnya sekaligus', 'Cả bốn cùng lúc');
 
 export interface LxCommandsEnv {
     transport: LxTransport;
@@ -157,20 +160,28 @@ export const createLxCommands = (env: LxCommandsEnv): ((state: LxState) => void)
                 id: 'search-platform',
                 label: label('洛雪音源：切换搜索平台', 'LX Music Source: Switch the platform searched', 'LX Music Source: Ganti platform pencarian', 'LX Music Source: Đổi nền tảng tìm kiếm'),
                 description: label(
-                    '搜索、榜单用哪一家的曲库。只列当前脚本支持的平台。',
-                    'Which platform’s catalog the search and charts use. Only the platforms the current script serves are listed.',
-                    'Katalog platform mana yang dipakai pencarian dan tangga lagu. Hanya platform yang didukung skrip saat ini yang ditampilkan.',
-                    'Tìm kiếm và bảng xếp hạng dùng danh mục của nền tảng nào. Chỉ liệt kê các nền tảng mà tập lệnh hiện tại hỗ trợ.',
+                    '搜索用哪一家的曲库，或四家一起搜（默认）。只列当前脚本支持的平台；榜单仍按一家。',
+                    'Which platform’s catalog the search uses, or all four at once (the default). Only the platforms the current script serves are listed; charts still use one.',
+                    'Katalog platform mana yang dipakai pencarian, atau keempatnya sekaligus (bawaan). Hanya platform yang didukung skrip saat ini yang ditampilkan; tangga lagu tetap satu platform.',
+                    'Tìm kiếm dùng danh mục của nền tảng nào, hoặc cả bốn cùng lúc (mặc định). Chỉ liệt kê các nền tảng mà tập lệnh hiện tại hỗ trợ; bảng xếp hạng vẫn dùng một nền tảng.',
                 ),
-                keywords: ['lx', 'lxmusic', '洛雪', 'platform', '平台'],
+                keywords: ['lx', 'lxmusic', '洛雪', 'platform', '平台', '搜索范围', '全部', '聚合'],
                 params: [{
-                    key: 'platform', type: 'select', defaultValue: state.platform ?? state.platforms[0],
-                    options: state.platforms.map(key => ({ value: key, label: PLATFORM_LABELS[key] ?? plain(key) })),
-                    label: label('平台', 'Platform', 'Platform', 'Nền tảng'),
+                    key: 'platform', type: 'select', defaultValue: state.searchAll ? ALL_PLATFORMS : state.platform ?? state.platforms[0],
+                    options: [
+                        { value: ALL_PLATFORMS, label: ALL_PLATFORMS_LABEL },
+                        ...state.platforms.map(key => ({ value: key, label: PLATFORM_LABELS[key] ?? plain(key) })),
+                    ],
+                    label: label('搜索范围', 'Search scope', 'Cakupan pencarian', 'Phạm vi tìm kiếm'),
                 }],
                 async run({ values }) {
-                    const next = apply(await env.transport.request<LxState>('setPlatform', String(values.platform)));
-                    return { message: env.translate('platformSwitch.done', { platform: env.translate(`platform.${next.platform ?? 'other'}`) }) };
+                    const picked = String(values.platform);
+                    const next = apply(await env.transport.request<LxState>('setPlatform', picked));
+                    return {
+                        message: picked === ALL_PLATFORMS
+                            ? env.translate('platformSwitch.all')
+                            : env.translate('platformSwitch.done', { platform: env.translate(`platform.${next.platform ?? 'other'}`) }),
+                    };
                 },
             }));
         }

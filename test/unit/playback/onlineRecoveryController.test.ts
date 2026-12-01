@@ -88,7 +88,7 @@ const createController = (audioSrc: string, {
 
     return {
         controller, lastAudioRecoverySourceRef, shouldAutoPlayRef, recoveryRef,
-        blobUrlRef, pendingResumeTimeRef, persistLastPlaybackCache,
+        blobUrlRef, pendingResumeTimeRef, persistLastPlaybackCache, audioRef,
     };
 };
 
@@ -332,6 +332,39 @@ describe('online playback recovery results', () => {
         await expect(first).resolves.toEqual({ recovered: true });
         await expect(second).resolves.toEqual({ recovered: true });
         expect(loadAudioSourceMock).toHaveBeenCalledTimes(1);
+    });
+
+    // 音质档进 recovery key：快速连点两档是两次取址，后一次不能搭前一次的便车（否则显示和实际对不上）。
+    it('does not join an in-flight recovery asked for a different audio quality', async () => {
+        const { controller } = createController(streamUrl('one'));
+        const highLoad = pendingLoad();
+        const hiresLoad = pendingLoad();
+        loadAudioSourceMock.mockImplementationOnce(() => highLoad.promise).mockImplementationOnce(() => hiresLoad.promise);
+
+        const high = controller.recoverOnlinePlaybackSource({ autoplay: true, force: true, audioQualityOverride: 'high' });
+        const hires = controller.recoverOnlinePlaybackSource({ autoplay: true, force: true, audioQualityOverride: 'hires' });
+        expect(loadAudioSourceMock).toHaveBeenCalledTimes(2);
+        highLoad.finish({ kind: 'ok', audioSrc: streamUrl('high') });
+        hiresLoad.finish({ kind: 'ok', audioSrc: streamUrl('hires') });
+
+        await expect(high).resolves.toEqual({ recovered: true });
+        await expect(hires).resolves.toEqual({ recovered: true });
+        expect(loadAudioSourceMock).toHaveBeenCalledWith(song, 'high', null, { bypassMediaCache: false });
+        expect(loadAudioSourceMock).toHaveBeenCalledWith(song, 'hires', null, { bypassMediaCache: false });
+    });
+
+    // 切档的进度取自址成功那一刻的播放位置，而不是调用方在点击时拍下的快照。
+    it('resumes from the live playback position when no resume time is passed', async () => {
+        const { controller, audioRef, pendingResumeTimeRef } = createController(streamUrl('one'));
+        const load = pendingLoad();
+        loadAudioSourceMock.mockImplementation(() => load.promise);
+        audioRef.current!.currentTime = 42;
+        const recovery = controller.recoverOnlinePlaybackSource({ autoplay: true, force: true });
+        // 取址期间旧音频继续播，进度往前走。
+        audioRef.current!.currentTime = 47;
+        load.finish({ kind: 'ok', audioSrc: streamUrl('two') });
+        await expect(recovery).resolves.toEqual({ recovered: true });
+        expect(pendingResumeTimeRef.current).toBe(47);
     });
 
     it('commits a refreshed ReplayGain into the queue as it is now, not as it was at creation', async () => {

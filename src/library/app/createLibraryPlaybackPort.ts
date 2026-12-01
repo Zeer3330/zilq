@@ -4,6 +4,7 @@ import { resolveNavidromePlaybackCarrier } from '../../utils/appPlaybackGuards';
 import type { HomeSurfaceProps } from '../../components/app/home/homeSurfaceTypes';
 import { collectToScratchpad } from '../../stores/useScratchpadStore';
 import { canOpenPlaylistPickerFor, openAddSongsToPlaylist } from '../../stores/useAddToPlaylistStore';
+import { playNextInQueue } from '../../services/playback/explorePlayback';
 
 // src/library/app/createLibraryPlaybackPort.ts
 // 把首页 surface 上的播放回调装配成 Library Core 的播放端口。核心层只说「播这首、以这些为队列」，
@@ -42,6 +43,8 @@ export const createLibraryPlaybackPort = (surface: PlaybackSurface): LibraryPlay
         }
         surface.onAddSongToQueue?.(track);
     },
+    // 「下一首播放」与应用其它地方同一个插队实现（explorePlayback），不是把歌加到队尾。
+    playNextTrack: track => playNextInQueue(track),
     // 选项与返回的条数原样转交：歌手页的「加入热门歌曲」靠它们静默队列提示、报出队列实际收下的数量。
     enqueueAll: (tracks, options) => surface.onAddAllToQueue?.(tracks, options),
     // fb3：宿主的播放开关原样转交（「留在原处」时网格卡片上正在播放的那首的播放键用它）。

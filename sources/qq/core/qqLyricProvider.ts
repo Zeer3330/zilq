@@ -21,8 +21,9 @@ const hexOf = (value: unknown): string => (typeof value === 'string' ? value : '
 /**
  * Sends one request to musicu as the lite client. Before, the page also set a Cookie and a User-Agent header here; a
  * page cannot set either (fetch drops them), so neither was ever sent, and the main entry does not send them now.
+ * 歌词、匿名搜歌和 MV 搜片（qqMv.ts）共用这一套精简版客户端的 comm。
  */
-async function requestQQ(method: string, module: string, param: unknown): Promise<Fields | undefined> {
+export async function requestQqLite(method: string, module: string, param: unknown): Promise<Fields | undefined> {
     const payload = {
         comm: {
             ct: 11,
@@ -104,7 +105,7 @@ export async function searchQQSongs(keyword: string, page = 1, pageSize = 20): P
         grp: 1,
     };
 
-    const data = await requestQQ('DoSearchForQQMusicLite', 'music.search.SearchCgiService', param);
+    const data = await requestQqLite('DoSearchForQQMusicLite', 'music.search.SearchCgiService', param);
     const body = fieldsOf(data?.body);
     const songs: unknown[] = Array.isArray(body?.item_song) ? body.item_song : [];
 
@@ -145,7 +146,7 @@ export async function fetchQQLyrics(song: FoliumSourceSong): Promise<FoliumSourc
     };
 
     try {
-        const data = await requestQQ('GetPlayLyricInfo', 'music.musichallSong.PlayLyricInfo', param);
+        const data = await requestQqLite('GetPlayLyricInfo', 'music.musichallSong.PlayLyricInfo', param);
         const encryptedLyricHex = hexOf(data?.lyric);
         const encryptedTransHex = hexOf(data?.trans);
         const encryptedRomanizationHex = hexOf(data?.roma);

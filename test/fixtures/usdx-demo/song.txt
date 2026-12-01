@@ -1,0 +1,10 @@
+#TITLE:Demo
+#ARTIST:Folia
+#BPM:120
+#GAP:0
+:0 8 0 Hello
+10 8 4 world
+- 20 30
+:20 8 -3 Next
+24 8 2 line
+- 30 40

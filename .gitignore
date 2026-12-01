@@ -45,6 +45,7 @@ test/test-ReplayGain
 impl.md
 test-results/
 .dev-credentials/
+.gh-token
 .codex-remote-attachments
 test/manual/lyric-output/*
 test/manual/lyric-audit-output/*    
@@ -113,3 +114,19 @@ public/nebbia-strokes.json
 .coven/
 # ignore workbuddy
 .workbuddy/
+# 听感校准的可听夹具（本地生成，4.5MB，不进仓库）
+test/manual/karaoke-score-calibration/wav/
+
+# 本机打包产物与素材（2026-12-01 首次推送自己的仓库时补的，别进公开仓库）
+/release-out/
+/release-out-*/
+/build/electron-dist/
+# 测试用的真实歌曲与 USDX 语料（版权 + 体积），需要的自己放
+/test-library/
+# 截图与临时输出
+/launcher/*.png
+/launcher/lint-out.txt
+# 听感 A/B 的 wav 夹具（本地生成）
+/docs/karaoke-audio/
+# 随包播种的社区模组：来自模组市场，另存第三方代码，不随仓库分发（见 FORK.md）
+/build/bundled-mods/

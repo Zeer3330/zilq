@@ -50,7 +50,10 @@ const start = (gains: number[], { chunks = [chunk()], media = (q: number) => q *
             const inL = Float32Array.from({ length: 128 }, (_, i) => (silent ? 0 : fL(at + i)));
             const inR = Float32Array.from({ length: 128 }, (_, i) => (silent ? 0 : fR(at + i)));
             const out = [new Float32Array(128), new Float32Array(128)];
-            p.process([[inL, inR]], [out]);
+            // 第二路输出是给 K 歌录制的旁路（节点按 2 路创建），这里同样给一对声道。
+            // `currentFrame` 是浏览器在 worklet 里注入的全局量，锚点消息要用，这里按 quantum 推。
+            g.currentFrame = q * 128;
+            p.process([[inL, inR]], [out, [new Float32Array(128), new Float32Array(128)]]);
             g.currentTime = (g.currentTime as number) + 128 / 44100;
             run.L.push(...out[0]);
             run.R.push(...out[1]);
@@ -171,7 +174,8 @@ describe('stem mixer worklet', () => {
             for (let q = 0; q < 60; q += 1) {
                 const inL = Float32Array.from({ length: 128 }, (_, i) => fL((q * 128 + i) * 44100 / 48000));
                 const out = [new Float32Array(128), new Float32Array(128)];
-                p.process([[inL, inL]], [out]);
+                g.currentFrame = q * 128;
+                p.process([[inL, inL]], [out, [new Float32Array(128), new Float32Array(128)]]);
                 g.currentTime = (g.currentTime as number) + 128 / 48000;
                 L.push(...out[0]);
             }

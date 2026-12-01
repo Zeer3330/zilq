@@ -75,7 +75,7 @@ const RemoteControlApp: React.FC = () => {
     const primaryDisabled = snapshot.controlsDisabled || !snapshot.hasTrack;
     const exportState = snapshot.exportState ?? idleVideoExportState();
     const exportBusy = isRemoteExportBusy(exportState.status);
-    const title = snapshot.title || (snapshot.hasTrack ? 'Folia' : t('remote.noTrack'));
+    const title = snapshot.title || (snapshot.hasTrack ? 'Zilq' : t('remote.noTrack'));
     const artist = snapshot.artist || (snapshot.hasTrack ? t('remote.unknownArtist') : '');
 
     const clock = useRemoteClock({

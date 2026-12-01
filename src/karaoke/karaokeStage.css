@@ -1,0 +1,588 @@
+/* src/karaoke/karaokeStage.css
+   舞台侧窗：一块独立于播放页面板的浮层。三态（展开 / 专注 / 白条）只改视图，不改会话。 */
+
+.kstage-root {
+    --ks-ink: rgba(255, 255, 255, 0.94);
+    --ks-ink-2: rgba(255, 255, 255, 0.62);
+    --ks-ink-3: rgba(255, 255, 255, 0.34);
+    --ks-hair: rgba(255, 255, 255, 0.09);
+    --ks-accent: #ff8a65;
+    --ks-mint: #6fe3bd;
+    --ks-amber: #ffc46b;
+    --ks-ice: #8fd0e8;
+    --ks-serif: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', serif;
+    position: fixed;
+    right: 18px;
+    top: 50%;
+    z-index: 60;
+    width: 400px;
+    max-height: calc(100vh - 132px);
+    padding: 16px;
+    border-radius: 22px;
+    color: var(--ks-ink);
+    font-family: inherit;
+    background: rgba(21, 20, 25, 0.66);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(24px) saturate(1.35);
+    box-shadow: 0 34px 90px rgba(0, 0, 0, 0.62), 0 2px 0 rgba(255, 255, 255, 0.05) inset;
+    transform: translateY(-50%);
+    transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease,
+        background 0.45s ease, box-shadow 0.45s ease, border-color 0.45s ease, padding 0.45s ease;
+    overflow-y: auto;
+    scrollbar-width: none;
+}
+
+.kstage-root::-webkit-scrollbar { display: none; }
+
+.kstage-root.kstage-day {
+    --ks-ink: rgba(24, 22, 28, 0.94);
+    --ks-ink-2: rgba(24, 22, 28, 0.66);
+    --ks-ink-3: rgba(24, 22, 28, 0.4);
+    --ks-hair: rgba(24, 22, 28, 0.1);
+    --ks-accent: #c9502c;
+    background: rgba(250, 248, 246, 0.72);
+    box-shadow: 0 34px 90px rgba(20, 18, 26, 0.22), 0 2px 0 rgba(255, 255, 255, 0.5) inset;
+}
+
+.kstage-root.kstage-collapsed {
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(28px, -50%) scale(0.97);
+}
+
+/* 专注态：只留音准与逐字歌词，背景几乎全透 */
+.kstage-root.kstage-slim {
+    background: rgba(20, 19, 24, 0.03);
+    border-color: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    padding: 8px 12px;
+}
+.kstage-root.kstage-day.kstage-slim { background: rgba(250, 248, 246, 0.06); }
+.kstage-root.kstage-slim .kstage-head,
+.kstage-root.kstage-slim .kstage-pills,
+.kstage-root.kstage-slim .kstage-progress,
+.kstage-root.kstage-slim .kstage-score,
+.kstage-root.kstage-slim .kstage-meters,
+.kstage-root.kstage-slim .kstage-fn,
+.kstage-root.kstage-slim .kstage-drawer,
+.kstage-root.kstage-slim .kstage-legend { display: none; }
+.kstage-root.kstage-slim .kstage-pitch { margin-top: 0; }
+.kstage-root.kstage-slim .kstage-canvas { background: transparent; border-color: transparent; }
+.kstage-root.kstage-slim .kstage-band { min-height: 132px; padding-top: 6px; }
+.kstage-root.kstage-slim .kstage-band.pick-open { min-height: 280px; }
+
+.kstage-collapse {
+    width: 26px;
+    height: 26px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    border: 0;
+    background: transparent;
+    color: var(--ks-ink-3);
+    cursor: pointer;
+    opacity: 0.72;
+    transition: opacity 0.2s ease, background 0.2s ease;
+}
+.kstage-collapse:hover { opacity: 1; background: rgba(255, 255, 255, 0.08); color: var(--ks-ink); }
+.kstage-day .kstage-collapse:hover { background: rgba(20, 18, 26, 0.06); }
+
+.kstage-head { display: flex; align-items: center; gap: 10px; }
+.kstage-cover {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border-radius: 10px;
+    object-fit: cover;
+    background: linear-gradient(145deg, #ffb08f, #7a5ad8 52%, #0f4a5e);
+}
+.kstage-meta { flex: 1; min-width: 0; }
+.kstage-title { font-size: 15px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.kstage-sub { font-size: 11px; color: var(--ks-ink-3); margin-top: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.kstage-live {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 99px;
+    font-size: 10px;
+    color: var(--ks-accent);
+    background: rgba(255, 122, 89, 0.13);
+    border: 1px solid rgba(255, 122, 89, 0.26);
+}
+.kstage-live i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: kstage-pulse 1.8s infinite; }
+@keyframes kstage-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.28; } }
+.kstage-mic-health {
+    flex: none; display: inline-flex; align-items: center; gap: 4px;
+    height: 22px; padding: 0 8px; border-radius: 99px; font-size: 10px;
+    color: #ffc46b; background: rgba(255, 196, 107, .1); border: 1px solid rgba(255, 196, 107, .26);
+}
+.kstage-mic-health.clipping { color: #ff8d6b; background: rgba(255, 100, 70, .12); border-color: rgba(255, 100, 70, .3); }
+
+.kstage-exit {
+    flex: none;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 7px;
+    font-size: 10px;
+    color: rgba(255, 170, 162, 0.9);
+    background: rgba(224, 139, 132, 0.09);
+    border: 1px solid rgba(224, 139, 132, 0.28);
+    cursor: pointer;
+}
+.kstage-exit:hover { background: rgba(224, 139, 132, 0.2); }
+
+/* 头部第二行：升降调 / 段落 / 原唱档位 + 右对齐退出 */
+.kstage-pills { display: flex; align-items: center; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.kstage-keypill {
+    display: flex; align-items: center; gap: 2px; height: 26px; padding: 0 4px;
+    border: 1px solid var(--ks-hair); border-radius: 99px; background: rgba(255, 255, 255, 0.04);
+}
+.kstage-keypill > span { font-size: 8.5px; color: var(--ks-ink-3); padding: 0 4px; }
+.kstage-keypill button {
+    width: 20px; height: 20px; flex: none; border: 0; border-radius: 50%; background: transparent;
+    color: var(--ks-ink-2); font-size: 12px; line-height: 1; cursor: pointer;
+}
+.kstage-keypill button:hover { background: rgba(255, 255, 255, 0.12); color: var(--ks-ink); }
+.kstage-keypill b { min-width: 22px; text-align: center; font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kstage-info {
+    display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px;
+    border: 1px solid var(--ks-hair); border-radius: 99px; background: rgba(255, 255, 255, 0.03);
+    font-size: 9.5px; color: var(--ks-ink-3); white-space: nowrap;
+}
+.kstage-info b { color: var(--ks-ink-2); font-weight: 600; }
+.kstage-pills .kstage-exit { margin-left: auto; height: 26px; padding: 0 12px; border-radius: 99px; font-size: 10.5px; }
+.kstage-day .kstage-info,
+.kstage-day .kstage-keypill { background: rgba(24, 22, 28, 0.04); }
+
+/* 进度：只按整秒更新，跟分数区隔一条细线 */
+.kstage-progress {
+    display: flex; align-items: center; gap: 8px; margin-top: 10px;
+    font-size: 9px; color: var(--ks-ink-3); font-variant-numeric: tabular-nums;
+}
+.kstage-progress .bar { flex: 1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.kstage-progress .bar i { display: block; height: 100%; border-radius: 2px; background: var(--ks-accent); transition: width 0.4s linear; }
+.kstage-day .kstage-progress .bar { background: rgba(24, 22, 28, 0.12); }
+.kstage-icon {
+    width: 26px; height: 26px; flex: none; display: grid; place-items: center;
+    border: 0; border-radius: 8px; background: transparent; color: var(--ks-ink-3); cursor: pointer;
+}
+.kstage-icon:hover { color: var(--ks-ink); background: rgba(255, 255, 255, 0.08); }
+.kstage-icon.on { color: var(--ks-accent); background: rgba(255, 122, 89, 0.14); }
+
+.kstage-score { position: relative; display: flex; align-items: flex-end; justify-content: space-between; margin-top: 12px; }
+/* 每段唱完在分数区右上弹一下本段得分 */
+.kstage-pop {
+    position: absolute; right: 2px; top: -10px; pointer-events: none; z-index: 3;
+    font-size: 20px; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 18px currentColor;
+    animation: kstage-pop 1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes kstage-pop {
+    0% { opacity: 0; transform: translateY(8px) scale(0.92); }
+    18% { opacity: 1; transform: translateY(0) scale(1.06); }
+    62% { opacity: 0.95; transform: translateY(-10px) scale(1); }
+    100% { opacity: 0; transform: translateY(-28px) scale(1); }
+}
+.kstage-score-label { font-size: 9.5px; letter-spacing: 0.14em; color: var(--ks-ink-3); margin-bottom: 2px; }
+.kstage-score-label b { color: var(--ks-accent); font-weight: 600; }
+.kstage-score-label .rec { color: #ff9c93; margin-left: 5px; }
+.kstage-num { font-size: 62px; line-height: 0.92; font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+.kstage-num span { font-size: 24px; color: var(--ks-ink-3); margin-left: 1px; }
+.kstage-side { display: flex; align-items: flex-end; gap: 10px; padding-bottom: 4px; }
+.kstage-cur-score { text-align: right; }
+.kstage-cur-score b {
+    display: block; font-size: 14px; font-weight: 500; line-height: 1.1;
+    color: var(--ks-ink-2); font-variant-numeric: tabular-nums;
+}
+.kstage-cur-score span { display: block; font-size: 8.5px; letter-spacing: 0.08em; color: var(--ks-ink-3); }
+.kstage-combo { text-align: right; }
+.kstage-combo b { font-size: 15px; border-bottom: 1.5px solid var(--ks-ink-3); font-variant-numeric: tabular-nums; }
+.kstage-combo span { display: block; font-size: 9px; letter-spacing: 0.14em; color: var(--ks-ink-3); margin-top: 3px; }
+.kstage-grade {
+    width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 16px; font-weight: 600; color: var(--ks-ice);
+    background: rgba(143, 208, 232, 0.16); border: 1px solid rgba(143, 208, 232, 0.34);
+}
+
+.kstage-meters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+.kstage-meter-top { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--ks-ink-3); }
+.kstage-meter-top b { color: var(--ks-ink-2); font-weight: 500; font-variant-numeric: tabular-nums; }
+.kstage-meter-track { height: 3px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); margin-top: 6px; overflow: hidden; }
+.kstage-meter-fill { height: 100%; border-radius: 99px; width: 0; transition: width 0.22s linear; }
+
+.kstage-pitch { position: relative; margin-top: 14px; }
+.kstage-legend { position: absolute; left: 10px; right: 10px; top: 7px; display: flex; justify-content: space-between; font-size: 9px; color: var(--ks-ink-3); pointer-events: none; }
+.kstage-canvas { display: block; width: 100%; height: 132px; border-radius: 12px; background: rgba(255, 255, 255, 0.028); border: 1px solid rgba(255, 255, 255, 0.055); }
+/* 智能伴唱正在推原唱时的提示：贴在音准板右上，不参与布局 */
+.kstage-guide-fade {
+    position: absolute; right: 10px; top: 24px; z-index: 2; pointer-events: none;
+    font-size: 9px; color: var(--ks-mint); border: 1px solid rgba(111, 227, 189, 0.3);
+    background: rgba(111, 227, 189, 0.1); border-radius: 99px; padding: 2px 8px;
+}
+.kstage-day .kstage-canvas { background: rgba(20, 18, 26, 0.03); border-color: rgba(20, 18, 26, 0.06); }
+
+/* 歌词带：前两行 + 当前行 + 后三行，整块居中；越远越淡，视线始终落在当前行 */
+.kstage-band {
+    position: relative; margin-top: 8px; min-height: 152px; padding: 10px 4px 4px;
+    overflow: hidden; text-align: center; transition: min-height 0.28s ease;
+}
+.kstage-band.pick-open { min-height: 280px; }
+.kstage-line { font-family: var(--ks-serif); line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kstage-prev { font-size: 12.5px; color: var(--ks-ink-3); opacity: 0.55; }
+.kstage-prev2 { font-size: 11.5px; color: var(--ks-ink-3); opacity: 0.3; }
+.kstage-cur { font-size: 20px; line-height: 1.62; margin: 6px 0 5px; display: flex; flex-wrap: wrap; justify-content: center; }
+.kstage-next { font-size: 13px; color: var(--ks-ink-3); opacity: 0.75; margin-top: 2px; }
+.kstage-next2 { font-size: 12px; color: var(--ks-ink-3); opacity: 0.48; }
+.kstage-next3 { font-size: 11.5px; color: var(--ks-ink-3); opacity: 0.3; }
+.kstage-ch { position: relative; display: inline-block; white-space: pre; color: var(--ks-ink-3); opacity: 0.55; }
+.kstage-ch-fill { position: absolute; inset: 0; color: var(--ks-accent); opacity: 1; clip-path: inset(0 calc((1 - var(--kp, 0)) * 100%) 0 0); will-change: clip-path; }
+.kstage-py { position: absolute; left: 50%; top: -13px; transform: translateX(-50%); font-family: inherit; font-size: 9.5px; color: var(--ks-accent); opacity: 0; }
+.kstage-ch.kstage-singing .kstage-py { opacity: 0.92; }
+
+/* 起唱提示：引导音停了 10 秒以上的下一句（或预览跳转的那一句）前 3 秒，插在歌词带里。 */
+.kstage-cue {
+    display: inline-flex; align-items: center; gap: 7px; margin-bottom: 2px;
+    padding: 2px 9px 2px 4px; border-radius: 99px;
+    color: var(--ks-accent); background: rgba(255, 122, 89, 0.13);
+    border: 1px solid rgba(255, 122, 89, 0.28);
+    font-size: 10px; letter-spacing: 0.1em;
+}
+.kstage-cue b {
+    width: 18px; height: 18px; display: grid; place-items: center;
+    border-radius: 50%; background: rgba(255, 122, 89, 0.2);
+    font-size: 12px; font-variant-numeric: tabular-nums; letter-spacing: 0;
+}
+
+/* 歌词预览选择：滚动只移动高亮，右侧播放键才跳转。 */
+.kstage-pick {
+    position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column;
+    padding: 6px 0 4px; border-radius: 12px;
+    background: linear-gradient(180deg, rgba(16, 15, 21, 0.88), rgba(16, 15, 21, 0.74));
+    backdrop-filter: blur(10px);
+}
+.kstage-day .kstage-pick { background: linear-gradient(180deg, rgba(250, 248, 246, 0.92), rgba(250, 248, 246, 0.8)); }
+.kstage-pick-head {
+    display: flex; justify-content: space-between; gap: 10px;
+    padding: 0 10px 4px; font-size: 9.5px; letter-spacing: 0.06em; color: var(--ks-ink-3);
+}
+.kstage-pick-list { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 0 4px; overflow: hidden; }
+.kstage-pickrow {
+    display: flex; align-items: center; gap: 8px; width: 100%;
+    padding: 5px 8px; border-radius: 9px; cursor: pointer;
+    color: var(--ks-ink-3); opacity: 0.52;
+    font-family: var(--ks-serif); font-size: 13px; line-height: 1.5;
+    transition: opacity 0.16s ease, font-size 0.16s ease, background 0.16s ease;
+}
+.kstage-pickrow:hover { opacity: 0.8; background: rgba(255, 255, 255, 0.05); }
+.kstage-day .kstage-pickrow:hover { background: rgba(20, 18, 26, 0.05); }
+.kstage-pickrow.on { opacity: 1; font-size: 17px; font-weight: 600; color: var(--ks-accent); }
+.kstage-pickrow .t { width: 32px; flex: none; font-size: 9.5px; font-variant-numeric: tabular-nums; opacity: 0.7; }
+.kstage-pickrow .txt { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.kstage-pickrow .go {
+    width: 26px; height: 26px; flex: none; display: grid; place-items: center; padding: 0;
+    border-radius: 50%; border: 1px solid currentColor; background: transparent;
+    color: var(--ks-accent); cursor: pointer;
+}
+.kstage-pickrow .go:hover { background: rgba(255, 122, 89, 0.16); }
+
+/* 功能栏两行：上行四个开关/抽屉，下行「重唱 + 完成本曲」（完成为主按钮） */
+.kstage-fn { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.kstage-fn-row { display: grid; gap: 6px; }
+.kstage-fn-row.top { grid-template-columns: repeat(4, 1fr); }
+.kstage-fn-row.top.no-mv { grid-template-columns: repeat(3, 1fr); }
+.kstage-fn-row.act { grid-template-columns: 1fr 2.2fr; }
+.kstage-fn button {
+    height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+    border-radius: 10px; border: 1px solid var(--ks-hair); background: rgba(255, 255, 255, 0.045);
+    color: var(--ks-ink-3); font-size: 9px; font-family: inherit; cursor: pointer; transition: all 0.18s;
+}
+.kstage-fn button:hover { color: var(--ks-ink); background: rgba(255, 255, 255, 0.1); }
+.kstage-fn button.on { color: var(--ks-accent); border-color: rgba(255, 122, 89, 0.32); background: rgba(255, 122, 89, 0.14); }
+/* 原唱三态的「智能伴唱」档用 mint，和「原唱开」的 accent 分开，一眼看出是策略在管 */
+.kstage-fn button[data-mode='smart'].on {
+    color: var(--ks-mint); border-color: rgba(111, 227, 189, 0.32); background: rgba(111, 227, 189, 0.12);
+}
+.kstage-fn button.done {
+    flex-direction: row; gap: 6px; font-size: 11px; font-weight: 700;
+    color: #2a1712; background: var(--ks-accent); border-color: transparent;
+}
+.kstage-fn button.done:hover { color: #2a1712; background: #ff9c80; }
+
+.kstage-drawer { margin-top: 8px; padding: 9px 10px 10px; border-radius: 10px; border: 1px solid var(--ks-hair); background: rgba(255, 255, 255, 0.035); }
+.kstage-day .kstage-drawer { background: rgba(20, 18, 26, 0.03); }
+.kstage-drawer-head { display: flex; justify-content: space-between; font-size: 9.5px; color: var(--ks-ink-3); margin-bottom: 7px; }
+.kstage-drawer-line { display: flex; align-items: center; gap: 10px; margin-top: 9px; }
+.kstage-row { display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; color: var(--ks-ink-3); }
+.kstage-stepper { display: inline-flex; align-items: center; gap: 2px; border-radius: 7px; background: rgba(255, 255, 255, 0.06); padding: 2px; }
+.kstage-stepper button { width: 18px; height: 18px; border: 0; border-radius: 5px; background: transparent; color: var(--ks-ink-3); cursor: pointer; }
+.kstage-stepper button:hover { color: var(--ks-ink); background: rgba(255, 255, 255, 0.1); }
+.kstage-stepper b { width: 34px; text-align: center; font-size: 10px; font-weight: 500; color: var(--ks-ink-2); font-variant-numeric: tabular-nums; }
+.kstage-seg { display: flex; flex: 1; gap: 2px; padding: 2px; border-radius: 7px; background: rgba(255, 255, 255, 0.06); }
+.kstage-seg button { flex: 1; height: 22px; border: 0; border-radius: 5px; background: transparent; color: var(--ks-ink-3); font-size: 9.5px; cursor: pointer; }
+.kstage-seg button.on { color: var(--ks-mint); background: rgba(111, 227, 189, 0.16); }
+.kstage-slider { flex: 1; accent-color: var(--ks-accent); height: 4px; cursor: pointer; }
+
+/* 耳返抽屉 */
+.kstage-score-label .rec.mon { color: #8fd0e8; margin-left: 5px; }
+.kstage-day .kstage-score-label .rec.mon { color: #2f7fa8; }
+.km-switch {
+    width: 100%; height: 30px; display: flex; align-items: center; gap: 8px;
+    padding: 0 9px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--ks-hair); background: rgba(255, 255, 255, .04);
+    color: var(--ks-ink-3); font-size: 10.5px;
+}
+.kstage-day .km-switch { background: rgba(20, 18, 26, .035); }
+.km-switch.on { color: #d9fff2; background: rgba(111, 227, 189, .14); border-color: rgba(111, 227, 189, .28); }
+.kstage-day .km-switch.on { color: #14654b; background: rgba(60, 170, 130, .12); }
+.km-switch.blocked { opacity: .5; cursor: not-allowed; }
+.km-switch i {
+    width: 22px; height: 12px; flex: none; position: relative; border-radius: 99px;
+    background: rgba(255, 255, 255, .18); transition: background .18s ease;
+}
+.km-switch i::after {
+    content: ''; position: absolute; top: 2px; left: 2px; width: 8px; height: 8px;
+    border-radius: 50%; background: #fff; transition: transform .18s ease;
+}
+.km-switch.on i { background: rgba(111, 227, 189, .55); }
+.km-switch.on i::after { transform: translateX(10px); }
+.km-switch b { margin-left: auto; font-size: 9.5px; font-weight: 500; color: inherit; opacity: .8; }
+.km-line { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 10px; color: var(--ks-ink-3); }
+.km-k { width: 28px; flex: none; font-size: 10px; }
+.km-select-trigger { flex: 1; min-width: 0; height: 28px; font-size: 10px; }
+.km-value { width: 24px; flex: none; text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ks-ink-2); }
+.km-hint { margin-left: auto; font-size: 9px; opacity: .75; white-space: nowrap; }
+.km-hot { color: #ffc46b !important; }
+.km-calibrate {
+    height: 26px; padding: 0 10px; border-radius: 6px; font-size: 9.5px; cursor: pointer;
+    color: var(--ks-ink-2); background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .12);
+}
+.km-calibrate:hover:not(:disabled) { background: rgba(255, 255, 255, .13); color: var(--ks-ink); }
+.km-calibrate:disabled { opacity: .45; cursor: not-allowed; }
+.km-calibrate-hint { margin-left: 36px; margin-top: 4px; white-space: normal; line-height: 1.5; }
+.km-status span:last-child { font-size: 9.5px; }
+.km-warn {
+    margin-top: 9px; padding: 6px 8px; border-radius: 7px; font-size: 9.5px; line-height: 1.5;
+    color: #ffc46b; background: rgba(255, 196, 107, .09); border: 1px solid rgba(255, 196, 107, .24);
+}
+.kstage-day .km-warn { color: #965d0b; background: rgba(255, 170, 40, .1); border-color: rgba(180, 110, 10, .22); }
+.km-result-denoise { display: flex; align-items: center; gap: 10px; margin: 8px 0 6px; }
+.km-result-denoise .km-switch { width: auto; min-width: 148px; height: 28px; flex: none; }
+.km-result-denoise > span { font-size: 9.5px; line-height: 1.5; color: var(--ks-ink-3); }
+.km-switch:disabled { opacity: .6; cursor: wait; }
+
+/* MV 背景配置（内置功能「视频背景」的配置，画在侧窗自己的抽屉里） */
+.kstage-mv-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 10.5px; color: var(--ks-ink-2); }
+.kstage-mv-row + .kstage-mv-row { margin-top: 9px; }
+.kstage-mv-label { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.kstage-mv-hint { font-size: 9.5px; line-height: 1.4; color: var(--ks-ink-3); }
+.kstage-mv-info { margin-top: 9px; font-size: 9.5px; line-height: 1.5; color: var(--ks-ink-3); white-space: pre-line; word-break: break-all; }
+.kstage-mv .kstage-drawer-line > button:disabled { opacity: 0.45; cursor: not-allowed; }
+.kstage-switch { position: relative; width: 34px; height: 20px; flex: none; border: 0; border-radius: 99px; padding: 0; cursor: pointer; background: rgba(255, 255, 255, 0.14); transition: background 0.16s ease; }
+.kstage-switch.on { background: var(--ks-accent); }
+.kstage-switch i { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 99px; background: #fff; transition: transform 0.16s ease; }
+.kstage-switch.on i { transform: translateX(14px); }
+.kstage-switch:disabled { opacity: 0.45; cursor: not-allowed; }
+.kstage-day .kstage-switch { background: rgba(24, 22, 28, 0.18); }
+.kstage-day .kstage-switch.on { background: var(--ks-accent); }
+
+.kstage-sliver {
+    position: fixed; right: 8px; top: 50%; transform: translateY(-50%);
+    width: 8px; height: 132px; border-radius: 99px; z-index: 61;
+    background: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 0 26px rgba(255, 255, 255, 0.16), 0 2px 10px rgba(0, 0, 0, 0.4);
+    opacity: 0; pointer-events: none; cursor: pointer;
+    animation: kstage-breathe 3.6s ease-in-out infinite;
+}
+.kstage-sliver.on { opacity: 1; pointer-events: auto; }
+.kstage-sliver:hover { width: 10px; background: #fff; }
+@keyframes kstage-breathe { 0%, 100% { box-shadow: 0 0 26px rgba(255, 255, 255, 0.14); } 50% { box-shadow: 0 0 34px rgba(255, 255, 255, 0.26); } }
+.kstage-catcher { position: fixed; right: 18px; top: 50%; transform: translateY(-50%); width: 400px; height: min(640px, calc(100vh - 132px)); z-index: 59; pointer-events: none; }
+.kstage-catcher.on { pointer-events: auto; }
+
+.kstage-results {
+    /* 结算层是 .kstage-root 的兄弟节点，拿不到那套变量，这里补一份。 */
+    --ks-ink: rgba(255, 255, 255, 0.94);
+    --ks-ink-2: rgba(255, 255, 255, 0.62);
+    --ks-ink-3: rgba(255, 255, 255, 0.34);
+    --ks-hair: rgba(255, 255, 255, 0.09);
+    --ks-accent: #ff8a65;
+    --ks-mint: #6fe3bd;
+    position: fixed; inset: 0; z-index: 120; display: grid; place-items: center;
+    background: rgba(6, 5, 10, 0.74); backdrop-filter: blur(16px);
+}
+.kstage-result-card {
+    width: 560px; max-width: calc(100vw - 40px); padding: 24px; border-radius: 24px;
+    background: rgba(24, 22, 29, 0.94); border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 40px 110px rgba(0, 0, 0, 0.66); color: var(--ks-ink);
+    color-scheme: dark;
+}
+.kstage-result-top { display: flex; align-items: center; gap: 10px; }
+.kstage-result-main { display: flex; align-items: center; gap: 22px; margin-top: 18px; }
+.kstage-ring { position: relative; width: 132px; height: 132px; flex: none; }
+.kstage-ring svg { transform: rotate(-90deg); }
+.kstage-ring circle { fill: none; stroke-width: 6; stroke-linecap: round; }
+.kstage-ring .bg { stroke: rgba(255, 255, 255, 0.08); }
+.kstage-ring .fg { stroke: var(--ks-accent); transition: stroke-dashoffset 1.1s cubic-bezier(0.22, 1, 0.36, 1); }
+.kstage-ring-value { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.kstage-ring-value b { font-size: 40px; font-weight: 300; font-variant-numeric: tabular-nums; }
+.kstage-ring-value span { font-size: 9px; letter-spacing: 0.18em; color: var(--ks-ink-3); }
+.kstage-facts { flex: 1; display: flex; flex-direction: column; gap: 9px; font-size: 11px; color: var(--ks-ink-3); }
+/* 成品试听：自己画的播放条。flex: none 是关键——结算页正文是 flex 列，
+   内容超长时子项会被压缩，原生 audio 会被压成 0 高，看起来就是「没有预览」。 */
+.kstage-preview-card { flex: none; }
+.kstage-preview { display: flex; align-items: center; gap: 10px; }
+.kstage-preview-btn {
+    width: 32px; height: 32px; flex: none; border-radius: 50%; border: 1px solid transparent;
+    background: var(--ks-accent); color: #241318; display: grid; place-items: center; cursor: pointer;
+}
+.kstage-preview-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.kstage-preview .mono {
+    flex: none; width: 40px; text-align: center; font-size: 10.5px;
+    color: var(--ks-ink-2); font-variant-numeric: tabular-nums;
+}
+.kstage-preview-seek { min-width: 0; }
+.kstage-preview-audio { display: none; }
+.kstage-actions { display: flex; gap: 10px; margin-top: 18px; }
+.kstage-actions button {
+    flex: 1; height: 38px; border-radius: 10px; border: 1px solid var(--ks-hair);
+    background: rgba(255, 255, 255, 0.06); color: var(--ks-ink-2); font-size: 12px; cursor: pointer;
+}
+.kstage-actions button.primary { background: var(--ks-accent); border-color: transparent; color: #241318; font-weight: 600; }
+.kstage-actions button.small { flex: 0 0 92px; }
+
+/* C1 完成面板三步流：只给步条一点间距，其余沿用 kstage-seg 的胶囊样式。 */
+.kstage-settle-steps {
+  display: flex;
+  gap: 6px;
+  margin: 10px 0 14px;
+  flex-wrap: wrap;
+}
+
+/* ===== 完成面板 v2（三步流分卡版，对应 docs/karaoke-settle-preview.html） =====
+   960 宽浮层、顶部歌曲胶囊 + 步条、正文按卡分组；失败/说明小字统一 .kstage-settle-note。 */
+.kstage-result-card.kstage-settle {
+  width: 960px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 22px;
+}
+.kstage-settle-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.kstage-settle-song { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.kstage-settle-song > img,
+.kstage-settle-song > .cov {
+  width: 38px; height: 38px; border-radius: 50%; object-fit: cover; flex: none;
+  background: rgba(255, 255, 255, 0.08);
+}
+.kstage-settle-song .kstage-title { max-width: 220px; }
+.kstage-pill {
+  font-size: 10.5px; color: var(--ks-ink-2); border: 1px solid var(--ks-hair);
+  border-radius: 99px; padding: 4px 10px;
+}
+.kstage-settle-top .kstage-settle-steps { margin: 0 0 0 auto; }
+.kstage-settle-body {
+  flex: 1; min-height: 0; overflow-y: auto; padding: 14px 2px 4px;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.kstage-settle-card {
+  border-radius: 16px; background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--ks-hair); padding: 14px 16px;
+}
+.kstage-settle-head-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.kstage-settle-head-row .ctitle { font-size: 13px; font-weight: 700; color: var(--ks-ink); }
+.kstage-settle-head-row .cnote { font-size: 10.5px; color: var(--ks-ink-3); }
+.kstage-settle-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 11px; color: var(--ks-ink-2); }
+.kstage-settle-row:first-of-type { margin-top: 0; }
+.kstage-settle-row.top { align-items: flex-start; }
+.kstage-settle-row .lab { width: 84px; flex: none; font-size: 10.5px; color: var(--ks-ink-3); }
+.kstage-settle-row .mono { font-variant-numeric: tabular-nums; font-size: 10.5px; }
+.kstage-settle-row .cnote { font-size: 10.5px; color: var(--ks-ink-3); }
+.kstage-settle-row .kstage-slider { max-width: 260px; }
+.kstage-settle-btn {
+  height: 28px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--ks-hair);
+  background: rgba(255, 255, 255, 0.06); color: var(--ks-ink); font-size: 11px; cursor: pointer;
+}
+.kstage-settle-btn.acc { background: var(--ks-accent); border-color: transparent; color: #241318; font-weight: 600; }
+.kstage-settle-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.kstage-settle-note { font-size: 10.5px; color: var(--ks-ink-3); }
+.kstage-settle-note.bad { color: #e08b84; }
+.kstage-settle-note.wide { display: block; margin-top: 8px; }
+.kstage-settle .kstage-seg { flex: none; padding: 3px; border-radius: 99px; }
+.kstage-settle .kstage-seg button { flex: none; height: 26px; padding: 0 14px; border-radius: 99px; font-size: 10.5px; }
+
+/* 成绩总览：大分 / 五维条 / 雷达 */
+.kstage-summary { display: grid; grid-template-columns: 150px 1fr 190px; gap: 18px; align-items: center; }
+.kstage-bign { text-align: center; }
+.kstage-bign b { display: block; font-size: 56px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
+.kstage-bign > span { display: block; margin-top: 4px; font-size: 9.5px; letter-spacing: 0.18em; color: var(--ks-ink-3); }
+.kstage-bign em { display: inline-block; margin-top: 8px; font-style: normal; font-size: 16px; font-weight: 700; letter-spacing: 0.08em; }
+.kstage-dimlist { display: flex; flex-direction: column; gap: 7px; }
+.kstage-dimlist .row { display: flex; align-items: center; gap: 8px; font-size: 10.5px; }
+.kstage-dimlist .k { width: 42px; flex: none; color: var(--ks-ink-3); }
+.kstage-dimlist .bar { flex: 1; height: 5px; border-radius: 99px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.kstage-dimlist .bar i { display: block; height: 100%; border-radius: 99px; }
+.kstage-dimlist .v { width: 26px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kstage-summary-facts { display: flex; gap: 14px; margin-top: 6px; font-size: 10.5px; color: var(--ks-ink-3); }
+.kstage-summary-facts b { color: var(--ks-ink); font-weight: 600; }
+
+/* 逐句成绩 / 修音范围共用一张表 */
+.kstage-lines { overflow-y: auto; margin-top: 2px; }
+.kstage-settle-row.top .kstage-lines { flex: 1; min-width: 0; }
+.kstage-line-row { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 8px; font-size: 11px; }
+.kstage-line-row:hover { background: rgba(255, 255, 255, 0.05); }
+.kstage-line-row .no { width: 18px; flex: none; text-align: right; font-size: 10px; color: var(--ks-ink-3); }
+.kstage-line-row .txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ks-ink-2); }
+.kstage-line-row .sc { width: 26px; flex: none; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ks-ink); }
+.kstage-line-row .tags { width: 104px; flex: none; display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.kstage-line-row input[type='checkbox'] { width: 13px; height: 13px; flex: none; accent-color: var(--ks-accent); }
+/* 紧凑模式（修音范围）：歌词与分数挨着排，不拉成两列 */
+.kstage-lines.compact .kstage-line-row { max-width: 560px; }
+.kstage-lines.compact .kstage-line-row .txt { flex: 0 1 auto; }
+.kstage-lines.compact .kstage-line-row .sc { margin-left: 6px; }
+.kstage-tag { font-size: 9.5px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--ks-hair); color: var(--ks-ink-3); }
+.kstage-tag.bad { border-color: rgba(244, 63, 94, 0.5); color: #fda4af; }
+
+/* preset 胶囊 */
+.kstage-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.kstage-chips button {
+  height: 26px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--ks-hair);
+  background: rgba(255, 255, 255, 0.04); color: var(--ks-ink-2); font-size: 10.5px; cursor: pointer;
+}
+.kstage-chips button.on { background: #fff; border-color: #fff; color: #09090b; font-weight: 700; }
+.kstage-chips button:disabled { opacity: 0.5; cursor: wait; }
+
+/* 导出格式卡 */
+.kstage-export-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.kstage-export-card {
+  text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--ks-hair);
+  background: rgba(255, 255, 255, 0.03); color: var(--ks-ink); cursor: pointer;
+}
+.kstage-export-card:hover:not(:disabled) { background: rgba(255, 255, 255, 0.07); }
+.kstage-export-card b { display: block; font-size: 12px; font-weight: 700; }
+.kstage-export-card span { display: block; margin-top: 3px; font-size: 10px; line-height: 1.45; color: var(--ks-ink-3); }
+.kstage-export-card:disabled { opacity: 0.45; cursor: not-allowed; }
+.kstage-export-progress { height: 4px; margin-top: 10px; border-radius: 99px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.kstage-export-progress i { display: block; height: 100%; background: var(--ks-accent); transition: width 0.2s; }
+
+/* 步脚 */
+.kstage-settle-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+.kstage-settle-foot button {
+  height: 34px; padding: 0 18px; border-radius: 99px; border: 1px solid var(--ks-hair);
+  background: rgba(255, 255, 255, 0.06); color: var(--ks-ink-2); font-size: 11.5px; cursor: pointer;
+}
+.kstage-settle-foot button.primary { background: var(--ks-accent); border-color: transparent; color: #241318; font-weight: 700; }
+.kstage-settle-foot button.small { background: transparent; }
+.kstage-settle-foot button:disabled { opacity: 0.45; cursor: not-allowed; }
+/* 保存失败的提示跟着底部按钮走：它不该因为正文滚走而被漏看。 */
+.kstage-foot-note { margin-right: auto; max-width: 46%; }
+
+@media (max-width: 1040px) {
+  .kstage-result-card.kstage-settle { width: calc(100vw - 32px); }
+  .kstage-summary { grid-template-columns: 1fr; justify-items: start; }
+  .kstage-export-grid { grid-template-columns: repeat(2, 1fr); }
+}

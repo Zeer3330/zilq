@@ -16,7 +16,7 @@ import { historyScopes, useScratchpadHistory } from './useScratchpadHistory';
 import { useRecentSongNotes, useSongNoteTags } from '../../song-notes/useSongNotesStore';
 import { catalogCardFields } from './commentCards';
 import { CATALOG_ROW_SPACING, FILM_ROW_SPACING, NOTE_ROW_SPACING, PHOTO_ROW_SPACING, cardSize, overviewBottomInset, overviewRowTops, rectFromPoints, rectsIntersect, type Point, type Rect, type Spacing } from './canvasLayout';
-import { SCRATCHPAD_TABS, SCRATCHPAD_TAB_SHAPES } from './scratchpadLook';
+import { SCRATCHPAD_SONG_TABS, SCRATCHPAD_TAB_SHAPES, type ScratchpadSongTab } from './scratchpadLook';
 import { clientToLocal } from './scratchpadTilt';
 import type { ScratchpadPlayback, ScratchpadQueuePort } from './ScratchpadHost';
 
@@ -34,13 +34,13 @@ const CARDS_LEFT = 196;
 const CARDS_BELOW_BAND = 84;
 const RIGHT_ROOM = 184 + 170;
 
-const ROW_SPACING: Record<ScratchpadTab, Spacing> = { notes: NOTE_ROW_SPACING, history: PHOTO_ROW_SPACING, queue: FILM_ROW_SPACING, comments: CATALOG_ROW_SPACING };
-const ROW_VARIANT: Record<ScratchpadTab, CardVariant> = { notes: 'note', history: 'photo', queue: 'film', comments: 'catalog' };
+const ROW_SPACING: Record<ScratchpadSongTab, Spacing> = { notes: NOTE_ROW_SPACING, history: PHOTO_ROW_SPACING, queue: FILM_ROW_SPACING, comments: CATALOG_ROW_SPACING };
+const ROW_VARIANT: Record<ScratchpadSongTab, CardVariant> = { notes: 'note', history: 'photo', queue: 'film', comments: 'catalog' };
 /** 每行最多几张。 */
-const ROW_CAP: Record<ScratchpadTab, number> = { notes: 10, history: 8, queue: 10, comments: 8 };
+const ROW_CAP: Record<ScratchpadSongTab, number> = { notes: 10, history: 8, queue: 10, comments: 8 };
 
-/** 一张卡：哪一行的，以及它在那一行的什么歌。 */
-type OverviewEntry = CanvasEntry & { tab: ScratchpadTab; sourceKey: string };
+/** 一张卡：哪一行的，以及它在那一行的什么歌。下载队列不是歌，不进总览。 */
+type OverviewEntry = CanvasEntry & { tab: ScratchpadSongTab; sourceKey: string };
 
 const noopRegister = (_key: string, _motion: CardMotion | null) => undefined;
 
@@ -64,7 +64,7 @@ const ScratchpadOverview: React.FC<ScratchpadOverviewProps> = ({ playback, queue
     const commented = useRecentSongNotes(ROW_CAP.comments);
     const tagNames = useSongNoteTags();
     const rootRef = useRef<HTMLDivElement>(null);
-    const rowRefs = useRef(new Map<ScratchpadTab, HTMLDivElement>());
+    const rowRefs = useRef(new Map<ScratchpadSongTab, HTMLDivElement>());
     const marqueeRef = useRef<HTMLDivElement>(null);
     const dragRef = useRef<{ pointerId: number; start: Point; base: ReadonlySet<string>; moved: boolean; collapses: boolean } | null>(null);
     const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
@@ -72,7 +72,7 @@ const ScratchpadOverview: React.FC<ScratchpadOverviewProps> = ({ playback, queue
 
     // 每行的卡：放得下几张就几张（不超过 ROW_CAP），剩下的写在行尾。
     const rows = useMemo(() => {
-        const fit = (tab: ScratchpadTab) => {
+        const fit = (tab: ScratchpadSongTab) => {
             const { width } = cardSize(ROW_SPACING[tab]);
             const step = width + ROW_SPACING[tab].x;
             return Math.max(1, Math.min(ROW_CAP[tab], Math.floor((sheetWidth - CARDS_LEFT - RIGHT_ROOM) / step)));
@@ -82,7 +82,7 @@ const ScratchpadOverview: React.FC<ScratchpadOverviewProps> = ({ playback, queue
         const currentIndex = displayKey === null ? -1 : playQueue.findIndex(song => getPlaybackSongKey(song) === displayKey);
         const queueFrom = Math.max(0, currentIndex);
         const time = new Intl.DateTimeFormat(i18n.language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-        const make = (tab: ScratchpadTab, sourceKey: string, song: SongResult, extra: Partial<CanvasEntry> = {}): OverviewEntry => ({
+        const make = (tab: ScratchpadSongTab, sourceKey: string, song: SongResult, extra: Partial<CanvasEntry> = {}): OverviewEntry => ({
             key: `${tab}|${sourceKey}`, tab, sourceKey, song, ...extra,
         });
         const notesRow = flatNotes.slice(0, fit('notes')).map(entry => make('notes', entry.key, entry.song, {
@@ -105,7 +105,7 @@ const ScratchpadOverview: React.FC<ScratchpadOverviewProps> = ({ playback, queue
             comments: { entries: commentsRow, more: commented.total - commentsRow.length, total: commented.total },
         };
     }, [commented, displaySong, i18n.language, notes, playQueue, plays, sheetWidth, t, tagNames]);
-    const all = useMemo(() => SCRATCHPAD_TABS.flatMap(tab => rows[tab].entries), [rows]);
+    const all = useMemo(() => SCRATCHPAD_SONG_TABS.flatMap(tab => rows[tab].entries), [rows]);
     // 与信息条（ScratchpadSheet）同一套排法：纸斜着时行的右端低一截，底下让出来。
     const tops = useMemo(() => overviewRowTops(viewHeight, overviewBottomInset(sheetWidth, tilt)), [sheetWidth, tilt, viewHeight]);
 
@@ -125,7 +125,7 @@ const ScratchpadOverview: React.FC<ScratchpadOverviewProps> = ({ playback, queue
     }, [all]);
 
     /** 一行里第 index 张卡在总览坐标里的矩形（行的顶边量 offsetTop）。 */
-    const cardBox = useCallback((tab: ScratchpadTab, index: number): Rect | null => {
+    const cardBox = useCallback((tab: ScratchpadSongTab, index: number): Rect | null => {
         const row = rowRefs.current.get(tab);
         if (!row) return null;
         const spacing = ROW_SPACING[tab];
@@ -176,7 +176,7 @@ const ScratchpadOverview: React.FC<ScratchpadOverviewProps> = ({ playback, queue
             box.style.height = `${area.bottom - area.top}px`;
         }
         const next = new Set(drag.base);
-        for (const tab of SCRATCHPAD_TABS) {
+        for (const tab of SCRATCHPAD_SONG_TABS) {
             rows[tab].entries.forEach((entry, index) => {
                 const rect = cardBox(tab, index);
                 if (rect && rectsIntersect(area, rect)) next.add(entry.key);
@@ -276,12 +276,12 @@ const ScratchpadOverview: React.FC<ScratchpadOverviewProps> = ({ playback, queue
             const left = Math.min(...boxes.map(box => box.left));
             const top = Math.min(...boxes.map(box => box.top));
             const bottom = Math.max(...boxes.map(box => box.bottom));
-            const below = selectedEntries.every(entry => entry.tab !== SCRATCHPAD_TABS[SCRATCHPAD_TABS.length - 1]);
+            const below = selectedEntries.every(entry => entry.tab !== SCRATCHPAD_SONG_TABS[SCRATCHPAD_SONG_TABS.length - 1]);
             menuStyle = below ? { left, top: bottom + 14 } : { left, top: top - 14, transform: 'translateY(-100%)' };
         }
     }
 
-    const moreLabel = (tab: ScratchpadTab, more: number) => (
+    const moreLabel = (tab: ScratchpadSongTab, more: number) => (
         tab === 'queue' ? t('scratchpad.overviewQueueMore', { count: Math.max(0, more) }) : t('scratchpad.overviewMore', { count: Math.max(0, more) })
     );
 
@@ -300,7 +300,7 @@ const ScratchpadOverview: React.FC<ScratchpadOverviewProps> = ({ playback, queue
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
         >
-            {SCRATCHPAD_TABS.map((tab, order) => {
+            {SCRATCHPAD_SONG_TABS.map((tab, order) => {
                 const row = rows[tab];
                 const spacing = ROW_SPACING[tab];
                 const { width, height } = cardSize(spacing);

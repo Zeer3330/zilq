@@ -56,6 +56,18 @@ describe('update check mirrors', () => {
         expect(getUpdateMetadataMirrorUrls('')).toEqual([]);
     });
 
+    it('re-proxies an address that is already behind a proxy', () => {
+        // fork：更新源本身就带镜像前缀，镜像挂了要能换下一个，而不是直接没有备用来源。
+        expect(getUpdateMetadataMirrorUrls(`https://ghfast.top/${LATEST_YML}`, ['https://a.example/'])).toEqual([
+            `https://a.example/${LATEST_YML}`,
+        ]);
+        expect(getUpdateMetadataMirrorUrls(`https://a.example/${LATEST_YML}`, ['https://b.example/'])).toEqual([
+            `https://b.example/${LATEST_YML}`,
+        ]);
+        // 前缀不是「协议 + 主机 + 斜杠」的，不猜它想表达什么。
+        expect(getUpdateMetadataMirrorUrls(`not-a-prefix${LATEST_YML}`)).toEqual([]);
+    });
+
     it('takes the first metadata that names a version and aborts the rest', async () => {
         let slowAborted = false;
         const result = await readFirstUpdateMetadataVersion(

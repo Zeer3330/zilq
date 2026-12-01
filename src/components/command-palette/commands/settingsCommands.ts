@@ -18,6 +18,8 @@ import { librarySuitePickerSurface } from '../surfaces/librarySuitePickerSurface
 import { libraryWallLookCommands } from './libraryWallLookCommands';
 import { openCurrentPagePonder } from '../../../services/ponder/pagePonderTarget';
 import { copyText } from '../../../utils/system/clipboard';
+import { calibrationAvailable, runCalibration } from '../../../karaoke/monitor/calibrationBridge';
+import { useKaraokeDesktopSettingsStore } from '../../../karaoke/karaokeDesktopSettings';
 
 // src/components/command-palette/commands/settingsCommands.ts
 // Commands in the `settings` group: settings subviews, app toggles, theme, sync, and desktop-only switches.
@@ -50,7 +52,34 @@ function gpuPreferenceCommand(preference: GpuPreference, title: string, descript
 }
 
 export const settingsCommands: CommandPaletteCommand[] = [
+    // K 歌环回延迟校准：只在舞台上装了耳返、且是有线耳机时（桥已登记）可用。
+    defineCommand({
+        id: 'karaoke-calibrate-latency',
+        platform: ['electron', 'web'],
+        isAvailable: () => calibrationAvailable(),
+        group: 'settings',
+        title: 'Calibrate karaoke latency',
+        description: 'Measure the round-trip delay with a wired headset plugged in',
+        keywords: ['karaoke', 'latency', 'delay', 'round trip', 'K 歌', '延迟', '校准', '耳返'],
+        execute: () => { runCalibration(); return true; },
+    }),
+    // K 歌独占音频：危险（占用输出设备、需重启），不给快捷执行，执行走确认式的设置页跳转。
+    defineCommand({
+        id: 'karaoke-exclusive-audio-toggle',
+        platform: ['win'],
+        group: 'settings',
+        title: 'Toggle karaoke exclusive audio',
+        description: 'Windows WASAPI exclusive mode for lower karaoke monitoring latency (restart required)',
+        keywords: ['karaoke', 'exclusive audio', 'wasapi', 'latency', 'K 歌', '独占音频', '耳返'],
+        settingsTarget: { subview: 'desktop', anchorId: 'karaokeExclusiveAudio' },
+        execute: () => {
+            const next = !useKaraokeDesktopSettingsStore.getState().exclusiveAudio;
+            void useKaraokeDesktopSettingsStore.getState().setExclusiveAudio(next);
+            return true;
+        },
+    }),
     createSettingsCommand('settings-help', 'Open Help', 'Open help and shortcuts', ['help', '帮助'], 'help', null, { executeShortcut: 'h' }),
+    createSettingsCommand('runtime-health-check', 'Runtime health check', 'Scan installed components and repair missing models', ['runtime', 'components', 'diagnostic', 'health', '运行环境', '组件检查'], 'help', null),
     {
         id: 'ponder-current-page',
         group: 'settings',

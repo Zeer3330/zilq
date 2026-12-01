@@ -38,6 +38,13 @@ export const usePlaybackRuntimeRefs = () => {
     const volumePreviewFrameRef = useRef<number | null>(null);
     const pendingVolumePreviewRef = useRef<number | null>(null);
     const pendingResumeTimeRef = useRef<number | null>(null);
+    // A quality-tab switch keeps the old audio sounding while the new address is fetched, then
+    // swaps the deck's src underneath it. Between that swap and the seek back to the saved position
+    // the element briefly reports 0, which would bounce the progress bar and the lyric animation.
+    // While this deadline is in the future, the deck's clock events do not write the visible time.
+    // A timestamp (rather than a boolean) so a dropped `loadedmetadata` cannot freeze the clock for
+    // good: it expires on its own. Written by the recovery controller, read by the deck handlers.
+    const qualitySwitchFreezeUntilRef = useRef<number>(0);
     // The recoveries of an online song's address in flight, one per start of a song (its key and
     // `startOfAskedSong`), so one for a start never answers for another (createOnlineRecoveryController.ts).
     const onlinePlaybackRecoveryRef = useRef<Map<string, Promise<OnlineRecovery>>>(new Map());
@@ -67,6 +74,7 @@ export const usePlaybackRuntimeRefs = () => {
         volumePreviewFrameRef,
         pendingVolumePreviewRef,
         pendingResumeTimeRef,
+        qualitySwitchFreezeUntilRef,
         onlinePlaybackRecoveryRef,
         lastAudioRecoverySourceRef,
         currentOnlineAudioUrlFetchedAtRef,

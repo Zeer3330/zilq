@@ -20,6 +20,15 @@ import { fileURLToPath } from "node:url";
 export const FFMPEG_RELEASE_TAG = "v8.1.2-folia.5";
 const RELEASE_BASE_URL = `https://github.com/chthollyphile/folia-ffmpeg-build/releases/download/${FFMPEG_RELEASE_TAG}`;
 
+// 直连优先，失败再依次走国内代理（顺序的理由同 shared/modelManifest.json 的 mirrors：直连是
+// CI 和墙外用户的正常路径，代理是墙内唯一能到的一条）。空字符串是直连。
+const MIRROR_PREFIXES = ['', 'https://gh-proxy.com/', 'https://ghproxy.net/'];
+
+/** 多久没应答算这个镜像失败。只管到响应头为止，传输另有预算——慢和断是两回事。 */
+const RESPOND_TIMEOUT_MS = 45_000;
+/** 传输预算。最大的资产约 4MB，两分钟对一个能用的镜像绰绰有余；卡住的连接不能永远等。 */
+const TRANSFER_TIMEOUT_MS = 120_000;
+
 export const FFMPEG_ASSETS = Object.freeze({
   "linux-x64": {
     archive: "ffmpeg-8.1.2-folia-x86_64-linux-gnu.tar.gz",
@@ -69,10 +78,35 @@ const sha256File = async (file) =>
     .digest("hex");
 
 const download = async (url, destination) => {
-  const response = await fetch(url, { redirect: "follow" });
-  if (!response.ok)
-    throw new Error(`Unable to download ${url}: HTTP ${response.status}`);
-  await writeFile(destination, Buffer.from(await response.arrayBuffer()));
+    // Two deadlines on one controller, like build/fetchModels.mjs: `fetch` resolves once the headers
+    // are in, and from that moment the wait is the transfer's, not the mirror's.
+    const controller = new AbortController();
+    let deadline = setTimeout(() => controller.abort(new Error('no response')), RESPOND_TIMEOUT_MS);
+    try {
+        const response = await fetch(url, { redirect: 'follow', signal: controller.signal });
+        clearTimeout(deadline);
+        deadline = setTimeout(() => controller.abort(new Error('transfer stalled')), TRANSFER_TIMEOUT_MS);
+        if (!response.ok)
+            throw new Error(`Unable to download ${url}: HTTP ${response.status}`);
+        await writeFile(destination, Buffer.from(await response.arrayBuffer()));
+    } finally {
+        clearTimeout(deadline);
+    }
+};
+
+/** 直连与各代理依次试，第一次拿到完整文件就返回；全失败时把每条路的原因一并报出来。 */
+const downloadArchive = async (asset, destination) => {
+    const failures = [];
+    for (const prefix of MIRROR_PREFIXES) {
+        const url = `${prefix}${RELEASE_BASE_URL}/${asset.archive}`;
+        try {
+            await download(url, destination);
+            return;
+        } catch (error) {
+            failures.push(`${new URL(url).host}: ${error?.cause?.message ?? error.message}`);
+        }
+    }
+    throw new Error(`Unable to download ${asset.archive} — ${failures.join('; ')}`);
 };
 
 const extractArchive = (archive, destination) => {
@@ -121,7 +155,7 @@ export async function prepareBundledFfmpeg({
   let stagingDir;
   try {
     const archivePath = path.join(temporaryRoot, asset.archive);
-    await download(`${RELEASE_BASE_URL}/${asset.archive}`, archivePath);
+    await downloadArchive(asset, archivePath);
     const actualSha256 = await sha256File(archivePath);
     if (actualSha256 !== asset.sha256) {
       throw new Error(

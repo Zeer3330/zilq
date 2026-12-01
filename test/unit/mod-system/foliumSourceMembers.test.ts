@@ -39,6 +39,7 @@ const CAPABILITY_INTERFACES: Record<string, string> = {
     mutations: 'FoliumSourceMutations',
     covers: 'FoliumSourceCovers',
     raw: 'FoliumSourceRaw',
+    'video.mv': 'FoliumSourceMv',
 };
 
 // The value a source would give for a member that is not a method.
@@ -147,12 +148,13 @@ describe('every member of the internal contract has a place for a Folium 2.0 sou
         // the host took in S6 for playback.surface after the matrix was made (routeOf, itemKinds, externalPlayback.mount).
         // And the two of songs@1 that name a counterpart of another source's song (counterpartSources, getCounterparts),
         // and the words in place of the quality pick list (audioQualityNoticeKey, playback.audio@1.audioQualityNotice).
-        expect(count).toBe(165 + 3 + 2 + 1);
+        // And the four of video.mv@1 (OnlineMvProvider's two members, the provider's mv slot, the capability flag).
+        expect(count).toBe(165 + 3 + 2 + 1 + 4);
         // No sub-interface of the provider is left out of the table.
         const slots = Object.entries(FOLIUM_SOURCE_MEMBER_DESTINATIONS.OnlineMusicProvider)
             .filter(([slot, destination]) => slot !== 'capabilities' && (destination.startsWith('derived from') || destination === 'dto'))
             .map(([slot]) => slot);
-        expect(slots.length).toBe(13);
+        expect(slots.length).toBe(14);
     });
 
     it('each place is in the public contract', () => {
@@ -201,6 +203,7 @@ describe('every member of the internal contract has a place for a Folium 2.0 sou
         const objectOf: Record<string, unknown> = {
             OnlineMusicProvider: provider,
             OnlineSearchProvider: provider.search,
+            OnlineMvProvider: provider.mv,
             OnlinePlaybackProvider: provider.playback,
             OnlineExternalPlaybackProvider: provider.externalPlayback,
             OnlinePlaybackReportProvider: provider.playbackReports,

@@ -1,26 +1,20 @@
 import React, { useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FolderPlus, RefreshCw, type LucideIcon } from 'lucide-react';
-import type { LocalLibraryGroup, LocalSong } from '../../../types';
 import type { LibraryCollectionDescriptor } from '../../core/collection/collection.contract';
-import type { LibraryDirectoryBatchController, LibraryHiddenScope } from '../../core/directory/directory.contract';
-import type { LibraryLocalCatalogSnapshot } from '../../core/home/home.contract';
+import type { LibraryHiddenScope } from '../../core/directory/directory.contract';
 import type {
     LibraryHomeActionsController,
     LibraryHomeCard,
     LibraryHomeListState,
     LibraryHomeOnlineSource,
     LibraryHomeTabKey,
-    LibraryLocalDirectoryTreesResource,
     LibraryNavidromeHomeResource,
 } from '../../core/home/homeModel.contract';
-import type { LibraryDeclaredActions, LibraryHomeActionId } from '../../core/suite/suite.contract';
+import type { LibraryDeclaredActions } from '../../core/suite/suite.contract';
 import type { LibraryAccountController } from '../../core/account/account.contract';
 import { isPersonalFmCard } from '../../core/home/homeCards';
-import { resolveLocalHomeActions, type LocalHomeRow } from '../../core/home/localHomeModel';
 import { isNavidromeHomeSection, resolveNavidromeCollectionType } from '../../core/home/navidrome/navidromeHomeModel';
 import type { LibraryHomeOnlineList } from '../../core/home/online/useLibraryHomeOnline';
-import { useLibraryHomeLocal, useLocalDirectoryTrees, useLocalHomeBatchConfig } from '../../core/home/useLibraryHomeLocal';
 import { useLibraryHomeNavidrome } from '../../core/home/navidrome/useLibraryHomeNavidrome';
 import { useLibraryHomeActions } from '../../core/home/useLibraryHomeActions';
 import { useLibraryHomeListRegistration } from '../../core/home/useLibraryHomeSurfaceRegistration';
@@ -28,13 +22,13 @@ import type { BravaisHomeTool } from './bravaisHomeModels';
 import type { BravaisSeamMenuItem } from './bravaisSeamModels';
 import type { BravaisHomeChrome } from './useBravaisHomeChrome';
 import BravaisHomeDirectory from './BravaisHomeDirectory';
-import { availableLocalTabLabel, localWallHint, onlineWallHint } from './bravaisEmptyWallHint';
+import { availableLocalEntryLabel, onlineWallHint } from './bravaisEmptyWallHint';
 import { useBravaisHomeAccount } from './useBravaisHomeAccount';
 import { quickPriority } from './bravaisSeamQuickCells';
 
 // src/library/suites/bravais/BravaisHomeSources.tsx
-// bravais 首页三个来源的墙（设计稿 §10.5）：在线（账户歌单 / 电台 / 收藏专辑）、本地（文件夹 / 专辑 / 歌手
-// 三行是缝里的二级切换）、Navidrome（五个 section）。与 TUI 的 LibraryTuiHomeLists 同一个结构：每个来源只在显示时
+// bravais 首页来源的墙（设计稿 §10.5）：在线（账户歌单 / 电台 / 收藏专辑）、Navidrome（五个 section）。
+// 本地与 Folia 合成了一处（BravaisHomeZilq）。与 TUI 的 LibraryTuiHomeLists 同一个结构：每个来源只在显示时
 // 挂载（Navidrome 概览、本地文件夹树都是进页签时 ensure），数据、section、动作与打开都来自 Library Core 的首页模型与
 // 首页资源；每个来源把自己的列表交给首页 surface 句柄（useLibraryHomeListRegistration），行为探针读它。
 // 墙本身（目录会话、批量、隐藏、层描述）是 BravaisHomeDirectory。私人 FM 卡直接播放（openOnlineCard 判定），不进新层。
@@ -52,16 +46,7 @@ type BravaisHomeSourceCommonProps = {
     onOpenGridView: (collection: LibraryCollectionDescriptor) => void;
 };
 
-/** 本地动作在工具格里的图标（方案 C：导入文件夹、刷新、导入歌单文件直接成格，BravaisSeamHomeTools）。 */
-const LOCAL_ACTION_ICONS: Record<string, LucideIcon> = {
-    'import-folder': FolderPlus,
-    'refresh-folders': RefreshCw,
-};
-
-const LOCAL_ACTION_IDS: Record<string, LibraryHomeActionId> = {
-    'import-folder': 'home-import-folder',
-    'refresh-folders': 'home-refresh-folders',
-};
+/** 本地动作在工具格里的图标已经跟着本地墙并进 Zilq（BravaisHomeZilq）。 */
 
 export const BravaisHomeOnline: React.FC<BravaisHomeSourceCommonProps & {
     tab: LibraryHomeTabKey;
@@ -93,8 +78,8 @@ export const BravaisHomeOnline: React.FC<BravaisHomeSourceCommonProps & {
     const emptyMessage = online.accountView === 'guest'
         ? (online.needsRelogin ? t('status.loginExpired') : undefined)
         : online.accountView === 'resolving' ? t('home.loadingLibrary') : list.emptyMessage;
-    // 未登录时墙不再整面空白：墙面上写一段背景说明（连接在线平台，或者去本地页签导入文件夹）。
-    const localTab = availableLocalTabLabel(common.chrome.tabs);
+    // 未登录时墙不再整面空白：墙面上写一段背景说明（连接在线平台，或者去 Zilq 的本地分区导入文件夹）。
+    const localTab = availableLocalEntryLabel(common.chrome.tabs);
     const { accountView, needsRelogin, providerLabel } = online;
     const wallHint = useMemo(
         () => onlineWallHint({ accountView, needsRelogin, providerLabel }, localTab, t),
@@ -125,125 +110,6 @@ export const BravaisHomeOnline: React.FC<BravaisHomeSourceCommonProps & {
             panelTitle={list.title}
             onOpen={onOpen}
             isDirect={isPersonalFmCard}
-        />
-    );
-};
-
-export const BravaisHomeLocal: React.FC<BravaisHomeSourceCommonProps & {
-    meta: string;
-    localSongs: LocalSong[];
-    catalog: LibraryLocalCatalogSnapshot;
-    activeRow: number;
-    setActiveRow: (row: LocalHomeRow) => void;
-    treesResource: LibraryLocalDirectoryTreesResource;
-    directoryActions?: LibraryDirectoryBatchController;
-}> = ({ meta, localSongs, catalog, activeRow, setActiveRow, treesResource, directoryActions, homeActions, onOpenGridView, ...common }) => {
-    const { t } = useTranslation();
-    const directoryTrees = useLocalDirectoryTrees(treesResource, localSongs);
-    const local = useLibraryHomeLocal({ localSongs, catalog, activeRow });
-    const { snapshot: actionState } = useLibraryHomeActions(homeActions);
-    const batchConfig = useLocalHomeBatchConfig({
-        controller: directoryActions,
-        selectionType: local.batchSelectionType,
-        trees: directoryTrees.trees,
-        reloadTrees: directoryTrees.reload,
-        reloadAllTrees: directoryTrees.reloadAll,
-    });
-    const activeSection = local.activeSection;
-    const localActions = resolveLocalHomeActions(actionState)
-        .filter(action => common.declaredActions.actions.includes(LOCAL_ACTION_IDS[action.id]));
-    const runAction = (id: string) => {
-        if (id === 'import-folder') void homeActions.importFolder();
-        else if (id === 'refresh-folders') void homeActions.refreshFolders();
-    };
-    const runActionRef = useRef(runAction);
-    runActionRef.current = runAction;
-    const isEmptyLibrary = directoryTrees.loaded && localSongs.length === 0 && directoryTrees.trees.length === 0;
-    // 空曲库时墙面上写一段背景说明（从缝的「⋯」导入文件夹）。
-    const canImportFolder = localActions.some(action => action.id === 'import-folder');
-    const wallHint = useMemo(() => (isEmptyLibrary ? localWallHint(canImportFolder, t) : undefined), [canImportFolder, isEmptyLibrary, t]);
-
-    useLibraryHomeListRegistration({
-        enabled: !isEmptyLibrary,
-        getState: (): LibraryHomeListState => ({
-            tab: 'local',
-            directoryKey: common.directoryKey,
-            hiddenScope: common.hiddenScope,
-            sections: local.sections.map(section => ({ id: section.key, label: section.label, active: section.key === activeSection.key })),
-            items: activeSection.cards,
-            isLoading: false,
-            actions: localActions.map(action => ({ id: action.id, label: t(action.labelKey), disabled: action.disabled })),
-            batchSelectionType: batchConfig ? batchConfig.selectionType : null,
-            ...(activeSection.key === 'folders' ? { directoryTrees: directoryTrees.trees } : {}),
-        }),
-        setSection: id => {
-            const section = local.sections.find(candidate => candidate.key === id);
-            if (!section) return false;
-            setActiveRow(section.row);
-            return true;
-        },
-        runAction: id => {
-            const action = localActions.find(candidate => candidate.id === id);
-            if (!action || action.disabled) return false;
-            runAction(id);
-            return true;
-        },
-    });
-
-    // 缝：三行是二级切换（整面翻牌，不换层）；导入文件夹、刷新带图标与优先级，在工具格的本页一组里直接成格
-    // （方案 C，BravaisSeamHomeTools），放不下的进「⋯」。
-    const sections = useMemo(() => local.sections.map(section => ({
-        key: section.key,
-        label: section.label,
-        active: section.key === activeSection.key,
-    })), [activeSection.key, local.sections]);
-    const sectionsRef = useRef({ sections: local.sections, setActiveRow });
-    sectionsRef.current = { sections: local.sections, setActiveRow };
-    const onSelectSection = useMemo(() => (key: string) => {
-        const section = sectionsRef.current.sections.find(candidate => candidate.key === key);
-        if (section) sectionsRef.current.setActiveRow(section.row);
-    }, []);
-    const menuKey = localActions.map(action => `${action.id}:${action.labelKey}:${action.disabled}:${action.pending}`).join('|');
-    const menu = useMemo<BravaisSeamMenuItem[]>(() => localActions.map(action => ({
-        id: `home-${action.id}`,
-        label: t(action.labelKey),
-        disabled: action.disabled,
-        icon: LOCAL_ACTION_ICONS[action.id],
-        priority: quickPriority(`home-${action.id}`),
-        busy: action.pending,
-        run: () => runActionRef.current(action.id),
-    // localActions 每次渲染都是新数组：按内容比较。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    })), [menuKey, t]);
-    const latest = useRef({ homeActions, onOpenGridView });
-    latest.current = { homeActions, onOpenGridView };
-    const onOpen = useMemo(() => (card: { raw?: unknown }) => {
-        latest.current.homeActions.openLocalGroup(card.raw as LocalLibraryGroup, latest.current.onOpenGridView);
-    }, []);
-    // 直达入口（全部歌曲）不限当前 section：文件夹那一行的卡片。「我喜欢」在 Folia 组。
-    const shortcutCards = useMemo(
-        () => local.sections.filter(entry => entry.key === 'folders').flatMap(entry => entry.cards),
-        [local.sections],
-    );
-
-    return (
-        <BravaisHomeDirectory
-            {...common}
-            layerKey="home:local"
-            source="local"
-            section={activeSection.key}
-            items={isEmptyLibrary ? [] : activeSection.cards}
-            isLoading={false}
-            emptyMessage={isEmptyLibrary ? t('localMusic.noLocalMusic') : activeSection.emptyMessage}
-            wallHint={wallHint}
-            meta={meta}
-            sections={isEmptyLibrary ? undefined : sections}
-            onSelectSection={onSelectSection}
-            menu={menu}
-            batchConfig={isEmptyLibrary ? undefined : batchConfig}
-            panelTitle={activeSection.label}
-            onOpen={onOpen}
-            shortcutCards={isEmptyLibrary ? NO_CARDS : shortcutCards}
         />
     );
 };

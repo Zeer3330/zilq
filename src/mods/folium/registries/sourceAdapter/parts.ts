@@ -12,6 +12,7 @@ import type {
     FoliumSourceLibrary,
     FoliumSourceLyrics,
     FoliumSourceMutations,
+    FoliumSourceMv,
     FoliumSourceRaw,
     FoliumSourceRecommendations,
     FoliumSourceReports,
@@ -51,6 +52,7 @@ export interface FoliumSourceParts {
     mutations?: FoliumSourceMutations;
     covers?: FoliumSourceCovers;
     raw?: FoliumSourceRaw;
+    mv?: FoliumSourceMv;
     custom: Map<string, unknown>;
     /** The ways it plays, in the order its `capabilities` lists them: the first is a song's when `routeOf` says none. */
     routes: FoliumSourceRoute[];
@@ -79,6 +81,7 @@ const PART_OF: Partial<Record<FoliumStandardCapability, PartName>> = {
     mutations: 'mutations',
     covers: 'covers',
     raw: 'raw',
+    'video.mv': 'mv',
 };
 
 // The members a capability must have that are values, not functions.
@@ -167,6 +170,7 @@ export const deriveFoliumSourceCapabilities = (parts: FoliumSourceParts): Provid
     // `playback.surface` is the external route too, with a picture (plan §4.2).
     externalPlayback: Boolean(parts.external || parts.surface),
     songDetail: Boolean(parts.songs),
+    mv: Boolean(parts.mv),
 });
 
 const accessOf = (value: unknown): 'anonymous' | 'account' => (value === 'account' ? 'account' : 'anonymous');

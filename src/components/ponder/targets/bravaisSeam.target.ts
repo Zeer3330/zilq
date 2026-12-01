@@ -75,7 +75,7 @@ const homeAnchors = {
     },
     homeSeam: region('page', bravaisSeamRect('home'), label('homeSeam')),
     tabs: region('homeSeam', H.tabs, label('tabs')),
-    tabLocal: region('homeSeam', H.tab[2], label('tabLocal')),
+    tabZilq: region('homeSeam', H.tab[0], label('tabZilq')),
     sections: region('homeSeam', H.sections, label('sections')),
     shortcuts: region('homeSeam', H.shortcuts, label('shortcuts')),
     account: region('homeSeam', D.account, label('account')),
@@ -172,10 +172,10 @@ const homeNavigation: PonderSceneScript = {
         { kind: 'pause', id: 'readTabs' },
 
         { kind: 'highlight', id: 'dimTabs', anchor: 'tabs', intensity: [0.7, 0], durationMs: 300, keyframe: true },
-        { kind: 'cursor', id: 'tapLocal', to: { anchor: 'tabLocal' }, press: 'tap', durationMs: 700, withPrevious: true },
-        { kind: 'surfaceState', id: 'localShown', anchor: 'page', state: 'home-local', transition: 'zoom', durationMs: 620 },
+        { kind: 'cursor', id: 'tapZilq', to: { anchor: 'tabZilq' }, press: 'tap', durationMs: 700, withPrevious: true },
+        { kind: 'surfaceState', id: 'zilqShown', anchor: 'page', state: 'home-zilq', transition: 'zoom', durationMs: 620 },
         { kind: 'keypress', id: 'cycleKeys', keys: ['F6', 'Shift F6'], at: { anchor: 'wall', y: 0.14 }, durationMs: 1200, withPrevious: true },
-        { kind: 'caption', id: 'flip', textKey: caption('homeFlip'), pointTo: { anchor: 'tabLocal' }, durationMs: 4800, withPrevious: true },
+        { kind: 'caption', id: 'flip', textKey: caption('homeFlip'), pointTo: { anchor: 'tabZilq' }, durationMs: 4800, withPrevious: true },
         { kind: 'pause', id: 'readFlip' },
 
         { kind: 'highlight', id: 'markSections', anchor: 'sections', intensity: [0, 0.8], durationMs: 400, keyframe: true },

@@ -154,6 +154,8 @@ vi.mock('@/services/onlineMusic/omni', () => ({
         canPlayExternally: () => false,
         getProviderLabel: (id: string) => id,
         getLyrics: async (song: { id: string }) => { env.note(`wait lyrics ${song.id}`); return { lyrics: null, isPureMusic: true }; },
+        // The recovery notes the level the new address was handed out at; this stub has no such registry.
+        levelOfAudioSource: () => undefined,
     },
 }));
 vi.mock('@/services/onlineMusic/resourceCache', () => ({

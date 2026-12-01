@@ -18,6 +18,9 @@ import {
     usePlaybackStore,
 } from '../../../stores/usePlaybackStore';
 import { resolveLikeAvailability } from '../../../utils/playerLikeAvailability';
+import { canDownloadSong } from '../../../utils/songDownloadAvailability';
+import { useSongDownloadStore } from '../../../stores/useSongDownloadStore';
+import { useKaraokeStore } from '../../../karaoke/useKaraokeStore';
 import { canShuffleQueue } from '../../../utils/playbackNeighbors';
 import { buildAppOverlaysModel, type AppOverlaysDeps, type AppOverlaysModel } from './buildAppOverlaysModel';
 
@@ -59,6 +62,8 @@ export const useAppOverlaysModel = (deps: AppOverlaysDeps): AppOverlaysModel => 
     const displayCoverUrl = usePlaybackStore(selectDisplayCoverUrl);
     const displayDuration = usePlaybackStore(selectDisplayDuration);
     const displayPlayerState = usePlaybackStore(selectDisplayPlayerState);
+    const openDownloadDialog = useSongDownloadStore(state => state.openDialog);
+    const karaokeActive = useKaraokeStore(state => state.karaokeActive);
     const playerControlSlotContext = useMemo(() => ({
         onShuffle: deps.shuffleQueue,
         canShuffle: canShuffleQueue(playQueue.length, isFmMode, deps.isNowPlayingStageActive),
@@ -69,8 +74,14 @@ export const useAppOverlaysModel = (deps: AppOverlaysDeps): AppOverlaysModel => 
             deps.isNowPlayingControlDisabled,
             activePlaybackContext === 'stage',
         ).disabled,
+        onDownload: () => { if (displaySong) openDownloadDialog(displaySong); },
+        canDownload: canDownloadSong(displaySong) && !deps.isNowPlayingControlDisabled && activePlaybackContext !== 'stage',
         invokeCommandById: deps.invokeCommandById,
         canInvokeCommandById: deps.canInvokeCommandById,
+        onToggleKaraoke: deps.toggleKaraokePanel,
+        // 舞台与外部播放器没有可分的音源，K 歌按钮置灰。
+        canKaraoke: Boolean(displaySong) && activePlaybackContext !== 'stage',
+        karaokeActive,
     }), [
         activePlaybackContext,
         deps.canInvokeCommandById,
@@ -80,13 +91,22 @@ export const useAppOverlaysModel = (deps: AppOverlaysDeps): AppOverlaysModel => 
         deps.isNowPlayingControlDisabled,
         deps.isNowPlayingStageActive,
         deps.shuffleQueue,
+        deps.toggleKaraokePanel,
         displaySong,
         isFmMode,
+        karaokeActive,
+        openDownloadDialog,
         playQueue.length,
     ]);
 
     return useMemo(() => buildAppOverlaysModel({
         ...deps,
+        karaokeStage: karaokeActive ? {
+            isDaylight,
+            onSeek: deps.onSeekRaw,
+            onPause: deps.pausePlayback,
+            onResume: () => { void deps.resumePlayback(); },
+        } : null,
         currentView,
         isSearchOpen,
         isDaylight,
@@ -146,6 +166,7 @@ export const useAppOverlaysModel = (deps: AppOverlaysDeps): AppOverlaysModel => 
         playerControlSlotSecondary,
         playerControlSlotContext,
         handleSetPlayerBottomBarOffset,
+        karaokeActive,
         t,
     ]);
 };

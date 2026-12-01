@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import type { LineRenderHints } from './utils/lyrics/renderHints';
 import type { LyricProviderSource } from './utils/lyrics/lyricSources';
-import type { MediaId, OnlineProviderId, PlaybackSourceRef, ProviderCatalogRef } from './types/onlineMusic';
+import type { AudioQualityPreference, MediaId, OnlineProviderId, PlaybackSourceRef, ProviderCatalogRef } from './types/onlineMusic';
 
 export interface LyricRuby {
   text: string;
@@ -177,7 +177,7 @@ export interface LyricRenderOverride {
  * 组由页推出（library/core/home/homeSources 的 homeGroupOfTab）：在线组有四页（playlist / radio / albums / explore），
  * 其余各组只有一页（本地与 Navidrome 的二级页签是各自的 section，不在这里）。旧版本存下的值都还是其中一页。
  */
-export type HomeViewTab = 'folia' | 'playlist' | 'local' | 'albums' | 'navidrome' | 'radio' | 'explore';
+export type HomeViewTab = 'folia' | 'playlist' | 'local' | 'albums' | 'navidrome' | 'radio' | 'explore' | 'karaoke-home' | 'karaoke-mine';
 /** 在线组里的页。 */
 export type HomeOnlineViewTab = 'playlist' | 'radio' | 'albums' | 'explore';
 
@@ -1447,6 +1447,18 @@ export interface ReplayGainInfo {
   albumPeak?: number;
 }
 
+/**
+ * Where a song's audio comes from, when it is not its own source: another source's song for the
+ * same track (an exact counterpart, `songs@1.getCounterparts`).
+ *
+ * The song's `sourceRef` stays its identity — the queue key, the heart, the history, the playlists
+ * and the playback report all still name it — and only the audio is asked of the carrier's source.
+ * A carrier never carries one of its own, so there is no chain to follow.
+ */
+export interface PlaybackVia {
+  song: SongResult;
+}
+
 export interface SongResult {
   id: MediaId;
   name: string;
@@ -1461,6 +1473,8 @@ export interface SongResult {
   sourceRef?: PlaybackSourceRef;
   /** Identity of the concrete bytes selected for playback; used to reject stale derived media. */
   playbackSourceRevision?: string;
+  /** The source its audio is taken from, where this is not its own (a manually chosen carrier). */
+  playbackVia?: PlaybackVia;
   fee?: number;
   // Its audio is a music video's, which may hold an intro, a scene or another mix: rows tag it MV.
   isVideo?: boolean;
@@ -1521,6 +1535,12 @@ export interface LocalSong {
   mimeType: string;
   bitrate?: number; // bps
   addedAt: number; // timestamp
+  /** 入库来源：download = 在线下载入库（权威身份，不被自动匹配覆盖）；import = 文件夹导入。 */
+  libraryOrigin?: 'download' | 'import';
+  /** 音频字节实际来自哪个音源：官方源歌经洛雪载体下载时记 'lxmusic'（歌的身份仍是官方源）。 */
+  carrierSource?: string;
+    /** 下载入库时的档位：同一首歌的不同档位各是一条记录，查重按「歌 + 档位」算。 */
+    downloadQuality?: AudioQualityPreference;
 
   // Canonical metadata and retained source snapshots
   title: string;
@@ -1575,7 +1595,7 @@ export interface LocalSong {
 export interface LocalLibrarySnapshotFile {
   name: string;
   relativePath: string;
-  kind: 'audio' | 'lyric' | 'translationLyric' | 'cover' | 'other';
+  kind: 'audio' | 'lyric' | 'translationLyric' | 'cover' | 'audioCover' | 'other';
   size: number;
   lastModified: number;
   signature: string;
@@ -1638,6 +1658,11 @@ export interface UnifiedSong extends SongResult {
   // In a Folia playlist saved from a platform playlist: the key of the song this row stood for before
   // it was swapped for another source's copy (the entry's originalKey). Belongs to the row as well.
   foliaOriginalKey?: string;
+  /**
+   * 本地下载曲的线上原曲身份：音频是本地文件，但收藏/歌单认的是当初那首在线歌。
+   * 只给红心这类语义判断用，不改播放队列的 local: 身份。
+   */
+  likeIdentityRef?: PlaybackSourceRef;
   isLocal?: boolean;
   localRef?: import('./types/localLibrary').LocalSongReference;
   isNavidrome?: boolean;

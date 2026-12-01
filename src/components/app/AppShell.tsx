@@ -14,6 +14,8 @@ import { usePlayerOverlayRoot, usePlayerOverlayReservation } from '../../hooks/u
 import { usePlayerChromeSettingsStore } from '../../stores/usePlayerChromeSettingsStore';
 import { useNativeTrafficLights } from '../../hooks/useNativeTrafficLights';
 import { useDesktopSettingsStore } from '../../stores/useDesktopSettingsStore';
+import { useVideoBackgroundSync } from '../../videoBackground/useVideoBackgroundSync';
+import VideoBackgroundOverlays from '../../videoBackground/VideoBackgroundOverlays';
 import { resolveUiZoomFactor } from '../../utils/uiZoom';
 import {
     CLICK_THROUGH_MEDIA_CONTROLS_GAP,
@@ -80,6 +82,8 @@ const AppShell: React.FC<AppShellProps> = ({
     const layoutRootRef = useRef<HTMLDivElement>(null);
     usePlayerOverlayRoot(layoutRootRef, isPlayerView, { top: usesCustomWindowChrome ? TITLEBAR_REVEAL_HEIGHT : 0, right: 0, bottom: 0, left: 0 });
     usePlayerOverlayReservation('window-titlebar-reveal', 'window', titlebarRevealArea, usesCustomWindowChrome);
+    // 视频背景在壳层跟着播放器走：切歌就解析（不依赖是否打开了播放页），窗口模式同样需要。
+    useVideoBackgroundSync();
     // Light or dark and the theme, for the shared parts that colour themselves wherever they open (a dialog's sheet).
     const kitTheme = useMemo(() => ({ isDaylight, theme }), [isDaylight, theme]);
     const [sheetLayer, setSheetLayer] = useState<HTMLDivElement | null>(null);
@@ -315,6 +319,8 @@ const AppShell: React.FC<AppShellProps> = ({
                     {children}
                 </SheetLayerContext.Provider>
             </SettingsKitThemeContext.Provider>
+            {/* 视频背景的小窗与挑片面板：在页面之上、设置弹窗那层之下（sheetLayer 之后画）。 */}
+            <VideoBackgroundOverlays />
             {/* Dialogs are drawn here: after every page and window of the app, inside its colour variables. */}
             <div ref={setSheetLayer} />
         </div>

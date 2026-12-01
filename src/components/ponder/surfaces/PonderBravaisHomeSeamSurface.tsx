@@ -62,16 +62,17 @@ type PonderBravaisHomeSeamSurfaceProps = {
     registerStateNode?: PonderSurfaceStateRegistrar;
 };
 
-// 一级页签是首页两级页签的组：Folia、当前在线音源、本地、Navidrome（西文的两个字小一号）。
-const TAB_GLYPHS = [3, 2, 2, 4] as const;
-const SMALL_TABS: readonly number[] = [0, 3];
+// 一级页签是首页两级页签的组：Folia（Zilq）、当前在线音源、Navidrome（西文的两个字小一号）。
+// 本地并进了 Zilq，不再是单独的一级页签；Zilq 那一页自己是五个分区。
+const TAB_GLYPHS = [3, 2, 4] as const;
+const SMALL_TABS: readonly number[] = [0, 2];
+const ZILQ_TAB = 0;
 const ONLINE_TAB = 1;
-const LOCAL_TAB = 2;
 
 type HomeSeamOptions = {
     tab: number;
-    /** 本地页签：中段多一列二级切换（三页），直达入口换成本地的那一张（全部歌曲）。 */
-    local?: boolean;
+    /** Zilq 页签：中段多一列二级切换（歌单、标签、单曲、专辑、歌手），直达入口换成它的那几张。 */
+    zilq?: boolean;
     stage?: boolean;
     filtering?: boolean;
     popup?: 'menu';
@@ -115,7 +116,7 @@ const HomeSeam: React.FC<{ colors: BravaisSeamColors; options: HomeSeamOptions }
                 );
             })}
 
-            {options.local && (
+            {options.zilq && (
                 <div data-ponder-bravais-sections className="flex flex-col items-center gap-[6%]" style={relativeRectStyle(H.sections)}>
                     {/* 激活项：图标 + 竖排文字，左侧一道强调色细线；其余只有图标。 */}
                     <span className="flex flex-col items-center gap-[6px] border-l-2 pl-[6px]" style={{ borderColor: accent, color: accent }}>
@@ -126,7 +127,7 @@ const HomeSeam: React.FC<{ colors: BravaisSeamColors; options: HomeSeamOptions }
                 </div>
             )}
 
-            <ShortcutColumns rect={shortcutsRect} counts={options.local ? [4] : [6, 2]} rule={Boolean(options.local)} outline={outline} />
+            <ShortcutColumns rect={shortcutsRect} counts={options.zilq ? [4] : [6, 2]} rule={Boolean(options.zilq)} outline={outline} />
 
             {options.filtering && (
                 <div data-ponder-bravais-filter className="flex items-center gap-[6%] border-b-2 px-[4%]" style={{ ...relativeRectStyle(H.filter), borderColor: accent }}>
@@ -280,9 +281,9 @@ const PonderBravaisHomeSeamSurface: React.FC<PonderBravaisHomeSeamSurfaceProps> 
                 <HomeView colors={colors} options={{ tab: ONLINE_TAB }} />
             </PonderSurfaceBase>
 
-            {/* 换页签：整条信息条翻一次，墙整面换成本地那一页（同样的格子，换一批磁贴）。 */}
-            <PonderSurfaceStateLayer state="home-local" registerStateNode={registerStateNode} replaces>
-                <HomeView colors={colors} options={{ tab: LOCAL_TAB, local: true }} wall="b" />
+            {/* 换页签：整条信息条翻一次，墙整面换成 Zilq 那一页（同样的格子，换一批磁贴，中段多五个分区）。 */}
+            <PonderSurfaceStateLayer state="home-zilq" registerStateNode={registerStateNode} replaces>
+                <HomeView colors={colors} options={{ tab: ZILQ_TAB, zilq: true }} wall="b" />
             </PonderSurfaceStateLayer>
 
             <PonderSurfaceStateLayer state="menu-open" registerStateNode={registerStateNode} replaces>

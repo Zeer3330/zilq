@@ -18,7 +18,7 @@ const {
             updateEnabled: boolean;
             rollingReleaseTag: string | null;
         },
-        github: { owner: string; repo: string },
+        github: { owner: string; repo: string; stableTag?: string; mirror?: string },
     ) => Record<string, unknown> | null;
     getUpdateDiscoveryConfig: (
         releaseChannel: {
@@ -26,7 +26,7 @@ const {
             updateEnabled: boolean;
             rollingReleaseTag: string | null;
         },
-        github: { owner: string; repo: string },
+        github: { owner: string; repo: string; stableTag?: string; mirror?: string },
     ) => { format: string; url: string } | null;
     parseUpdateMetadataVersion: (text: string) => string;
     resolveReleaseChannel: (version: string, declaredChannel?: string | null) => {
@@ -60,7 +60,8 @@ describe('release update channels', () => {
 
         expect(getReleaseUrl('limo', '0.7.0-beta.123', releasesUrl)).toBe(`${releasesUrl}/tag/limo`);
         expect(getReleaseUrl('cielo', '0.7.0-alpha.123', releasesUrl)).toBe(`${releasesUrl}/tag/cielo`);
-        expect(getReleaseUrl('realeco', '0.7.0', releasesUrl)).toBe(`${releasesUrl}/tag/v0.7.0`);
+        // fork：稳定通道发到固定的 stable release，发布页不再按版本号拼 tag。
+        expect(getReleaseUrl('realeco', '0.7.0', releasesUrl)).toBe(`${releasesUrl}/tag/stable`);
     });
 
     it('reads rolling prerelease metadata directly instead of using the GitHub release feed', () => {
@@ -80,15 +81,16 @@ describe('release update channels', () => {
         });
     });
 
-    it('restores the GitHub provider after switching back to Realeco', () => {
+    it('reads the stable channel from its rolling release instead of the GitHub release feed', () => {
+        // fork：realeco 也走 generic（固定 stable tag），不再需要 api.github.com。
         expect(getUpdateProviderConfig(
             resolveReleaseChannel('0.7.0', 'realeco'),
             { owner: 'chthollyphile', repo: 'folia-major' },
         )).toEqual({
-            provider: 'github',
-            owner: 'chthollyphile',
-            repo: 'folia-major',
+            provider: 'generic',
+            url: 'https://github.com/chthollyphile/folia-major/releases/download/stable/',
             channel: 'latest',
+            useMultipleRangeRequest: false,
         });
     });
 
@@ -97,7 +99,7 @@ describe('release update channels', () => {
 
         expect(getUpdateDiscoveryConfig(resolveReleaseChannel('0.7.3', 'realeco'), github)).toEqual({
             format: 'yaml',
-            url: 'https://github.com/chthollyphile/folia-major/releases/latest/download/latest.yml',
+            url: 'https://github.com/chthollyphile/folia-major/releases/download/stable/latest.yml',
         });
         expect(getUpdateDiscoveryConfig(resolveReleaseChannel('0.7.4-beta.1', 'limo'), github)).toEqual({
             format: 'yaml',
@@ -116,5 +118,41 @@ describe('release update channels', () => {
     it('reads the version from electron-builder channel metadata', () => {
         expect(parseUpdateMetadataVersion("version: 0.7.4-beta.1788851094\nfiles:\n  - url: Folia.exe\n"))
             .toBe('0.7.4-beta.1788851094');
+    });
+
+    it('publishes the stable channel to one rolling release behind a mirror', () => {
+        const github = { owner: 'Zeer3330', repo: 'zilq', mirror: 'https://ghfast.top/' };
+        const base = 'https://ghfast.top/https://github.com/Zeer3330/zilq/releases/download/stable/';
+
+        expect(getUpdateProviderConfig(resolveReleaseChannel('0.9.0', 'realeco'), github)).toEqual({
+            provider: 'generic',
+            url: base,
+            channel: 'latest',
+            useMultipleRangeRequest: false,
+        });
+        expect(getUpdateDiscoveryConfig(resolveReleaseChannel('0.9.0', 'realeco'), github)).toEqual({
+            format: 'yaml',
+            url: `${base}latest.yml`,
+        });
+    });
+
+    it('accepts a mirror written without the trailing slash', () => {
+        const github = { owner: 'Zeer3330', repo: 'zilq', mirror: 'https://ghfast.top' };
+
+        expect(getUpdateProviderConfig(resolveReleaseChannel('0.9.0', 'realeco'), github)).toMatchObject({
+            url: 'https://ghfast.top/https://github.com/Zeer3330/zilq/releases/download/stable/',
+        });
+    });
+
+    it('drops a mirror that would build an unparseable URL', () => {
+        // 少写协议或带路径都会拼出坏地址：退回直连，而不是让 setFeedURL 抛出去。
+        for (const mirror of ['ghfast.top/', 'https://ghfast.top/proxy?u=', '', 42 as unknown as string]) {
+            expect(getUpdateProviderConfig(
+                resolveReleaseChannel('0.9.0', 'realeco'),
+                { owner: 'Zeer3330', repo: 'zilq', mirror },
+            )).toMatchObject({
+                url: 'https://github.com/Zeer3330/zilq/releases/download/stable/',
+            });
+        }
     });
 });

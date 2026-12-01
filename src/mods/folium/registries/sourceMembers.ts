@@ -7,6 +7,7 @@ import type {
     OnlineLibraryProvider,
     OnlineLyricsProvider,
     OnlineMusicProvider,
+    OnlineMvProvider,
     OnlineMutationProvider,
     OnlinePlaybackProvider,
     OnlinePlaybackReportProvider,
@@ -54,6 +55,7 @@ export const FOLIUM_SOURCE_MEMBER_DESTINATIONS = Object.freeze({
         songMetadata: 'dto',
         getSongPageUrl: 'songs@1.getPageUrl',
         search: 'derived from search@1',
+        mv: 'derived from video.mv@1',
         playback: 'derived from songs@1 and playback.audio@1',
         externalPlayback: 'derived from playback.external@1 and playback.surface@1',
         routeOf: 'field routeOf',
@@ -73,6 +75,10 @@ export const FOLIUM_SOURCE_MEMBER_DESTINATIONS = Object.freeze({
         searchAlbums: 'search@1.searchAlbums',
         searchPlaylists: 'search@1.searchPlaylists',
     } satisfies Destinations<OnlineSearchProvider>,
+    OnlineMvProvider: {
+        searchMvs: 'video.mv@1.searchMvs',
+        getMvPlayUrl: 'video.mv@1.getMvPlayUrl',
+    } satisfies Destinations<OnlineMvProvider>,
     OnlinePlaybackProvider: {
         getSongDetail: 'songs@1.getSong',
         getSongDetails: 'songs@1.getSongs',
@@ -240,5 +246,6 @@ export const FOLIUM_SOURCE_MEMBER_DESTINATIONS = Object.freeze({
         explore: 'derived: explore@1 is there',
         externalPlayback: 'derived: playback.external@1 or playback.surface@1 is there',
         songDetail: 'derived: songs@1 is there',
+        mv: 'derived: video.mv@1 is there',
     } satisfies Destinations<ProviderCapabilities>,
 });

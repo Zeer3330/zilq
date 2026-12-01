@@ -13,13 +13,17 @@ import type { LibraryDirectoryNode, LibraryDirectorySelectionType, LibraryHidden
 /**
  * 首页的一页（与应用的 HomeViewTab 同一套）。首页是两级页签：一级是组（LibraryHomeGroupKey），二级是组里的页。
  * 在线组有四页；Folia、本地、Navidrome 各只有一页（本地与 Navidrome 的二级页签是各自的 section，由它们的首页模型给）。
+ * 网格与 Bravais 把本地三项并进了 Folia（Zilq）页，那里没有单独的「本地」页（core/home/zilqHomeSection）；冻结的 TUI 仍分开。
  * 存下来的、命令面板与页签句柄用的都是「页」的 key，组由页推出（core/home/homeSources 的 homeGroupOfTab）。
  */
 export type LibraryHomeTabKey = HomeViewTab;
 /** 在线来源的页签。探索（explore）是平台自己的推荐页：没有卡片列表，由 suite 自己画（网格挂 ExploreSurface）。 */
 export type LibraryHomeOnlineTab = HomeOnlineViewTab;
-/** 首页的一级组：Folia（聚合歌单）、当前在线音源、本地、Navidrome。模组的首页页面也在一级，由宿主另外交来（extraTabs）。 */
-export type LibraryHomeGroupKey = 'folia' | 'online' | 'local' | 'navidrome';
+/**
+ * 首页的一级组：Folia（聚合歌单，本地并进来之后还带单曲 / 专辑 / 歌手）、当前在线音源、本地、Navidrome。
+ * 模组的首页页面也在一级，由宿主另外交来（extraTabs）。网格与 Bravais 不再产出 local 这一组（TUI 仍用）。
+ */
+export type LibraryHomeGroupKey = 'folia' | 'online' | 'karaoke' | 'local' | 'navidrome';
 
 /** 待翻译的文案：core 只给 i18n key 与插值，翻译在绑定 / 端口里做（fallback 是翻译为空时的兜底）。 */
 export type LibraryHomeMessage = {

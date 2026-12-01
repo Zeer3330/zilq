@@ -1,16 +1,15 @@
 import { useWindowButtonsAtTopLeft } from '../../../../hooks/useWindowButtonsAtTopLeft';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { motion, useMotionValue, animate, AnimatePresence, useDragControls, useIsPresent } from 'framer-motion';
-import { ChevronLeft, Crosshair, Disc, Download, ImagePlus, Play, Plus, Shuffle, Loader2, Heart, ListOrdered, ListPlus, NotebookPen, Pencil, RefreshCw, Trash2, Star, Tags } from 'lucide-react';
+import { ChevronLeft, Crosshair, Disc, Download, ImagePlus, Play, Plus, Shuffle, Loader2, Heart, ListOrdered, ListPlus, NotebookPen, Pencil, RefreshCw, Search, Trash2, Star, Tags, X } from 'lucide-react';
 import GridPanelToggleIndicator from '../shared/GridPanelToggleIndicator';
 import { useTranslation } from 'react-i18next';
 import { SongResult, type LocalSong, type StatusMessage, Theme, type UnifiedSong } from '../../../../types';
 import { getTrackSourceKey, getTrackSourceLabel, getTrackSwappedFromLabel, getTrackUnplayableLabel, TRACK_SWAPPED_MARK, isTrackShownUnplayable, readTrackSourcesVersion, subscribeTrackSources, trackSourceHue } from '../../../../services/foliaPlaylist/trackSourceState';
-import { formatSongName } from '../../../../utils/songNameFormatter';
 import { getSizedCoverUrl } from '../../../../utils/coverUrl';
-import { getSongCoverUrl } from '../../../../services/onlineMusic/songMetadata';
+import { getSongArtistLabel } from '../../../../services/onlineMusic/songMetadata';
+import { isUnifiedSongLiked, pressUnifiedSongLike } from '../../../../services/songLike/unifiedSongLike';
 import { resolveCollectionArtistCatalogId } from '../../../../services/onlineMusic/catalogRefs';
-import { colorWithAlpha } from '../../../../utils/colorMix';
 import { onlineFailureOf, type OnlineFailure } from '../../../../services/onlineMusic/failure/onlineFailureCase';
 import { onlineFailureMessage } from '../../../../services/onlineMusic/failure/onlineFailureTexts';
 import { getPlaybackSongKey } from '../../../../utils/appPlaybackGuards';
@@ -60,8 +59,10 @@ import TextInputDialog from '../../../../components/shared/TextInputDialog';
 import ConfirmDialog from '../../../../components/shared/ConfirmDialog';
 import GridDailyRecommendationControls from './GridDailyRecommendationControls';
 import { SidePanelList, TrackListItem } from '../../../../components/shared/SidePanelList';
+import { SelectionCheckbox } from '../../../../components/shared/SelectionCheckbox';
+import SortIconMenu from '../../../../components/shared/SortIconMenu';
+import TrackFilterMenu, { DEFAULT_TRACK_FILTER, type TrackFilter } from '../../../../components/shared/TrackFilterMenu';
 import { GridListSearchButton } from '../../../../components/shared/GridListSearchButton';
-import { LocalTrackSortDirectionButton, LocalTrackSortMenu } from '../../../../components/shared/LocalTrackSortMenu';
 import { deriveProgressiveLoadingState } from '../shared/progressiveGrid';
 import { useProgressiveItemEntrance } from '../shared/useProgressiveItemEntrance';
 import { useLocalCoverPreloader } from '../../../../hooks/useLocalCoverPreloader';
@@ -76,6 +77,11 @@ import type { LibraryCollectOrigin } from '../../../core/shared/ports.contract';
 import { useSidePanelBottomPx } from '../../../../hooks/usePlayerBottomBarBottomPx';
 import { hasBlockingWindow } from '../../../../utils/keyboardTargets';
 import { useGridViewSettingsStore } from '../../../../stores/useGridViewSettingsStore';
+import { SONG_DOWNLOAD_QUALITIES, useSongDownloadStore } from '../../../../stores/useSongDownloadStore';
+import { useDownloadSettingsStore } from '../../../../stores/useDownloadSettingsStore';
+import { canDownloadSong } from '../../../../utils/songDownloadAvailability';
+import { CustomSelect } from '../../../../components/shared/CustomSelect';
+import type { AudioQualityPreference } from '../../../../types/onlineMusic';
 import { collectionKey } from '../../../core/collection/collectionIdentity';
 import { useCollectionResourceState } from '../../../core/collection/resource/useCollectionResourceState';
 import { useCollectionMutationSnapshot } from '../../../core/collection/mutations/useCollectionMutations';
@@ -103,6 +109,8 @@ interface GridViewProps {
     onSelectTrack?: (track: SongResult, queue: SongResult[]) => void;
     onSelectCollection?: (item: any) => void;
     onAddTrackToQueue?: (track: SongResult) => void;
+    /** 「下一首播放」：插到正在播放的那首后面（曲目侧栏的行上）。没给时不出这颗按钮。 */
+    onPlayNextTrack?: (track: SongResult) => void;
     /** fb3：「留在原处」时正在播放的那首的卡片画成暂停 / 继续（useGridStayPlayback.markFor）；不给就是普通的播放键。 */
     trackPlaybackMark?: (track: SongResult | undefined) => GridPlaybackMark | null;
     isLoading?: boolean;
@@ -247,6 +255,23 @@ const formatAlbumDate = (timestamp?: number) => {
     return date.toLocaleDateString();
 };
 
+// 面板排序用的字段读取。SongResult 本身没有 addedAt / 播放次数，能在部分来源上拿到就用，
+// 拿不到记 0（落到同一档，稳定排序保住原顺序）。随机值按曲目 key 派生，重渲染不会重排。
+const addedAtOf = (track: SongResult): number => {
+    const withStamp = track as SongResult & { addedAt?: number };
+    return typeof withStamp.addedAt === 'number' && Number.isFinite(withStamp.addedAt) ? withStamp.addedAt : 0;
+};
+const playCountOf = (track: SongResult): number => (track as UnifiedSong).listenCount ?? 0;
+const stableRandomOf = (track: SongResult): number => {
+    const key = getPlaybackSongKey(track);
+    let hash = 2166136261;
+    for (let index = 0; index < key.length; index += 1) {
+        hash ^= key.charCodeAt(index);
+        hash = Math.imul(hash, 16777619);
+    }
+    return (hash >>> 0) / 4294967295;
+};
+
 export const GridView: React.FC<GridViewProps> = ({
     title,
     subtitle,
@@ -257,6 +282,7 @@ export const GridView: React.FC<GridViewProps> = ({
     onSelectTrack,
     onSelectCollection,
     onAddTrackToQueue,
+    onPlayNextTrack,
     trackPlaybackMark,
     isLoading = false,
     theme,
@@ -289,6 +315,11 @@ export const GridView: React.FC<GridViewProps> = ({
     const squareCards = useGridViewSettingsStore(state => state.gridViewSquareCards) && fullBleedCover;
     const minCardScale = useGridViewSettingsStore(state => state.gridViewMinCardScale);
     const minCardOpacity = useGridViewSettingsStore(state => state.gridViewMinCardOpacity);
+    // 下载：行上单首走音质弹窗（和探索页同一颗入口），批量按这里选的档位整批入队。
+    const openSongDownload = useSongDownloadStore(state => state.openDialog);
+    const downloadSongs = useSongDownloadStore(state => state.downloadSongs);
+    const defaultDownloadQuality = useDownloadSettingsStore(state => state.defaultQuality);
+    const [panelDownloadQuality, setPanelDownloadQuality] = useState<AudioQualityPreference>(defaultDownloadQuality);
     // The stand-in: a card at the hero's place that a cover flying to this page lands on. It is
     // there from the first render (the overlay measures it in the commit that mounts the page),
     // shows the picture that flies, and is the loading card for as long as no track has come.
@@ -466,6 +497,12 @@ export const GridView: React.FC<GridViewProps> = ({
     const localTrackSortDirection = useLocalTrackSortStore(state => state.direction);
     const handleLocalTrackSortFieldChange = useLocalTrackSortStore(state => state.setField);
     const handleLocalTrackSortDirectionChange = useLocalTrackSortStore(state => state.setDirection);
+    // 曲目侧栏：自己的检索词与批量选择（不影响网格的筛选与选中）。
+    const [panelQuery, setPanelQuery] = useState('');
+    const [panelSelectMode, setPanelSelectMode] = useState(false);
+    const [panelSelection, setPanelSelection] = useState<ReadonlySet<string>>(() => new Set());
+    const [panelSort, setPanelSort] = useState<'default' | 'addedAt' | 'title' | 'artist' | 'album' | 'duration' | 'playCount' | 'random'>('default');
+    const [panelFilter, setPanelFilter] = useState<TrackFilter>(DEFAULT_TRACK_FILTER);
     const [isEditMode, setIsEditMode] = useState(false);
     const [editableTitle, setEditableTitle] = useState(title);
     const [isPlaylistPickerOpen, setIsPlaylistPickerOpen] = useState(false);
@@ -589,6 +626,49 @@ export const GridView: React.FC<GridViewProps> = ({
         contextTracks: contextActionTracks,
         occurrences: trackOccurrences,
     } = collectionView;
+
+    // 曲目侧栏自己的检索词与选择：网格的筛选词只管网格，侧栏里再窄一层不会互相打架。
+    const panelTracks = useMemo(() => {
+        const needle = panelQuery.trim().toLocaleLowerCase();
+        let matched = !needle ? displayTracks : displayTracks.filter(track => [track.name, getSongArtistLabel(track), track.album.name]
+            .filter((value): value is string => Boolean(value))
+            .some(value => value.toLocaleLowerCase().includes(needle)));
+        // 喜欢程度：统一喜欢状态各来源都有，随时可筛。
+        if (panelFilter.like !== 'all') {
+            matched = matched.filter(track => panelFilter.like === 'liked' ? isUnifiedSongLiked(track) : !isUnifiedSongLiked(track));
+        }
+        // 收藏时间：只有带 addedAt 的行（Folia 聚合歌单）才筛，没带的那几行不参与。
+        if (panelFilter.addedWithin !== null) {
+            const now = Date.now();
+            const cutoff = now - panelFilter.addedWithin * 24 * 60 * 60 * 1000;
+            matched = matched.filter(track => {
+                const addedAt = addedAtOf(track);
+                return addedAt > 0 && addedAt >= cutoff;
+            });
+        }
+        if (panelSort === 'default') return matched;
+        // 面板里的排法只管这面板。文本用中文排序；添加时间 / 播放次数只有部分来源带，
+        // 没带的记 0 就落在同一档，靠稳定排序保持原来的歌单顺序（见 stable sort 合约）。
+        const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
+        return [...matched].sort((left, right) => {
+            switch (panelSort) {
+                case 'addedAt': return addedAtOf(right) - addedAtOf(left);
+                case 'title': return collator.compare(left.name, right.name);
+                case 'artist': return collator.compare(getSongArtistLabel(left), getSongArtistLabel(right));
+                case 'album': return collator.compare(left.album.name || '', right.album.name || '');
+                case 'duration': return (left.durationMs || 0) - (right.durationMs || 0);
+                case 'playCount': return playCountOf(right) - playCountOf(left);
+                case 'random': return stableRandomOf(left) - stableRandomOf(right);
+                default: return 0;
+            }
+        });
+    }, [displayTracks, panelQuery, panelSort, panelFilter]);
+    // 收藏时间筛选只在真的带 addedAt 的歌单上放开（Folia 聚合歌单）；在线原生歌单拿不到就不给点。
+    const panelHasAddedAt = useMemo(() => displayTracks.some(track => addedAtOf(track) > 0), [displayTracks]);
+    const panelSelectedTracks = useMemo(
+        () => panelTracks.filter(track => panelSelection.has(getPlaybackSongKey(track))),
+        [panelTracks, panelSelection],
+    );
 
     useEffect(() => {
         if (isDraggingRef.current || pendingFocusCommitTimeoutRef.current) return;
@@ -2301,27 +2381,157 @@ export const GridView: React.FC<GridViewProps> = ({
                 />
             )}
 
-            {/* Tracks Cut-in Side Panel */}
+            {/* Tracks Cut-in Side Panel：比原来宽 1.5 倍（w-[30rem]），行上的动作和探索页歌曲条一致
+                （播放 / 下一首 / 加歌单 / 下载 / 喜欢），面板里再有检索、排序与批量
+                （批量播放 / 批量加歌单 / 批量下载 / 批量喜欢）。 */}
             {mode === 'tracks' && (
                 <SidePanelList
                     isOpen={showSidePanel}
                     onClose={() => setShowSidePanel(false)}
                     title={collectionName || title}
-                    items={displayTracks}
+                    items={panelTracks}
                     itemHeight={60}
                     isDaylight={isDaylight}
                     focusedIndex={listFocusedIndex}
                     revealTimes={locatedTimes}
-                    hideTitle={supportsLocalTrackSorting}
-                    headerLeadingActions={supportsLocalTrackSorting ? (
-                        <LocalTrackSortDirectionButton
-                            direction={localTrackSortDirection}
-                            onDirectionChange={handleLocalTrackSortDirectionChange}
-                        />
-                    ) : undefined}
-                    headerActions={(
+                    hideTitle={false}
+                    toolbar={(
+                        <div className="flex flex-col gap-2" data-side-panel-controls>
+                            <div className="flex items-center gap-1.5">
+                                <div
+                                    className="flex-1 min-w-0 h-8 flex items-center gap-1.5 px-2.5 rounded-full border"
+                                    style={{ borderColor: 'color-mix(in srgb, var(--text-primary) 14%, transparent)' }}
+                                >
+                                    <Search size={12} className="opacity-45 shrink-0" />
+                                    <input
+                                        value={panelQuery}
+                                        onChange={event => setPanelQuery(event.target.value)}
+                                        placeholder={t('home.gridSearchPlaceholder')}
+                                        aria-label={t('home.gridSearchPlaceholder')}
+                                        className="flex-1 min-w-0 bg-transparent text-xs outline-none"
+                                        style={{ color: 'var(--text-primary)' }}
+                                    />
+                                    {panelQuery && (
+                                        <button type="button" onClick={() => setPanelQuery('')} aria-label={t('localMusic.clear')}
+                                            className="opacity-50 hover:opacity-100 shrink-0">
+                                            <X size={11} />
+                                        </button>
+                                    )}
+                                </div>
+                                <TrackFilterMenu
+                                    filter={panelFilter}
+                                    onChange={setPanelFilter}
+                                    hasAddedAt={panelHasAddedAt}
+                                />
+                                <SortIconMenu
+                                    value={panelSort}
+                                    onChange={value => setPanelSort(value as typeof panelSort)}
+                                    ariaLabel={t('localMusic.panelSort')}
+                                    isActive={panelSort !== 'default'}
+                                    options={[
+                                        { value: 'default', label: t('localMusic.panelSortDefault') },
+                                        { value: 'addedAt', label: t('localMusic.panelSortAddedAt') },
+                                        { value: 'title', label: t('localMusic.panelSortTitle') },
+                                        { value: 'artist', label: t('localMusic.panelSortArtist') },
+                                        { value: 'album', label: t('localMusic.panelSortAlbum') },
+                                        { value: 'duration', label: t('localMusic.panelSortDuration') },
+                                        { value: 'playCount', label: t('localMusic.panelSortPlayCount') },
+                                        { value: 'random', label: t('localMusic.panelSortRandom') },
+                                    ]}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        if (panelSelectMode) {
+                                            setPanelSelectMode(false);
+                                            setPanelSelection(new Set());
+                                        } else {
+                                            setPanelSelectMode(true);
+                                        }
+                                    }}
+                                    aria-pressed={panelSelectMode}
+                                    data-side-panel-batch-toggle
+                                    className={`h-8 px-2.5 rounded-full text-xs flex items-center gap-1 border shrink-0 ${panelSelectMode ? 'font-semibold' : 'opacity-70 hover:opacity-100'}`}
+                                    style={{
+                                        borderColor: 'color-mix(in srgb, var(--text-primary) 14%, transparent)',
+                                        ...(panelSelectMode ? { backgroundColor: 'color-mix(in srgb, var(--text-primary) 10%, transparent)' } : {}),
+                                    }}
+                                >
+                                    {t('localMusic.batch')}
+                                </button>
+                            </div>
+                            {panelSelectMode && (
+                                <div className="flex flex-wrap items-center gap-1.5 text-[11px]" data-side-panel-batch>
+                                    <span className="flex items-center gap-1.5 opacity-70">
+                                        <SelectionCheckbox
+                                            checked={panelTracks.length > 0 && panelSelection.size === panelTracks.length}
+                                            label={t('localPlaylistOrder.selectAll')}
+                                            onChange={() => setPanelSelection(
+                                                panelSelection.size === panelTracks.length
+                                                    ? new Set()
+                                                    : new Set(panelTracks.map(track => getPlaybackSongKey(track))),
+                                            )}
+                                        />
+                                        {t('localPlaylistOrder.selectAll')}
+                                    </span>
+                                    <span className="opacity-50">{t('localPlaylistOrder.selectedCount', { count: panelSelection.size })}</span>
+                                    <button type="button" disabled={panelSelection.size === 0}
+                                        onClick={() => { if (panelSelectedTracks.length > 0) onPlayAll?.(panelSelectedTracks); }}
+                                        className="h-7 px-2 rounded-md flex items-center gap-1 hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-40">
+                                        <Play size={12} />{t('player.play')}
+                                    </button>
+                                    <button type="button" disabled={panelSelection.size === 0 || !saveToPlaylist}
+                                        onClick={() => { if (panelSelectedTracks.length > 0) saveToPlaylist?.(panelSelectedTracks); }}
+                                        className="h-7 px-2 rounded-md flex items-center gap-1 hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-40">
+                                        <ListPlus size={12} />{t('playlist.saveToPlaylist')}
+                                    </button>
+                                    <div className="w-[6.75rem] shrink-0">
+                                        <CustomSelect
+                                            size="compact"
+                                            value={panelDownloadQuality}
+                                            onChange={value => setPanelDownloadQuality(value as AudioQualityPreference)}
+                                            options={SONG_DOWNLOAD_QUALITIES.map(item => ({ value: item.value, label: item.label }))}
+                                            ariaLabel={t('localMusic.batchDownloadQuality')}
+                                            isDaylight={isDaylight}
+                                            triggerClassName="h-7 rounded-md text-[11px]"
+                                            triggerStyle={{ borderColor: 'color-mix(in srgb, var(--text-primary) 14%, transparent)' }}
+                                        />
+                                    </div>
+                                    <button type="button" disabled={panelSelection.size === 0}
+                                        onClick={() => { if (panelSelectedTracks.length > 0) void downloadSongs(panelSelectedTracks, panelDownloadQuality); }}
+                                        data-side-panel-batch-action="download"
+                                        className="h-7 px-2 rounded-md flex items-center gap-1 hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-40">
+                                        <Download size={12} />{t('localMusic.batchDownload')}
+                                    </button>
+                                    <button type="button" disabled={panelSelection.size === 0}
+                                        onClick={() => {
+                                            // 只点没喜欢的那些：批量喜欢不反过来取消已喜欢的。
+                                            panelSelectedTracks
+                                                .filter(track => !isUnifiedSongLiked(track))
+                                                .forEach(track => { pressUnifiedSongLike(track); });
+                                        }}
+                                        className="h-7 px-2 rounded-md flex items-center gap-1 hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-40">
+                                        <Heart size={12} />{t('player.like')}
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    )}
+                    headerActions={(onPlayAll && playableTracks.length > 0) || (playingSongKey !== null && collection) ? (
                         <>
-                            {/* The same question as the button over the grid: is the playing song on this page. */}
+                            {/* 列表头上的整张播放：作用于整张歌单（跳过播不了的），与信息面板的「当前范围」分开。 */}
+                            {onPlayAll && playableTracks.length > 0 && (
+                                <button
+                                    type="button"
+                                    data-list-play-all
+                                    title={t('playlist.playAll')}
+                                    aria-label={t('playlist.playAll')}
+                                    onClick={() => onPlayAll(playableTracks)}
+                                    className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+                                >
+                                    <Play size={18} fill="currentColor" strokeWidth={0} />
+                                </button>
+                            )}
                             {playingSongKey !== null && collection && (
                                 <button
                                     type="button"
@@ -2334,14 +2544,8 @@ export const GridView: React.FC<GridViewProps> = ({
                                     <Crosshair size={18} style={{ color: isPlayingSongHere ? theme.accentColor : undefined }} />
                                 </button>
                             )}
-                            {supportsLocalTrackSorting && (
-                                <LocalTrackSortMenu
-                                    field={localTrackSortField}
-                                    onFieldChange={handleLocalTrackSortFieldChange}
-                                />
-                            )}
                         </>
-                    )}
+                    ) : undefined}
                     renderItem={(track, index, style) => (
                         <TrackListItem
                             key={`${track.id}-${index}`}
@@ -2357,10 +2561,21 @@ export const GridView: React.FC<GridViewProps> = ({
                             onPlay={() => {
                                 onSelectTrack?.(track, playableTracks);
                             }}
-                            onAddToQueue={onAddTrackToQueue ? () => {
-                                onAddTrackToQueue(track);
+                            onPlayNext={onPlayNextTrack ? () => onPlayNextTrack(track) : undefined}
+                            onSaveToPlaylist={saveToPlaylist && (!canSaveToPlaylist || canSaveToPlaylist(track))
+                                ? () => saveToPlaylist([track])
+                                : undefined}
+                            onDownload={canDownloadSong(track) ? () => openSongDownload(track) : undefined}
+                            isSelected={panelSelectMode ? panelSelection.has(getPlaybackSongKey(track)) : undefined}
+                            onToggleSelect={panelSelectMode ? () => {
+                                const key = getPlaybackSongKey(track);
+                                setPanelSelection(previous => {
+                                    const next = new Set(previous);
+                                    if (next.has(key)) next.delete(key);
+                                    else next.add(key);
+                                    return next;
+                                });
                             } : undefined}
-                            onCollect={onCollectTrack ? () => onCollectTrack(track) : undefined}
                         />
                     )}
                 />

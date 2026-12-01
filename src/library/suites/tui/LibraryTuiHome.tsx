@@ -14,6 +14,8 @@ import { useNavidromeHomeSectionStore } from '../../core/home/navidrome/useNavid
 import { useThemeSettingsStore } from '../../../stores/useThemeSettingsStore';
 import { PRIMARY_MODIFIER_LABEL } from '../../../utils/platform';
 import { LibraryTuiLocalList, LibraryTuiNavidromeList, LibraryTuiOnlineList } from './LibraryTuiHomeLists';
+import KaraokeHomeSurface from '../../../components/app/home/karaoke/KaraokeHomeSurface';
+import KaraokeMineSurface from '../../../components/app/home/karaoke/KaraokeMineSurface';
 import type { LibraryTuiPromptRequest } from './LibraryTuiPrompt';
 import { useLibraryTuiHomePageKeys } from './useLibraryTuiHomeKeyboard';
 
@@ -82,7 +84,8 @@ const LibraryTuiHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
     });
 
     const groups = useMemo(() => resolveHomeSourceGroups(tabs), [tabs]);
-    const activeSource: LibraryHomeSourceGroup['source'] = isOnlineHomeTab(tab) ? 'online' : tab === 'local' ? 'local' : 'navidrome';
+    const activeSource: LibraryHomeSourceGroup['source'] = isOnlineHomeTab(tab) ? 'online'
+        : tab === 'karaoke-home' || tab === 'karaoke-mine' ? 'karaoke' : tab === 'local' ? 'local' : 'navidrome';
     const sourceLabel = (group: LibraryHomeSourceGroup) => (
         group.source === 'online' ? online.providerLabel : group.tabs[0]?.label ?? group.source
     );
@@ -103,8 +106,15 @@ const LibraryTuiHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
             active: candidate.key === tab,
             disabledReason: candidate.disabledReason,
         }))
-        : activeSource === 'local'
-            ? LOCAL_HOME_SECTIONS.map(section => ({
+        : activeSource === 'karaoke'
+            ? (groups.find(group => group.source === 'karaoke')?.tabs ?? []).map(candidate => ({
+                key: candidate.key,
+                label: candidate.label,
+                active: candidate.key === tab,
+                disabledReason: candidate.disabledReason,
+            }))
+            : activeSource === 'local'
+                ? LOCAL_HOME_SECTIONS.map(section => ({
                 key: section.key,
                 label: t(section.labelKey) || (section.fallbackLabelKey ? t(section.fallbackLabelKey) : section.key),
                 active: section.key === localSectionKey,
@@ -116,7 +126,7 @@ const LibraryTuiHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
             }));
     const selectSection = (key: string) => {
         setPrompt(null);
-        if (activeSource === 'online') {
+        if (activeSource === 'online' || activeSource === 'karaoke') {
             selectTab(key as LibraryHomeTabKey);
         } else if (activeSource === 'local') {
             const section = LOCAL_HOME_SECTIONS.find(candidate => candidate.key === key);
@@ -228,7 +238,11 @@ const LibraryTuiHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                 </div>
             </header>
 
-            {activeSource === 'online' ? (
+            {activeSource === 'karaoke' ? (
+                <div className="min-h-0 flex-1 overflow-y-auto">
+                    {tab === 'karaoke-home' ? <KaraokeHomeSurface /> : <KaraokeMineSurface />}
+                </div>
+            ) : activeSource === 'online' ? (
                 <LibraryTuiOnlineList
                     {...common}
                     tab={tab}
@@ -259,7 +273,7 @@ const LibraryTuiHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
             <footer className="shrink-0 border-t border-current/10 px-4 py-1.5 text-[11px] opacity-50" data-tui-home-hints>
                 {t('libraryTui.homeHints')}
                 {` · ${t('libraryTui.homeAccountsHint')}`}
-                {activeSource === 'local' && localSectionKey === 'folders' ? ` · ${t('libraryTui.homeTreeHints')}` : ''}
+
                 {showBatchHints ? ` · ${t('libraryTui.homeBatchHints', { mod: PRIMARY_MODIFIER_LABEL })}` : ''}
             </footer>
         </div>

@@ -213,10 +213,12 @@ export const buildLocalHomeGroups = (
 export type LocalHomeGroups = ReturnType<typeof buildLocalHomeGroups>;
 
 /**
- * 本地页签的 section（顺序即 activeRow 0–2）。以前还有第 3 行「歌单」：本地歌单并进 Folia 聚合歌单之后没有了，
- * 存着 3 的旧存档落回文件夹（localHomeSectionOfRow 越界回 folders，useAppNavigation 读的时候也收到 0）。
+ * 本地页签的 section（顺序即 activeRow）：单曲、专辑、歌手。
+ * 「单曲」不是一面卡片墙：它打开的是曲目的集合页（平铺曲目，带筛选、排序、批量、播放全部），
+ * 分组里只有虚拟的「全部歌曲」一个。文件夹不再是导航项（分组仍按文件夹算，给集合页的分组信息用），
+ * 歌单在 Folia 页签。
  */
-export type LocalHomeSectionKey = 'folders' | 'albums' | 'artists';
+export type LocalHomeSectionKey = 'songs' | 'albums' | 'artists';
 export type LocalHomeRow = 0 | 1 | 2;
 
 export type LocalHomeSectionDefinition = {
@@ -229,12 +231,17 @@ export type LocalHomeSectionDefinition = {
 };
 
 export const LOCAL_HOME_SECTIONS: readonly LocalHomeSectionDefinition[] = [
-    { key: 'folders', row: 0, labelKey: 'localMusic.foldersAndPlaylists', emptyKey: 'localMusic.noFoldersFound' },
+    { key: 'songs', row: 0, labelKey: 'localMusic.songs', emptyKey: 'localMusic.noLocalMusic' },
     { key: 'albums', row: 1, labelKey: 'localMusic.albums', emptyKey: 'localMusic.noAlbumsFound' },
-    { key: 'artists', row: 2, labelKey: 'localMusic.artists', emptyKey: 'localMusic.noArtistsFound' },
+    { key: 'artists', row: 2, labelKey: 'localMusic.artistSection', emptyKey: 'localMusic.noArtistsFound' },
 ];
 
-/** activeRow 对应的 section（越界时回到 folders）。 */
+/** 「单曲」用的分组：文件夹那一组里虚拟的「全部歌曲」，没有歌时为空。 */
+export const localSongsSectionGroup = (folders: readonly LocalLibraryGroup[]): LocalLibraryGroup[] => (
+    folders.filter(group => group.id === LOCAL_ALL_SONGS_ID)
+);
+
+/** activeRow 对应的 section（0 = 单曲的曲目列表，1 专辑、2 歌手；越界时回到单曲）。 */
 export const localHomeSectionOfRow = (row: number): LocalHomeSectionDefinition => (
     LOCAL_HOME_SECTIONS.find(section => section.row === row) ?? LOCAL_HOME_SECTIONS[0]
 );
@@ -252,8 +259,10 @@ export const buildLocalHomeCards = (groups: readonly LocalLibraryGroup[]): Libra
     raw: group,
 }));
 
-/** 本地 section 的批量类型（文件夹、专辑、歌手都支持）。 */
-export const localBatchSelectionType = (section: LocalHomeSectionKey): LibraryDirectorySelectionType | null => section;
+/** 本地 section 的批量类型（专辑、歌手按目录线批量；单曲在集合页里批量）。 */
+export const localBatchSelectionType = (section: LocalHomeSectionKey): LibraryDirectorySelectionType | null => (
+    section === 'songs' ? null : section
+);
 
 /** 本地页签右上角的两个导入动作（导入歌单文件搬去了 Folia 页）：文案随进行中的动作变，任何一个在进行或扫描中时都禁用。 */
 export const resolveLocalHomeActions = (snapshot: LibraryHomeActionsSnapshot): LibraryHomeListAction[] => {

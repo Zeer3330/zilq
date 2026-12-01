@@ -38,6 +38,16 @@ contextBridge.exposeInMainWorld('electron', {
     // Which weights exist, answered without loading them. See the handler for why the settings page
     // is not allowed to infer this from "am I running in Electron".
     getAutomixModelsPresent: () => ipcRenderer.invoke('automix-models-present'),
+    // 设置 → 帮助 → 运行环境：扫描随包的资源，并补下载分析模型（只收 manifest 里的模型名）。
+    runtimeHealth: {
+        scan: () => ipcRenderer.invoke('runtime-health-scan'),
+        repair: (id) => ipcRenderer.invoke('runtime-health-repair', id),
+        onProgress: (callback) => {
+            const listener = (_event, payload) => callback(payload);
+            ipcRenderer.on('runtime-health-progress', listener);
+            return () => ipcRenderer.removeListener('runtime-health-progress', listener);
+        },
+    },
     // One-way stage marks from the automix session into the runtime log. See services/automix/diag.ts.
     diagMark: (text) => ipcRenderer.send('automix-diag', text),
     // The scene engine's room sound (Steam Audio): SceneAcousticsApi of src/services/sceneSound/acousticsTypes.ts.
@@ -150,6 +160,8 @@ contextBridge.exposeInMainWorld('electron', {
     setWallpaperHitRegions: (rects) => ipcRenderer.send('wallpaper-hit-regions', rects),
     setPlaybackDisplaySleepBlockingActive: (active) => ipcRenderer.invoke('playback-display-sleep-set-active', active),
     getBackgroundThrottlingState: () => ipcRenderer.invoke('background-throttling-get'),
+    getKaraokeExclusiveAudio: () => ipcRenderer.invoke('karaoke-exclusive-audio-get'),
+    setKaraokeExclusiveAudio: (on) => ipcRenderer.invoke('karaoke-exclusive-audio-set', on),
     onBackgroundThrottlingChanged: (callback) => {
         const listener = (_event, state) => callback(state);
         ipcRenderer.on('background-throttling-changed', listener);
@@ -328,6 +340,45 @@ contextBridge.exposeInMainWorld('electron', {
     appendVideoExportChunk: (sessionId, data) => ipcRenderer.invoke('video-export-append-chunk', sessionId, data),
     finishVideoExportFile: (sessionId) => ipcRenderer.invoke('video-export-finish-file', sessionId),
     abortVideoExportFile: (sessionId) => ipcRenderer.invoke('video-export-abort-file', sessionId),
+    // K 歌作品：写盘只在主进程做（固定目录，渲染层不给路径）。
+    saveKaraokeTake: (payload) => ipcRenderer.invoke('karaoke-save-take', payload),
+    exportKaraokeTake: (payload) => ipcRenderer.invoke('karaoke-export-take', payload),
+    listKaraokeTakes: () => ipcRenderer.invoke('karaoke-list-takes'),
+    deleteKaraokeTake: (id) => ipcRenderer.invoke('karaoke-delete-take', id),
+    readKaraokeTakeWav: (id) => ipcRenderer.invoke('karaoke-read-take', id),
+    // 视频背景：搜索、取流、缓存、登录。流地址一律是主进程本地代理的地址。
+    videoBackground: {
+        resolve: (input) => ipcRenderer.invoke('video-background-resolve', input),
+        search: (input) => ipcRenderer.invoke('video-background-search', input),
+        registerRemote: (input) => ipcRenderer.invoke('video-background-register-remote', input),
+        account: () => ipcRenderer.invoke('video-background-account'),
+        cacheStats: (input) => ipcRenderer.invoke('video-background-cache-stats', input),
+        cacheClear: (input) => ipcRenderer.invoke('video-background-cache-clear', input),
+        cacheRemove: (input) => ipcRenderer.invoke('video-background-cache-remove', input),
+        cacheVideo: (input) => ipcRenderer.invoke('video-background-cache-video', input),
+        saveCookie: (cookie) => ipcRenderer.invoke('video-background-save-cookie', { cookie }),
+        qr: () => ipcRenderer.invoke('video-background-qr'),
+        qrPoll: (key) => ipcRenderer.invoke('video-background-qr-poll', { key }),
+        logout: () => ipcRenderer.invoke('video-background-logout'),
+    },
+    // 歌曲下载：命令发给主进程，字节流不经过渲染层。
+    chooseSongDownloadDirectory: (current) => ipcRenderer.invoke('song-download-choose-directory', current),
+    startSongDownload: (id, url, targetPath) => ipcRenderer.invoke('song-download-start', id, url, targetPath),
+    pauseSongDownload: (id) => ipcRenderer.invoke('song-download-pause', id),
+    resumeSongDownload: (id) => ipcRenderer.invoke('song-download-resume', id),
+    cancelSongDownload: (id) => ipcRenderer.invoke('song-download-cancel', id),
+    configureSongDownloads: (config) => ipcRenderer.invoke('song-download-config', config),
+    readSongDownloadFile: (targetPath) => ipcRenderer.invoke('song-download-read-file', targetPath),
+    listSongDownloads: () => ipcRenderer.invoke('song-download-list'),
+    // 下载完成的歌：把封面写成音频旁的 <同名>.jpg，重新导入这个文件夹时靠它认封面。
+    saveDownloadedSongCover: (targetPath, coverUrl) => ipcRenderer.invoke('song-download-save-cover', targetPath, coverUrl),
+    // 本地乐库去重：把下载入库的歌移到回收站（导入歌走目录句柄）。
+    trashLocalAudioFile: (filePath) => ipcRenderer.invoke('trash-local-audio-file', filePath),
+    onSongDownloadProgress: (listener) => {
+        const wrapped = (_event, payload) => listener(payload);
+        ipcRenderer.on('song-download-progress', wrapped);
+        return () => ipcRenderer.removeListener('song-download-progress', wrapped);
+    },
     // The transparent export through the user's full ffmpeg (electron/alphaExport/).
     getVideoExportFfmpegStatus: (refresh) => ipcRenderer.invoke('video-export-ffmpeg-status', refresh === true),
     chooseVideoExportFfmpeg: () => ipcRenderer.invoke('video-export-ffmpeg-choose'),

@@ -56,8 +56,8 @@ export const ScratchpadBandActions: React.FC<{ children: React.ReactNode }> = ({
 const SHEET_BLEED_X = 160;
 const SHEET_BLEED_Y = 130;
 
-const TITLE_KEYS: Record<ScratchpadTab, string> = { notes: 'scratchpad.title', history: 'scratchpad.history', queue: 'scratchpad.queue', comments: 'songNotes.title' };
-const META_KEYS: Record<ScratchpadTab, string> = { notes: 'scratchpad.hint', history: 'scratchpad.historyHint', queue: 'scratchpad.queueHint', comments: 'songNotes.hint' };
+const TITLE_KEYS: Record<ScratchpadTab, string> = { notes: 'scratchpad.title', history: 'scratchpad.history', queue: 'scratchpad.queue', comments: 'songNotes.title', downloads: 'scratchpad.downloads' };
+const META_KEYS: Record<ScratchpadTab, string> = { notes: 'scratchpad.hint', history: 'scratchpad.historyHint', queue: 'scratchpad.queueHint', comments: 'songNotes.hint', downloads: 'scratchpad.downloadsHint' };
 
 /** 一条信息条此刻的样子：整页顶上那条、总览里的一行、左下角的细纸带。 */
 type BandMode = 'full' | 'row' | 'slim';
@@ -83,8 +83,8 @@ const ROW_BAND_HEIGHT = 72;
  * 细纸带、卡片区底边离纸底边多远。不倾斜时细纸带整条挪进窗口（窗口底边在纸上 100% − 130px），卡片区让到它们上面；
  * 倾斜时纸的左半边被抬起来，两样都往下压 tiltSink（按 sin(tilt) 算，6° 时 54px）。
  */
-const SLIM_FROM_BOTTOM_FLAT = [256, 214, 172] as const;
-const BODY_FROM_BOTTOM_FLAT = 262;
+const SLIM_FROM_BOTTOM_FLAT = [298, 256, 214, 172] as const;
+const BODY_FROM_BOTTOM_FLAT = 304;
 const tiltSink = (tilt: number): number => Math.round((54 * Math.sin((tilt * Math.PI) / 180)) / Math.sin((6 * Math.PI) / 180));
 /** 卡片区与右边那一列在纸上的右边界（离纸右边多远）：右边那一列 124px 宽、与卡片区隔 26px。 */
 const SIDE_RIGHT = 184;
@@ -120,6 +120,8 @@ type ScratchpadSheetProps = {
     notesCount: number;
     queueCount: number;
     commentsCount: number;
+    /** 传输列表里的任务数（下载队列页）。 */
+    downloadsCount: number;
     /** 纸转几度（降低动态效果时 0）。 */
     tilt: number;
     /** 降低动态效果：信息条不挪，只淡入淡出。 */
@@ -159,7 +161,7 @@ const Backdrop: React.FC<{ tab: ScratchpadTab; word: string }> = ({ tab, word })
 };
 
 const ScratchpadSheet: React.FC<ScratchpadSheetProps> = ({
-    tab, notesCount, queueCount, commentsCount, tilt, calm, slimOrder, onOpenPage, onCollapse, collapseLabel, collapseRef, overview, onShowOverview, children,
+    tab, notesCount, queueCount, commentsCount, downloadsCount, tilt, calm, slimOrder, onOpenPage, onCollapse, collapseLabel, collapseRef, overview, onShowOverview, children,
 }) => {
     const { t } = useTranslation();
     // 收回时（整页正在退场）这一页的条换回面板那一面；展开的头一帧也是面板那一面，下一帧再换成整页的（entering）。
@@ -169,7 +171,7 @@ const ScratchpadSheet: React.FC<ScratchpadSheetProps> = ({
         if (entering) setEntering(false);
     }, [entering]);
     const historyCount = useScratchpadHistory().length;
-    const counts: Record<ScratchpadTab, number> = { notes: notesCount, history: historyCount, queue: queueCount, comments: commentsCount };
+    const counts: Record<ScratchpadTab, number> = { notes: notesCount, history: historyCount, queue: queueCount, comments: commentsCount, downloads: downloadsCount };
     // 每一页的信息条各有一个按钮空位（换页时新旧两条同时在场），这一页的按钮画进这一页的那个。
     const [slots, setSlots] = useState<Partial<Record<ScratchpadTab, HTMLElement | null>>>({});
     const slotRefs = useMemo(() => Object.fromEntries(SCRATCHPAD_TABS.map(id => [id, (element: HTMLElement | null) => {
@@ -234,11 +236,14 @@ const ScratchpadSheet: React.FC<ScratchpadSheetProps> = ({
         };
         return { side: lift(SIDE_RIGHT), cards: lift(CARDS_RIGHT) };
     }, [bodyFromBottom, sheetHeight, sheetWidth, tilt, viewHeight]);
-    const modeOf = (id: ScratchpadTab): BandMode => (showsOverview ? 'row' : id === tab ? 'full' : 'slim');
+    // 下载队列没有歌曲卡片，不进三行总览：总览开着时它留在左下角当细纸带。
+    const modeOf = (id: ScratchpadTab): BandMode => (
+        showsOverview && id !== 'downloads' ? 'row' : id === tab && !(showsOverview && id === 'downloads') ? 'full' : 'slim'
+    );
     const frameOf = (id: ScratchpadTab): PaperFrame => {
         const across = { left: 0, width: sheetWidth };
-        if (showsOverview) return { ...across, top: SHEET_BLEED_Y + rowTops[SCRATCHPAD_TABS.indexOf(id)], height: ROW_BAND_HEIGHT };
-        if (id === tab) return { ...across, top: FULL_BAND_TOP, height: FULL_BAND_HEIGHT };
+        if (showsOverview && id !== 'downloads') return { ...across, top: SHEET_BLEED_Y + rowTops[SCRATCHPAD_TABS.indexOf(id)], height: ROW_BAND_HEIGHT };
+        if (id === tab && !(showsOverview && id === 'downloads')) return { ...across, top: FULL_BAND_TOP, height: FULL_BAND_HEIGHT };
         return { ...across, top: sheetHeight - slimFromBottom[slimOrder.indexOf(id)], height: SLIM_HEIGHT };
     };
     const move: Transition = calm ? { duration: 0 } : { duration: 0.52, ease: PAPER_EASE };
@@ -259,7 +264,7 @@ const ScratchpadSheet: React.FC<ScratchpadSheetProps> = ({
                     tab={id}
                     index={indexOf(id)}
                     title={t(TITLE_KEYS[id])}
-                    countLabel={t('scratchpad.count', { count: counts[id] })}
+                    countLabel={t(id === 'downloads' ? 'scratchpad.downloadsCount' : 'scratchpad.count', { count: counts[id] })}
                     openLabel={t('scratchpad.expandPage')}
                     onOpen={onOpenPage}
                 />

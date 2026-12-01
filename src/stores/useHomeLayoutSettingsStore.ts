@@ -44,6 +44,7 @@ export type HomeLayoutSettingsState = {
     showHomeTabLocal: boolean;
     /** Shown only where the active platform has an explore page; this hides it there too. */
     showHomeTabExplore: boolean;
+    showHomeTabKaraoke: boolean;
     handleSetHomeLayoutStyle: (style: 'carousel' | 'grid') => void;
     handleToggleHomeTabFolia: (show: boolean) => void;
     handleToggleHomeTabPlaylist: (show: boolean) => void;
@@ -51,6 +52,7 @@ export type HomeLayoutSettingsState = {
     handleToggleHomeTabAlbums: (show: boolean) => void;
     handleToggleHomeTabLocal: (show: boolean) => void;
     handleToggleHomeTabExplore: (show: boolean) => void;
+    handleToggleHomeTabKaraoke: (show: boolean) => void;
 };
 
 export const useHomeLayoutSettingsStore = create<HomeLayoutSettingsState>((set, get) => ({
@@ -76,6 +78,7 @@ export const useHomeLayoutSettingsStore = create<HomeLayoutSettingsState>((set, 
     showHomeTabAlbums: getStoredBoolean('show_home_tab_albums', true),
     showHomeTabLocal: getStoredBoolean('show_home_tab_local', true),
     showHomeTabExplore: getStoredBoolean('show_home_tab_explore', true),
+    showHomeTabKaraoke: getStoredBoolean('show_home_tab_karaoke', true),
     handleSetHomeLayoutStyle: () => {
         if (typeof window !== 'undefined') {
             localStorage.setItem('home_layout_style', 'grid');
@@ -110,6 +113,10 @@ export const useHomeLayoutSettingsStore = create<HomeLayoutSettingsState>((set, 
         set({ showHomeTabExplore: show });
         if (typeof window !== 'undefined') localStorage.setItem('show_home_tab_explore', show.toString());
     },
+    handleToggleHomeTabKaraoke: (show) => {
+        set({ showHomeTabKaraoke: show });
+        setStoredBoolean('show_home_tab_karaoke', show);
+    },
 }));
 
 /**
@@ -128,6 +135,7 @@ export const selectHomeLayoutSettingsSnapshot = (state: HomeLayoutSettingsState)
     showHomeTabAlbums: state.showHomeTabAlbums,
     showHomeTabLocal: state.showHomeTabLocal,
     showHomeTabExplore: state.showHomeTabExplore,
+    showHomeTabKaraoke: state.showHomeTabKaraoke,
     handleSetHomeLayoutStyle: state.handleSetHomeLayoutStyle,
     handleToggleHomeTabFolia: state.handleToggleHomeTabFolia,
     handleToggleHomeTabPlaylist: state.handleToggleHomeTabPlaylist,
@@ -135,4 +143,5 @@ export const selectHomeLayoutSettingsSnapshot = (state: HomeLayoutSettingsState)
     handleToggleHomeTabAlbums: state.handleToggleHomeTabAlbums,
     handleToggleHomeTabLocal: state.handleToggleHomeTabLocal,
     handleToggleHomeTabExplore: state.handleToggleHomeTabExplore,
+    handleToggleHomeTabKaraoke: state.handleToggleHomeTabKaraoke,
 });

@@ -21,6 +21,7 @@
         "search@1",
         "songs@1",
         "playback.audio@1",
+        "video.mv@1",
         "lyrics@1",
         "auth@1",
         "library@1",

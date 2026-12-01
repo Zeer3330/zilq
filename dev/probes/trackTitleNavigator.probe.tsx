@@ -53,6 +53,8 @@ const TrackTitleNavigatorProbe: React.FC = () => {
                     onLike: () => {},
                     isLiked: false,
                     likeDisabled: true,
+                    onDownload: () => {},
+                    canDownload: false,
                     invokeCommandById: () => {},
                     canInvokeCommandById: () => true,
                 }}

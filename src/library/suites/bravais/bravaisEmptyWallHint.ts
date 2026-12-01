@@ -36,7 +36,10 @@ export const localWallHint = (canImport: boolean, t: TFunction): BravaisWallHint
     body: canImport ? t('libraryBravaisHome.wallHint.localBody', { action: t('localMusic.importFolder') }) : undefined,
 });
 
-/** 页签条里能去的本地页签名（有、且没被禁用）。 */
-export const availableLocalTabLabel = (tabs: readonly BravaisSeamTab[] | undefined): string | null => (
-    tabs?.find(tab => tab.key === 'local' && !tab.disabled)?.label ?? null
+/**
+ * 页签条里能去的本地入口名（有、且没被禁用）：本地并进了 Zilq，入口就是 Zilq 那一页。
+ * 首页没有 Zilq（被设置关掉）时返回 null，说明里就不提本地。
+ */
+export const availableLocalEntryLabel = (tabs: readonly BravaisSeamTab[] | undefined): string | null => (
+    tabs?.find(tab => (tab.key === 'folia' || tab.key === 'local') && !tab.disabled)?.label ?? null
 );

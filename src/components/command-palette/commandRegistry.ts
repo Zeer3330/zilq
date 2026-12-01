@@ -2,6 +2,7 @@ import { ALL_COMMAND_PALETTE_COMMANDS } from './commands';
 import { matchesCommandPlatform, matchesCommandScope } from './availability';
 import { assertExecuteShortcutsArePrefixFree } from './executeShortcuts';
 import { getQueueSongMatches, getQueueSongMatchesFromEvaluation } from './queueSongMatches';
+import { setExecuteModeCommandSource } from './surfaces/executeModeSurface';
 import type { CommandPaletteCommand, CommandPaletteContext } from './types';
 
 // src/components/command-palette/commandRegistry.ts
@@ -110,3 +111,6 @@ export const getAvailableCommandPaletteCommands = (context?: CommandPaletteConte
         !command.hidden && isCommandPaletteCommandEnabled(command, context)
     ))
 );
+
+// 执行模式的按键解析要用这份清单；由这边交过去，表面那边不 import 本模块（否则成环）。
+setExecuteModeCommandSource(context => getAvailableCommandPaletteCommands(context));

@@ -43,6 +43,7 @@
         "done": "Đã xóa “{{name}}”"
     },
     "platformSwitch": {
-        "done": "Đang tìm trên {{platform}}"
+        "done": "Đang tìm trên {{platform}}",
+        "all": "Đang tìm trên cả bốn cùng lúc"
     }
 }

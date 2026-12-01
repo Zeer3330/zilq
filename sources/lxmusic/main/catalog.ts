@@ -447,29 +447,56 @@ export const createCatalog = (fetchText: CatalogFetch) => {
         throw new CatalogError('unsupported', 'this platform has no public album endpoint');
     };
 
+    const searchSongsOne = async (platform: LxPlatform, query: string, limit: number, offset: number): Promise<SongPage> => {
+        const page = pageNumber(offset, limit);
+        const keyword = encodeURIComponent(query);
+        if (platform === 'wy') {
+            // 搜歌走 cloudsearch：search/get/web 的 songs 不带封面。
+            const result = asRecord((await netease(`/api/cloudsearch/pc?s=${keyword}&type=1&limit=${limit}&offset=${offset}`)).result);
+            return songPage(asArray(result?.songs), neteaseSong, limit, result?.songCount);
+        }
+        if (platform === 'kg') {
+            const data = asRecord((await fetchJson(`${KUGOU_API}/api/v3/search/song?format=json&keyword=${keyword}&page=${page}&pagesize=${limit}&showtype=1`)).data);
+            return songPage(asArray(data?.info), kugouSong, limit, data?.total);
+        }
+        if (platform === 'tx') {
+            const payload = await fetchJson(`${QQ_CGI}/soso/fcgi-bin/client_search_cp?format=json&p=${page}&n=${limit}&w=${keyword}`, { referer: QQ_REFERER });
+            const song = asRecord(asRecord(payload.data)?.song);
+            return songPage(asArray(song?.list), qqSong, limit, song?.totalnum);
+        }
+        const payload = await fetchJson(
+            `https://search.kuwo.cn/r.s?all=${keyword}&ft=music&itemset=web_2013&client=kt&pn=${page - 1}&rn=${limit}&rformat=json&encoding=utf8`,
+        );
+        return songPage(asArray(payload.abslist), kuwoSong, limit, payload.TOTAL);
+    };
+
+    /**
+     * 四家一起搜：每家各取 limit 条，按平台的固定顺序交错合并（同一首歌在不同平台的版本挨着，播放源本来就不同）。
+     * 一次给 4×limit 条，`offset` 按「每家已经取了多少」均分，和宿主按已显示条数翻页对得上。
+     * 一家失败不回整页失败：其它家的结果照给；全都失败才把第一个错抛出去。
+     */
+    const searchSongsAll = async (platforms: readonly LxPlatform[], query: string, limit: number, offset: number): Promise<SongPage> => {
+        if (platforms.length === 0) return { items: [], hasMore: false };
+        const perOffset = Math.floor(offset / platforms.length);
+        const settled = await Promise.allSettled(platforms.map(platform => searchSongsOne(platform, query, limit, perOffset)));
+        const pages = settled
+            .filter((page): page is PromiseFulfilledResult<SongPage> => page.status === 'fulfilled')
+            .map(page => page.value);
+        if (pages.length === 0) throw (settled[0] as PromiseRejectedResult).reason;
+        const items: FoliumSourceSong[] = [];
+        for (let index = 0; index < limit; index += 1) {
+            for (const page of pages) {
+                const song = page.items[index];
+                if (song) items.push(song);
+            }
+        }
+        const total = pages.reduce((sum, page) => sum + (page.total ?? 0), 0);
+        return { items, ...(total > 0 ? { total } : {}), hasMore: pages.some(page => page.hasMore) };
+    };
+
     return {
-        async searchSongs(platform: LxPlatform, query: string, limit: number, offset: number): Promise<SongPage> {
-            const page = pageNumber(offset, limit);
-            const keyword = encodeURIComponent(query);
-            if (platform === 'wy') {
-                // 搜歌走 cloudsearch：search/get/web 的 songs 不带封面。
-                const result = asRecord((await netease(`/api/cloudsearch/pc?s=${keyword}&type=1&limit=${limit}&offset=${offset}`)).result);
-                return songPage(asArray(result?.songs), neteaseSong, limit, result?.songCount);
-            }
-            if (platform === 'kg') {
-                const data = asRecord((await fetchJson(`${KUGOU_API}/api/v3/search/song?format=json&keyword=${keyword}&page=${page}&pagesize=${limit}&showtype=1`)).data);
-                return songPage(asArray(data?.info), kugouSong, limit, data?.total);
-            }
-            if (platform === 'tx') {
-                const payload = await fetchJson(`${QQ_CGI}/soso/fcgi-bin/client_search_cp?format=json&p=${page}&n=${limit}&w=${keyword}`, { referer: QQ_REFERER });
-                const song = asRecord(asRecord(payload.data)?.song);
-                return songPage(asArray(song?.list), qqSong, limit, song?.totalnum);
-            }
-            const payload = await fetchJson(
-                `https://search.kuwo.cn/r.s?all=${keyword}&ft=music&itemset=web_2013&client=kt&pn=${page - 1}&rn=${limit}&rformat=json&encoding=utf8`,
-            );
-            return songPage(asArray(payload.abslist), kuwoSong, limit, payload.TOTAL);
-        },
+        searchSongs: searchSongsOne,
+        searchSongsAll,
 
         /** 搜歌单；酷我没有公开的歌单搜索，回空页。 */
         async searchPlaylists(platform: LxPlatform, query: string, limit: number, offset: number): Promise<CollectionPage> {

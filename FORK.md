@@ -26,10 +26,21 @@
 
 | 项 | 现值 | 说明 |
 | --- | --- | --- |
-| `appId` | `top.izuna.foliamajor` | Windows AppUserModelID；发布前与 `package.json` 的 `build.appId` 改成一致 |
-| `updatesEnabled` | `false` | **fork 必须关**：上游通道查到的新版本是官方 Folia，装上会覆盖自定义代码。内部实现是把更新通道钉到 `internal`（`updateEnabled=false`） |
-| `updatesRepo` | `null` | 自己有发布仓库后填 `{owner, repo}` 并把 `updatesEnabled` 打开 |
-| `releasesUrl` | `''` | 「查看发布页」入口地址 |
+| `appId` | `top.zilq.player` | Windows AppUserModelID；和 `package.json` 的 `build.appId` 一致 |
+| `updatesEnabled` | `true` | 只认下面自己的仓库，不再碰上游 release |
+| `updatesRepo` | `{ owner: 'Zeer3330', repo: 'zilq', stableTag: 'stable', mirror: 'https://ghfast.top/' }` | 发布仓库必须 public；`stableTag` 是固定滚动标签（每次发布覆盖同一个 release 的资产）；`mirror` 拼在 `github.com` 前面，同时作用于 latest.yml 和安装包，留空则直连 |
+| `releasesUrl` | `https://github.com/Zeer3330/zilq/releases/tag/stable` | 「查看发布页」入口；以 `/tag/<tag>` 结尾时不再拼版本号 |
+
+更新走**滚动 release + generic provider**：客户端只按固定地址 `<mirror>https://github.com/<owner>/<repo>/releases/download/stable/latest.yml` 读版本，下载也从同一个目录取，全程不碰 `api.github.com`（墙内不可达）。发布一条命令：
+
+```bash
+GH_TOKEN=<fine-grained token，Contents: Read and write> npm run publish:stable
+# 先看计划：npm run publish:stable -- --dry-run
+```
+
+脚本 `build/publishStable.mjs` 以 `release/latest.yml` 为准（版本号/文件名都从它读，并核对 package.json），先删掉 release 里旧的 exe / blockmap / latest.yml 资产，再按「安装包 → blockmap → latest.yml」的顺序上传（元数据最后可见，避免出现查到新版本但下载 404 的窗口），最后直连回读线上 yml 校验版本。**版本号必须单调递增**，自己这条线走 0.9.x，别跟着上游写 0.8.1。
+
+> 上游的 `.github/workflows/electron-release.yml`（push `realeco-release` 或手动 dispatch 触发）**不要用**：它做的是「按 commit message + realeco-release + package.json 三源校验后发正式版」，和这里的滚动 stable 不是一回事，跑起来会和我们的 release 打架。`realeco-release` 文件保持不动就行，别改它——改它就会触发那个 workflow。
 
 改成「自己的项目」还要动 `package.json` 的 `name` / `productName` / `build.appId`（见 fork.config.cjs 顶部注释，注意 productName 变了 userData 目录会换、旧数据要手动搬）。
 
@@ -40,11 +51,19 @@
 | 文件 | 内容 |
 | --- | --- |
 | `electron/fork.config.cjs` | 新增：身份与开关 |
+| `electron/updateChannels.cjs` | 新增 `resolveRollingTag` / `getReleaseAssetBase`：`updatesRepo.stableTag` 存在时稳定通道走 generic provider（可带镜像前缀）读滚动 release；`getReleaseUrl` 遇到已带 `/tag/<tag>` 的地址不再拼版本号 |
+| `build/publishStable.mjs` | 新增：`npm run publish:stable` 把 release/ 下的 latest.yml + 安装包 + blockmap 覆盖到 rolling release，删同名旧资产、回读校验版本 |
 | `electron/main.cjs` | 3 处：引入 fork.config；`FOLIA_RELEASES_URL` / `FOLIA_GITHUB_REPOSITORY` / `WINDOWS_APP_USER_MODEL_ID` 改读 fork 配置；`getCurrentReleaseChannel()` 在 `updatesEnabled=false` 时返回 `internal` 通道 |
 | ~~`mods/explore/`~~ | 已删除：原型使命结束，探索页已进 `src/`（见下面三行） |
 | `src/components/app/home/desk/` | 探索台页面（DeskPanel + deskTypes） |
 | `electron/desk/` | 探索台后端：凭据存储、出网、酷狗/网易云客户端（自带 Cookie，不走宿主 provider） |
 | `electron/main.cjs` `electron/preload.cjs` | `desk-*` IPC 与 `electron.desk` 暴露 |
+| `build/doctor.mjs` | 新增：打包前环境体检（工具链 / 可下载资源 / 构建产物 / 网络 / 打包器缓存），`npm run doctor`，`--fix` 补全能自动补的 |
+| `packaging/ffmpeg/fetch-ffmpeg.mjs` | 下载加两个超时（响应 / 传输）与国内代理回退（直连 → gh-proxy.com → ghproxy.net）：上游只有直连且无超时，墙内会一直挂着 |
+| `build/buildMnnRuntime.mjs` | MNN 源码拉取加代理回退与 10 分钟超时，中断后留下的 HEAD-less 缓存改为原地重拉；commit 校验与 UTF-8 patch 不变 |
+| `electron/main.cjs` `electron/preload.cjs` `electron/analysis/host.cjs` | 运行期自检：扫描资源 IPC、`runtimeHealth` 暴露、模型补下载到 `userData/components/models` 并作为分析 worker 的第二候选目录；`getGpuPreferenceState` 多回一个适配器数量供核显提醒判断 |
+| `build/beforePack.cjs` `build/afterPack.cjs` | `FOLIA_LITE_BUILD=1` 时跳过 MNN 编译、Steam Audio 与 Apple Music 伴侣程序下载/校验，配套 `npm run build:electron:lite`：没有 cmake/MSVC/cargo 的机器也能打包 WebGPU 版 |
+| `electron/modSystem/bundledModsSeed.cjs` | 新增：随安装包带的社区模组（`build/bundled-mods` → `resources/bundled-mods`）首次启动时播种到 userData/mods 并打开社区开关；按目录 id 去重、不覆盖用户改过的、指纹变了补新的 |
 
 ## 模组兼容（改源码也不弄丢社区模组）
 
@@ -126,6 +145,7 @@ fork 里请让 `version` 跟着上游基线走（合并 v0.8.1 就写 0.8.1）�
 
 ## 已知环境事实（这台机器）
 
+- 打包前先跑 `npm run doctor`：查工具链（Node/cmake/MSVC/cargo）、可下载资源（模型 hash、ffmpeg、MNN、Steam Audio）、构建产物（dist 是否过期、dist-mods 与 `FOLIA_BUNDLED_SOURCES` 是否一致）、网络可达性、electron-builder 缓存。`npm run doctor -- --fix` 补能自动补的，`--only=ffmpeg` 之类限定单项，`--json` 出机器可读结果。
 - Node 24 便携版：`F:\Program\tools\node-v24.22.3-win-x64`（系统 Node 是 22，别升级它）；启动用仓库根的 `dev-node24.cmd`。
 - 启动前要去掉 `ELECTRON_RUN_AS_NODE`（这台机器的全局环境变量里有它），否则 electron 被当纯 Node 跑。
 - npm 安装：`--registry=https://registry.npmmirror.com --allow-remote=all`；Electron 二进制需手动 `node node_modules/electron/install.js`（带 `ELECTRON_MIRROR`）。

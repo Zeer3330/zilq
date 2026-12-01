@@ -64,6 +64,24 @@ export const stopsPlayback = (shown: OnlineFailure, autoSkipUnplayable = false):
 );
 export const offersRetry = (shown: OnlineFailure): boolean => CASES[shown.case].retry;
 
+// 换一个音源可能就放得了的几种：问题出在「这首歌在这个音源上」——平台没有版权、已下架、这个账号没买、地区不给，
+// 或者它答了却没有音频。别家音源有同一首时，换过去照样能放，所以这几种先换载体，再谈停下/跳过。
+// 名单是「歌曲级」的：登录、账号被拒、服务没起来、连不上、要求稍后再试都不在里面——换一家也一样，白等一次取址。
+// 也不含 preview-only：那种情况下试听片段确实会放，替上来把试听换掉是另一个决定（要不要为了整首放弃能听的片段）。
+const CARRIER_MAY_HELP: ReadonlySet<OnlineFailureCaseId> = new Set<OnlineFailureCaseId>([
+    'taken-down',
+    'no-audio',
+    'audio-unplayable',
+    'not-public',
+    'subscription-required',
+    'purchase-required',
+    'entitlement-required',
+    'region-restricted',
+]);
+
+/** 这次失败换一个音源（载体）可能就放得了：先去找同一首，再决定告诉使用者什么。 */
+export const carrierMayHelp = (shown: OnlineFailure): boolean => CARRIER_MAY_HELP.has(shown.case);
+
 /**
  * 要地址的请求连不上时，先自己再要几次，每次之前等这么久；都不行才告诉用的人。到了时限的请求只再要一次：
  * 它已经等过很久了。别的情况再要一次也一样，不自动重来。

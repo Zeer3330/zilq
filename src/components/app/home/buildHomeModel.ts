@@ -1,5 +1,7 @@
+import i18n from '../../../i18n/config';
 import type { SongResult, StageSource } from '../../../types';
-import type { GridViewCollectionDescriptor } from './gridViewCollectionAdapters';
+import type { GridViewCollectionDescriptor, OnlineGridViewCollectionDescriptor } from './gridViewCollectionAdapters';
+import { readFoliaOriginSongs } from '../../../library/app/foliaOriginSongs';
 import type { HomeSurfaceProps } from './homeSurfaceTypes';
 import { resolveSearchSource, type SearchSource } from '../../../stores/useSearchNavigationStore';
 import type { ProviderAccountSummary } from '../../../types/onlineMusic';
@@ -146,6 +148,21 @@ export const buildHomeModel = ({
                 if (options?.shuffle) shufflePlayAll(songs);
                 else playAll(songs);
             },
+            // 首页歌单卡片的播放键：整张读完再交给播放控制器，免得队列停在半张歌单上。读不到时
+            // 说一句，别让按下去像没反应；这与打开集合页用的读取路径相同（library/app/foliaOriginSongs）。
+            onPlayCollection: (collection: OnlineGridViewCollectionDescriptor) => readFoliaOriginSongs(collection)
+                .then(songs => {
+                    if (songs.length === 0) {
+                        onStatusMessage?.({ type: 'info', text: i18n.t('queue.empty') });
+                        return;
+                    }
+                    noteQueueStarted(collection, songs);
+                    playAll(songs);
+                })
+                .catch((error: unknown) => {
+                    console.warn('[Home] Failed to play a collection from its card', error);
+                    onStatusMessage?.({ type: 'error', text: i18n.t('playlist.loadFailedPlain') });
+                }),
             onAddAllToQueue: addAllToQueue,
             onAddSongToQueue: addSongToQueue,
             onStatusMessage,

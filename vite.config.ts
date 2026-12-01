@@ -289,7 +289,9 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
           enabled: true
         },
         workbox: {
-          maximumFileSizeToCacheInBytes: 5000000,
+          // bootstrap 这个入口块已经 7.35MB（词典与歌词资源内联），旧的 5MB 上限会让生产构建在
+          // closeBundle 阶段直接失败。留足余量，web 版离线预缓存的行为不变。
+          maximumFileSizeToCacheInBytes: 12000000,
           importScripts: [localCoverWorkerImport],
           // Docker serves this file dynamically; it must never be pinned in the PWA precache.
           // The cover route is stored with the worker script itself, so precaching it is redundant.

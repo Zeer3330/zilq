@@ -67,6 +67,16 @@ describe('D507 scanner resolves constants per file', () => {
         expect(scanStorageKeys(dir)).toEqual(expect.arrayContaining(['main:CLOSE_TO_TRAY', 'main:SOME_FLAG']));
     });
 
+    // 键经同名常量对象的成员引用读写（monitorSettings 的 KEYS.enabled），以及只出现在工厂参数里的键（bundledModsSeed 的 stampKey）
+    it('resolves constant object members and factory stamp keys', () => {
+        write('src/keysMap.ts', "export const KEYS = { enabled: 'map_enabled', volume: 'map_volume' };\n");
+        write('src/useMap.ts', "import { KEYS } from './keysMap';\nlocalStorage.getItem(KEYS.enabled);\nstorage()?.setItem(KEYS.volume, '1');\n");
+        write('electron/factory.cjs', "const COMMUNITY_KEY = 'FACTORY_COMMUNITY';\ncreateSeeder({ stampKey: 'FACTORY_STAMP', communityKey: COMMUNITY_KEY });\n");
+        expect(scanStorageKeys(dir)).toEqual(expect.arrayContaining([
+            'web:map_enabled', 'web:map_volume', 'main:FACTORY_STAMP', 'main:FACTORY_COMMUNITY',
+        ]));
+    });
+
     // Folium 2.0：音源模组（sources/<id>/）的 main/ 算主进程（api.legacy.store），client/、core/ 算窗口；平台搬过去后照样查到。
     it('reads the keys of the source mods in sources/, main/ as the main process and the rest as the window', () => {
         write('sources/demo/main/session.ts', "const SESSION_KEY = 'DEMO_SESSION_V1';\napi.legacy.store.get(SESSION_KEY);\n");

@@ -16,6 +16,7 @@ const { shouldHideToTrayOnClose, shouldRebuildBeforeMacWallpaper, shouldRebuildA
 const { createModSystem } = require('./modSystem/modSystem.cjs');
 const { resolveNativeFile } = require('./modSystem/nativeFiles.cjs');
 const { COMMUNITY_MODS_SETTING_KEY, migrateCommunityModsSetting } = require('./modSystem/communityMods.cjs');
+const { createBundledModsSeeder } = require('./modSystem/bundledModsSeed.cjs');
 const { MOD_PROTOCOL_PRIVILEGED_SCHEME, legacyMediaPrivilegedSchemes } = require('./modSystem/modProtocol.cjs');
 const { BUILTIN_LEGACY_MEDIA_SCHEMES } = require('./modSystem/builtinSources.cjs');
 const { createWindowPlaybackHandoffStore } = require('./windowPlaybackHandoff.cjs');
@@ -80,6 +81,8 @@ const { createMacDockMenu } = require('./macDockMenu.cjs');
 const { createWindowsThumbar } = require('./windowsThumbar.cjs');
 const { createDisplaySleepBlocker } = require('./displaySleepBlocker.cjs');
 const { createVideoExportFileWriter } = require('./videoExportFileWriter.cjs');
+const { createSongDownloadManager } = require('./songDownload.cjs');
+const { trashLocalAudioFile } = require('./localFileTrash.cjs');
 const { finalizeVideoExportFile } = require('./videoExportMp4.cjs');
 const { createExportFfmpegResolver } = require('./alphaExport/exportFfmpeg.cjs');
 const { registerAlphaExportIpc } = require('./alphaExport/alphaExportIpc.cjs');
@@ -100,6 +103,7 @@ const { createUpdateDownloadPhase } = require('./updateDownloadPhase.cjs');
 const { createSourcePruneLimit, resolveCacheLimit, selectEvictions, sourceCacheEntries, sourceCacheEntryOf } = require('./audioCachePrune.cjs');
 const { removeAudioCacheFileOfSize } = require('./audioCacheRemove.cjs');
 const { createAnalysisHost } = require('./analysis/host.cjs');
+const { createRuntimeHealthHost } = require('./selfcheck/host.cjs');
 const { createAcousticsHost } = require('./acoustics/host.cjs');
 const { steamAudioLibraryPath } = require('./acoustics/phonon.cjs');
 const { createSceneScreenHost } = require('./scenes/screenCapture.cjs');
@@ -112,6 +116,9 @@ const { resolveLinuxVulkanChoice, logLinuxVulkanChoice } = require('./linuxVulka
 const { isWindowAlwaysOnTopSupported } = require('./windowAlwaysOnTopSupport.cjs');
 const { createGlobalShortcutController, usesGlobalShortcutsPortal } = require('./globalShortcuts.cjs');
 const { createTranscodeService } = require('./transcode/service.cjs');
+const { exportTakeAudio } = require('./karaokeExport.cjs');
+const { listKaraokeTakes, deleteKaraokeTake, readKaraokeTakeWav } = require('./karaokeTakes.cjs');
+const { createVideoBackground } = require('./videoBackground/index.cjs');
 const { TRANSCODE_PROTOCOL_SCHEME } = require('./transcode/protocol.cjs');
 const { createMpvRuntime } = require('./hifi/mpvRuntime.cjs');
 const { createMpvRuntimeInstaller } = require('./hifi/mpvRuntimeInstaller.cjs');
@@ -281,7 +288,32 @@ if (process.platform === 'darwin' && process.arch === 'x64') {
   app.commandLine.appendSwitch('enable-gpu-rasterization');
 }
 
+// 品牌改名（Folia -> Zilq）后 Electron 默认会把 userData 指到 %APPDATA%/Zilq，
+// 导致旧配置、登录态、曲库索引全部"消失"（实际留在旧目录）。这里在 app ready 之前
+// 把 userData 钉回旧的 Folia 目录；只有旧目录确实存在时才接管，全新安装照常用新目录。
+// 注意 store 仍用 projectName: 'Folia'，两者保持一致。
+{
+  const currentUserData = app.getPath('userData');
+  const legacyUserData = path.join(app.getPath('appData'), 'Folia');
+  if (currentUserData !== legacyUserData && fs.existsSync(legacyUserData)) {
+    try {
+      app.setPath('userData', legacyUserData);
+      console.info(`[Brand] userData pinned to legacy path: ${legacyUserData}`);
+    } catch (error) {
+      console.error('[Brand] failed to pin userData to legacy path', error);
+    }
+  }
+}
+
 const store = new Store({ projectName: 'Folia' });
+
+// K 歌独占音频（Windows WASAPI）：必须在 app ready 之前按开关，Chromium 才用独占模式开输出设备，
+// 缓冲可低到 ~3 ms。运行时切换要重启（见设置文案）。只在本机明确打开时追加，默认不动系统行为。
+if (process.platform === 'win32' && store.get('KARAOKE_EXCLUSIVE_AUDIO') === true) {
+    app.commandLine.appendSwitch('enable-exclusive-audio');
+    console.info('[Karaoke] WASAPI exclusive audio enabled (restart to apply a change)');
+}
+
 // Read before anything writes the store: an empty one is a fresh profile, which the start prompt asks which
 // sources it uses (Folium 2.0 plan §5.3, modSystem.cjs). An upgraded profile always has something in it.
 const isFreshProfile = store.size === 0;
@@ -291,6 +323,16 @@ const communityModsMigrated = migrateCommunityModsSetting(store);
 if (communityModsMigrated !== null) {
   console.info(`[Mods] community mods switch recorded for this profile: ${communityModsMigrated ? 'on (the mod system was on)' : 'off'}`);
 }
+// 即开即用的安装包：把随包的社区模组播种到 userData/mods，首次播种时打开社区开关。社区开关的
+// 迁移已经跑完，这里写的是明确的 true；用户以后自己关掉不会被重新打开（stamp 已记）。
+createBundledModsSeeder({
+  app,
+  store,
+  sourceDir: path.join(process.resourcesPath || '', 'bundled-mods'),
+  targetDir: path.join(app.getPath('userData'), 'mods'),
+  stampKey: 'BUNDLED_MODS_SEED',
+  communityKey: COMMUNITY_MODS_SETTING_KEY,
+}).seed();
 // Before ready: the GPU process reads its switches when it starts.
 const gpuPreferenceApplied = applyGpuPreference({ app, store });
 const readActiveGpu = createActiveGpuReader(app);
@@ -2204,7 +2246,7 @@ const mainLocale = {
     dialogImportMessage: '不能直接导入系统目录或常用用户目录。\n请选择一个专门存放音乐的文件夹。',
     dialogChooseOther: '选择其他文件夹',
     dialogCancel: '取消',
-    crashTitle: 'Folia 遇到了问题',
+    crashTitle: 'Zilq 遇到了问题',
     crashMessage: '程序发生了一次崩溃，日志已保存。把它发给开发者能帮助定位问题。',
     crashOpenFolder: '打开日志所在文件夹',
     crashClose: '关闭',
@@ -2239,7 +2281,7 @@ const mainLocale = {
     dialogImportMessage: '不能直接匯入系統目錄或常用使用者目錄。\n請選擇一個專門存放音樂的資料夾。',
     dialogChooseOther: '選擇其他資料夾',
     dialogCancel: '取消',
-    crashTitle: 'Folia 遇到了問題',
+    crashTitle: 'Zilq 遇到了問題',
     crashMessage: '程式發生了一次崩潰，日誌已儲存。把它發給開發者能幫助定位問題。',
     crashOpenFolder: '開啟日誌所在資料夾',
     crashClose: '關閉',
@@ -2274,7 +2316,7 @@ const mainLocale = {
     dialogImportMessage: 'Cannot directly import system or common user directories.\nPlease choose a dedicated music folder.',
     dialogChooseOther: 'Choose Another Folder',
     dialogCancel: 'Cancel',
-    crashTitle: 'Folia ran into a problem',
+    crashTitle: 'Zilq ran into a problem',
     crashMessage: 'The app crashed and a log has been saved. Sending it to the developer helps track the problem down.',
     crashOpenFolder: 'Open Log Folder',
     crashClose: 'Close',
@@ -2309,7 +2351,7 @@ const mainLocale = {
     dialogImportMessage: 'Folder sistem atau folder pengguna umum tidak dapat diimpor langsung.\nPilih folder khusus untuk menyimpan musik.',
     dialogChooseOther: 'Pilih Folder Lain',
     dialogCancel: 'Batal',
-    crashTitle: 'Folia mengalami masalah',
+    crashTitle: 'Zilq mengalami masalah',
     crashMessage: 'Aplikasi mengalami crash dan log telah disimpan. Mengirimkannya ke pengembang membantu menemukan masalahnya.',
     crashOpenFolder: 'Buka Folder Log',
     crashClose: 'Tutup',
@@ -2344,7 +2386,7 @@ const mainLocale = {
     dialogImportMessage: 'Không thể nhập trực tiếp thư mục hệ thống hoặc thư mục người dùng thông thường.\nVui lòng chọn một thư mục chuyên lưu nhạc.',
     dialogChooseOther: 'Chọn thư mục khác',
     dialogCancel: 'Hủy',
-    crashTitle: 'Folia đã gặp sự cố',
+    crashTitle: 'Zilq đã gặp sự cố',
     crashMessage: 'Ứng dụng đã gặp sự cố và tệp nhật ký đã được lưu. Gửi nhật ký cho nhà phát triển sẽ giúp giải quyết vấn đề.',
     crashOpenFolder: 'Mở thư mục nhật ký',
     crashClose: 'Đóng',
@@ -2672,7 +2714,7 @@ const FOLIA_GITHUB_REPOSITORY = fork.updatesRepo || {
   repo: 'folia-major',
 };
 const WINDOWS_APP_USER_MODEL_ID = fork.appId;
-const REMOTE_CONTROL_WINDOW_TITLE = 'Folia Remote';
+const REMOTE_CONTROL_WINDOW_TITLE = 'Zilq Remote';
 const WINDOW_PLAYBACK_HANDOFF_REQUEST_TIMEOUT_MS = 800;
 const bundledAppIconPath = path.join(__dirname, '../build/icon.png');
 const extraResourceIconPath = path.join(process.resourcesPath, 'icon.png');
@@ -2933,7 +2975,27 @@ const perfCheckHost = createPerfCheckHost({
 logLinuxVulkanChoice(linuxVulkan, linuxGraphicsMode);
 
 const analysisHost = createAnalysisHost({
-  app, ipcMain, getModelsDir: getBundledModelsDirectory, isTrustedSender: isFirstPartyWindowContents,
+  app, ipcMain, getModelsDir: getBundledModelsDirectory, getExtraModelsDir: getRepairedModelsDirectory, isTrustedSender: isFirstPartyWindowContents,
+});
+
+// 设置 → 帮助 → 运行环境的扫描与一键补模型。只有模型可在运行期补；MNN / ffmpeg 随包编译，
+// 缺了说明安装坏了，界面只说明情况，不假装在用户机器上现编 C++。
+createRuntimeHealthHost({
+  ipcMain,
+  isTrustedSender: isFirstPartyWindowContents,
+  packaged: app.isPackaged,
+  appRoot: path.join(__dirname, '..'),
+  resourcesPath: process.resourcesPath,
+  getDownloadModelsDir: getRepairedModelsDirectory,
+  getBundledSourceIds: () => {
+    const stamped = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).foliaBundledSources;
+    if (Array.isArray(stamped)) return stamped;
+    const modsDir = path.join(__dirname, '..', 'dist-mods');
+    return fs.existsSync(modsDir)
+      ? fs.readdirSync(modsDir, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name)
+      : [];
+  },
+  readGpuInfo: () => app.getGPUInfo('complete'),
 });
 
 // The scene engine's room sound (window.electron.sceneAcoustics): Steam Audio in a child process of its own,
@@ -3115,6 +3177,12 @@ function getConfiguredCacheDirectory() {
 // startup (removeDownloadedLeftovers), as nothing reads them any more.
 function getDownloadedModelsDirectory() {
   return path.join(app.getPath('userData'), 'models');
+}
+
+// 设置 → 帮助 → 运行环境 补下载的模型。userData/models 是旧版下载目录，启动时会按 legacy 清掉，
+// 所以修复件必须另放一处；analysis/host.cjs 把它当第二个候选目录读。
+function getRepairedModelsDirectory() {
+  return path.join(app.getPath('userData'), 'components', 'models');
 }
 
 function getBundledModelsDirectory() {
@@ -3547,7 +3615,7 @@ function refreshTrayMenu() {
   ]);
 
   appTray.setContextMenu(menu);
-  appTray.setToolTip('Folia');
+  appTray.setToolTip('Zilq');
 }
 
 function ensureTray() {
@@ -4234,7 +4302,8 @@ function runUpdaterCheck(updater) {
   const check = Promise.resolve(updater.checkForUpdates()).finally(() => {
     updaterCheckRunning = false;
   });
-  return settleWithin(check, UPDATER_CHECK_TIMEOUT_MS, 'GitHub update check timed out.');
+  // fork：更新源已换成自己的滚动 release（可能挂在镜像后面），报错不再是「GitHub 超时」。
+  return settleWithin(check, UPDATER_CHECK_TIMEOUT_MS, 'Update check timed out.');
 }
 
 function configureAutoUpdaterChannel(updater) {
@@ -6761,12 +6830,21 @@ ipcMain.handle('gpu-preference-state', async (event) => {
     return null;
   }
   let activeGpu = null;
+  let adapters = 0;
   try {
     activeGpu = await readActiveGpu();
   } catch (error) {
     console.warn('[Gpu] Could not read the active adapter for the settings page', error);
   }
-  return { applied: gpuPreferenceApplied.preference, source: gpuPreferenceApplied.source, activeGpu };
+  // 适配器数量给「正在用核显」的提醒判断用：只有一个适配器时那是正常的机器，不是选错卡。
+  // 这是设置页挂载或首次提醒时的一次读取，不在播放热路径上。
+  try {
+    const info = await app.getGPUInfo('complete');
+    adapters = (info?.gpuDevice ?? []).filter(device => device.deviceString).length;
+  } catch (error) {
+    console.warn('[Gpu] Could not count adapters for the settings page', error);
+  }
+  return { applied: gpuPreferenceApplied.preference, source: gpuPreferenceApplied.source, activeGpu, adapters };
 });
 
 // The settings page's choice of the display wallpaper mode uses (see "Wallpaper display choice").
@@ -6793,6 +6871,16 @@ ipcMain.on('wallpaper-hit-regions', (event, rects) => {
   macWallpaperHitRects = Array.isArray(rects) ? rects.slice(0, MAX_HIT_PANELS) : [];
   syncMacWallpaperHitPanels();
 });
+
+// K 歌独占音频开关：只读写主进程 electron-store 的一个布尔值，运行时改要重启才生效。
+ipcMain.handle('karaoke-exclusive-audio-get', firstParty('karaoke-exclusive-audio-get', () => (
+    process.platform === 'win32' && store.get('KARAOKE_EXCLUSIVE_AUDIO') === true
+)));
+ipcMain.handle('karaoke-exclusive-audio-set', firstParty('karaoke-exclusive-audio-set', (_event, on) => {
+    if (process.platform !== 'win32') return false;
+    store.set('KARAOKE_EXCLUSIVE_AUDIO', Boolean(on));
+    return true;
+}));
 
 // The 后台节流 switch as the main window sees it: in force (on, not standing down), and the window
 // minimised or hidden while it is.
@@ -7981,6 +8069,60 @@ ipcMain.handle('remote-control-send-command', (event, command) => {
   return true;
 });
 
+// K 歌作品：渲染层只交 id / 字节 / 元数据，路径固定在本机 userData，不接受调用方给的路径。
+ipcMain.handle('karaoke-save-take', firstParty('karaoke-save-take', async (event, payload) => {
+  const id = typeof payload?.id === 'string' && /^[\w-]{1,64}$/.test(payload.id) ? payload.id : null;
+  const bytes = payload?.wav;
+  if (!id || !(bytes instanceof ArrayBuffer) || bytes.byteLength === 0) throw new Error('Invalid karaoke take');
+  const dir = path.join(app.getPath('userData'), 'karaoke', 'takes', id);
+  await fs.promises.mkdir(dir, { recursive: true });
+  const wav = Buffer.from(bytes);
+  await fs.promises.writeFile(path.join(dir, 'mix.wav'), wav);
+  await fs.promises.writeFile(path.join(dir, 'take.json'), JSON.stringify(payload.meta ?? {}, null, 2));
+  console.info('[Karaoke] take saved', id, wav.length);
+  return { filePath: path.join(dir, 'mix.wav') };
+}));
+
+// K 歌多格式导出：同样只认 id + 字节 + 格式，路径由主进程拼在 take 目录里。
+ipcMain.handle('karaoke-export-take', firstParty('karaoke-export-take', async (event, payload) => {
+  const id = typeof payload?.id === 'string' && /^[\w-]{1,64}$/.test(payload.id) ? payload.id : null;
+  const bytes = payload?.wav;
+  const format = typeof payload?.format === 'string' ? payload.format : '';
+  if (!id || !(bytes instanceof ArrayBuffer) || bytes.byteLength === 0) throw new Error('Invalid karaoke take');
+  return exportTakeAudio({ app, id, wav: bytes, format, vocal: payload?.vocal === true });
+}));
+
+// 「我的作品」：只读列表与删除，都在固定目录里按 id 拼路径。
+ipcMain.handle('karaoke-list-takes', firstParty('karaoke-list-takes', async () => listKaraokeTakes({ app })));
+ipcMain.handle('karaoke-delete-take', firstParty('karaoke-delete-take', async (event, payload) => (
+  deleteKaraokeTake({ app, id: typeof payload === 'string' ? payload : payload?.id })
+)));
+ipcMain.handle('karaoke-read-take', firstParty('karaoke-read-take', async (event, id) => (
+  readKaraokeTakeWav({ app, id: typeof id === 'string' ? id : id?.id })
+)));
+
+// 「视频背景」：搜索、取流、缓存与登录。播放地址一律是主进程本地代理的 127.0.0.1 地址，
+// renderer 拿不到上游直链，也不需要能带各家防盗链头。音乐平台音源在渲染层取到直链后交 register-remote
+// 注册给同一个代理。通道逐个注册，D605 的扫描认得出来。
+const videoBackground = createVideoBackground({
+  app,
+  safeStorage,
+  log: (...args) => console.warn(...args),
+});
+ipcMain.handle('video-background-resolve', firstParty('video-background-resolve', videoBackground.handlers['video-background-resolve']));
+ipcMain.handle('video-background-search', firstParty('video-background-search', videoBackground.handlers['video-background-search']));
+ipcMain.handle('video-background-register-remote', firstParty('video-background-register-remote', videoBackground.handlers['video-background-register-remote']));
+ipcMain.handle('video-background-account', firstParty('video-background-account', videoBackground.handlers['video-background-account']));
+ipcMain.handle('video-background-cache-stats', firstParty('video-background-cache-stats', videoBackground.handlers['video-background-cache-stats']));
+ipcMain.handle('video-background-cache-clear', firstParty('video-background-cache-clear', videoBackground.handlers['video-background-cache-clear']));
+ipcMain.handle('video-background-cache-remove', firstParty('video-background-cache-remove', videoBackground.handlers['video-background-cache-remove']));
+ipcMain.handle('video-background-cache-video', firstParty('video-background-cache-video', videoBackground.handlers['video-background-cache-video']));
+ipcMain.handle('video-background-save-cookie', firstParty('video-background-save-cookie', videoBackground.handlers['video-background-save-cookie']));
+ipcMain.handle('video-background-qr', firstParty('video-background-qr', videoBackground.handlers['video-background-qr']));
+ipcMain.handle('video-background-qr-poll', firstParty('video-background-qr-poll', videoBackground.handlers['video-background-qr-poll']));
+ipcMain.handle('video-background-logout', firstParty('video-background-logout', videoBackground.handlers['video-background-logout']));
+app.on('will-quit', () => videoBackground.dispose());
+
 ipcMain.handle('video-export-choose-path', async (event, defaultName, extension, displayName) => {
   if (!isTrustedMainWindowContents(event.sender)) {
     throw new Error('Untrusted renderer attempted to choose a video export path.');
@@ -8112,6 +8254,22 @@ ipcMain.handle('video-export-abort-file', (event, sessionId) => {
   assertTrustedVideoExportWriter(event);
   return videoExportFileWriter.abort(sessionId);
 });
+
+// 歌曲下载：字节流全程在主进程，渲染层只发命令、收进度。断点续传靠 .part + Range。
+const songDownloadManager = createSongDownloadManager({
+  ipcMain,
+  dialog,
+  app,
+  net: electronNet,
+  isTrusted: (event) => isTrustedMainWindowContents(event.sender),
+  send: (channel, payload) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload); },
+});
+
+// 本地乐库去重：下载入库的歌（绝对路径）移到回收站；导入歌仍走渲染层目录句柄。
+ipcMain.handle('trash-local-audio-file', firstParty('trash-local-audio-file', async (event, filePath) => {
+  if (!isTrustedMainWindowContents(event.sender)) throw new Error('untrusted');
+  return trashLocalAudioFile(shell, filePath);
+}));
 
 registerAlphaExportIpc({
   ipcMain,

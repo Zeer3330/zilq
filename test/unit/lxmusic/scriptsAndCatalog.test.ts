@@ -7,7 +7,7 @@ import type { LxImportError, LxScriptRecord } from '../../../sources/lxmusic/mai
 import {
     CatalogError, collectionIdOf, createCatalog, normalizeCover, normalizeKuwoCover, parseCollectionId, parseLooseJson, parseSongId, songIdOf,
 } from '../../../sources/lxmusic/main/catalog';
-import { buildMusicInfo, pickLxQuality } from '../../../sources/lxmusic/main/musicInfo';
+import { buildMusicInfo, highestLxQuality, pickBestLxQuality, pickLxQuality, pickStrictLxQuality } from '../../../sources/lxmusic/main/musicInfo';
 
 // test/unit/lxmusic/scriptsAndCatalog.test.ts
 // 洛雪音源不联网的两块：脚本的静态处理与脚本库（scripts.ts），曲库的 id、归一化与各家的请求地址（catalog.ts，
@@ -100,43 +100,65 @@ const memoryStorage = () => {
     };
 };
 const record = (id: string, sources: LxScriptRecord['sources']): LxScriptRecord => (
-    { id, info: { name: `script ${id}` }, sources, importedAt: 1, fileName: `${id}.js` }
+    { id, info: { name: `script ${id}` }, sources, importedAt: 1, fileName: `${id}.js`, state: 'enabled' }
 );
 const KW = { actions: ['musicUrl' as const], qualities: ['128k' as const] };
 
 describe('the script library', () => {
     it('starts empty: no script, no platform', async () => {
-        expect(await createScriptLibrary(memoryStorage()).state()).toEqual({ scripts: [], active: null, platform: null, platforms: [] });
+        expect(await createScriptLibrary(memoryStorage()).state()).toEqual({ scripts: [], enabled: [], active: null, platform: null, platforms: [], searchAll: false });
     });
 
-    it('keeps scripts in the mod storage, the last imported one current, and survives a restart', async () => {
+    it('keeps scripts in the mod storage, defaults new ones to enabled, and survives a restart', async () => {
         const storage = memoryStorage();
         const library = createScriptLibrary(storage);
         await library.add(record('a', { kw: KW }), 'code a');
         await library.add(record('b', { tx: KW, wy: KW }), 'code b');
-        expect((await library.state()).active?.id).toBe('b');
-        expect((await library.state()).platform).toBe('tx');
-        expect((await library.state()).platforms).toEqual(['tx', 'wy']);
+        // 多脚本并存：platform / platforms 取所有启用脚本声明平台的并集，active 只是给榜单兼容的第一条。
+        expect((await library.state()).active?.id).toBe('a');
+        expect((await library.state()).platform).toBe('kw');
+        expect((await library.state()).platforms).toEqual(['kw', 'tx', 'wy']);
+        expect((await library.state()).scripts.every(script => script.state === 'enabled')).toBe(true);
         await library.setPlatform('wy');
         const again = createScriptLibrary(storage);
-        expect(await again.state()).toMatchObject({ active: { id: 'b' }, platform: 'wy' });
+        expect(await again.state()).toMatchObject({ active: { id: 'a' }, platform: 'wy' });
         expect(await again.code('a')).toBe('code a');
         expect([...storage.data.keys()].sort()).toEqual(['activeScript', 'platform', 'script:a', 'script:b', 'scripts']);
     });
 
-    it('falls back to a platform the current script serves, and to another script when the current one is removed', async () => {
+    it('honours per-script state: only enabled scripts contribute platforms', async () => {
+        const library = createScriptLibrary(memoryStorage());
+        await library.add(record('a', { kw: KW }), 'code a');
+        await library.add(record('b', { tx: KW }), 'code b');
+        expect((await library.state()).platforms).toEqual(['kw', 'tx']);
+        // b 设为只用于匹配：它的 tx 不再能搜、不再出地址，但仍在 scripts 里给管理页显示。
+        expect(await library.setState('b', 'matching')).toBe(true);
+        const state = await library.state();
+        expect(state.platforms).toEqual(['kw']);
+        expect(state.enabled.map(record => record.id)).toEqual(['a']);
+        expect(state.scripts.find(record => record.id === 'b')?.state).toBe('matching');
+        // 停掉全部：没有任何启用脚本，platform 落空。
+        await library.setState('a', 'disabled');
+        expect((await library.state()).platforms).toEqual([]);
+        expect((await library.state()).platform).toBeNull();
+        // 恢复：旧的 enabled 之外，state 缺省按 enabled 读（旧数据兼容）。
+        expect(await library.setState('b', 'enabled')).toBe(true);
+        expect((await library.state()).platform).toBe('tx');
+    });
+
+    it('falls back to another script when the current one is removed', async () => {
         const library = createScriptLibrary(memoryStorage());
         await library.add(record('a', { kw: KW }), 'code a');
         await library.add(record('b', { tx: KW }), 'code b');
         await library.setPlatform('tx');
         expect(await library.select('a')).toBe(true);
-        expect((await library.state()).platform).toBe('kw');
+        expect((await library.state()).platforms).toEqual(['kw', 'tx']);
         expect(await library.select('missing')).toBe(false);
         expect(await library.remove('a')).toBe(true);
         expect(await library.state()).toMatchObject({ active: { id: 'b' }, platform: 'tx' });
         expect(await library.code('a')).toBeNull();
         expect(await library.remove('b')).toBe(true);
-        expect(await library.state()).toEqual({ scripts: [], active: null, platform: null, platforms: [] });
+        expect(await library.state()).toEqual({ scripts: [], enabled: [], active: null, platform: null, platforms: [], searchAll: false });
     });
 
     it('holds a limited number of scripts', async () => {
@@ -152,6 +174,37 @@ describe('what a script is handed', () => {
         expect(pickLxQuality('flac24bit', ['128k', '320k'])).toBe('320k');
         expect(pickLxQuality('128k', ['320k', 'flac'])).toBe('320k');
         expect(pickLxQuality('320k', [])).toBeNull();
+    });
+
+    it('prefers the highest really-available quality when the wanted one is out of reach', () => {
+        // 可用档来自探测补齐：要的档能用就尊重用户选档。
+        expect(pickBestLxQuality('320k', ['320k', 'flac', 'flac24bit'])).toBe('320k');
+        expect(pickBestLxQuality('320k', ['128k', '320k'])).toBe('320k');
+        // 要的档不可用：先升档，更高的里面挑最高，而不是先降档。
+        expect(pickBestLxQuality('320k', ['flac', 'flac24bit'])).toBe('flac24bit');
+        expect(pickBestLxQuality('128k', ['320k', 'flac'])).toBe('flac');
+        // 没有更高的：降档也挑最高的那档。
+        expect(pickBestLxQuality('flac24bit', ['128k', '320k'])).toBe('320k');
+        expect(pickBestLxQuality('flac24bit', [])).toBeNull();
+    });
+
+    it('strictly keeps the chosen quality and only steps down, never up', () => {
+        // 选的档能用就用，跟有没有更高的无关——不再偷偷把标准档升成无损。
+        expect(pickStrictLxQuality('128k', ['128k', '320k', 'flac', 'flac24bit'])).toBe('128k');
+        expect(pickStrictLxQuality('320k', ['320k', 'flac'])).toBe('320k');
+        // 选的档不可用：只往低档退，挑最接近的一档；绝不往高档走。
+        expect(pickStrictLxQuality('320k', ['128k'])).toBe('128k');
+        expect(pickStrictLxQuality('flac', ['128k', '320k'])).toBe('320k');
+        expect(pickStrictLxQuality('flac24bit', ['flac'])).toBe('flac');
+        // 没有任何更低的档可用时放弃这家脚本，让别的脚本有机会。
+        expect(pickStrictLxQuality('128k', ['320k', 'flac'])).toBeNull();
+        expect(pickStrictLxQuality('flac24bit', [])).toBeNull();
+    });
+
+    it('finds the highest of a set of qualities', () => {
+        expect(highestLxQuality([])).toBeNull();
+        expect(highestLxQuality(['128k', 'flac24bit', '320k'])).toBe('flac24bit');
+        expect(highestLxQuality(['128k'])).toBe('128k');
     });
 
     it('builds musicInfo with the fields LX scripts read', () => {
@@ -275,6 +328,37 @@ describe('the catalog of the four platforms', () => {
             album: { id: '', name: '叶惠美', ref: false, coverUrl: 'https://img1.kuwo.cn/star/albumcover/120/85/1/4091887608.jpg' },
             durationMs: 269000, coverUrl: 'https://img1.kuwo.cn/star/albumcover/120/85/1/4091887608.jpg', data: { platform: 'kw', albumId: '1293' },
         });
+    });
+
+    it('searches the platforms at once and interleaves them, a failed platform notwithstanding', async () => {
+        const { catalog, asked } = fakeCatalog({
+            '/api/cloudsearch/pc': { code: 200, result: { songCount: 40, songs: [
+                { id: 1, name: 'wy one', ar: [{ name: 'a' }], al: { id: 1, name: 'al', picUrl: 'http://p1.music.126.net/a.jpg' }, dt: 1000 },
+                { id: 2, name: 'wy two', ar: [{ name: 'a' }], al: { id: 1, name: 'al', picUrl: 'http://p1.music.126.net/a.jpg' }, dt: 1000 },
+            ] } },
+            '/api/v3/search/song': { data: { total: 40, info: [
+                { hash: 'aaaa', filename: 'kg - one', duration: 100, album_id: '1', album_name: 'al' },
+                { hash: 'bbbb', filename: 'kg - two', duration: 100, album_id: '1', album_name: 'al' },
+            ] } },
+            client_search_cp: { data: { song: { totalnum: 40, list: [
+                { songmid: 'txone', songname: 'tx one', singer: [{ name: 'c' }], albummid: 'am1', albumname: 'al', interval: 100 },
+                { songmid: 'txtwo', songname: 'tx two', singer: [{ name: 'c' }], albummid: 'am1', albumname: 'al', interval: 100 },
+            ] } } },
+            'search.kuwo.cn/r.s': "{'TOTAL':'40','abslist':[{'MUSICRID':'MUSIC_1','SONGNAME':'kw one','ARTIST':'d','ALBUM':'al','DURATION':'100'},{'MUSICRID':'MUSIC_2','SONGNAME':'kw two','ARTIST':'d','ALBUM':'al','DURATION':'100'}]}",
+        });
+        const page = await catalog.searchSongsAll(['wy', 'kg', 'tx', 'kw'], 'x', 2, 0);
+        expect(page.items.map(song => song.id.split(':')[0])).toEqual(['wy', 'kg', 'tx', 'kw', 'wy', 'kg', 'tx', 'kw']);
+        expect(page.total).toBe(160);
+        expect(page.hasMore).toBe(true);
+        expect(asked).toHaveLength(4);
+
+        // 一家连不上：整页不失败，其它家的结果照给。
+        const partial = fakeCatalog({
+            '/api/cloudsearch/pc': { code: 200, result: { songCount: 1, songs: [{ id: 1, name: 'wy one', ar: [{ name: 'a' }], al: { id: 1, name: 'al' }, dt: 1000 }] } },
+            '/api/v3/search/song': { data: { total: 1, info: [{ hash: 'aaaa', filename: 'kg - one', duration: 100 }] } },
+        });
+        const fallback = await partial.catalog.searchSongsAll(['wy', 'kg', 'tx'], 'x', 1, 0);
+        expect(fallback.items.map(song => song.id.split(':')[0])).toEqual(['wy', 'kg']);
     });
 
     it('lists playlists, charts and their songs, sliced locally where a platform answers the whole list', async () => {

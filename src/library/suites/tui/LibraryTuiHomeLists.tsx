@@ -179,6 +179,7 @@ export const LibraryTuiLocalList: React.FC<LibraryTuiListCommonProps & {
     const { t } = useTranslation();
     const playlistFileInputRef = useRef<HTMLInputElement>(null);
     const directoryTrees = useLocalDirectoryTrees(treesResource, localSongs);
+    // 「歌单」那一行与 Folia 页同一份数据（聚合歌单的摘要）。
     const local = useLibraryHomeLocal({ localSongs, catalog, activeRow });
     const { snapshot: actionState, importBusy } = useLibraryHomeActions(homeActions);
     const batchConfig = useLocalHomeBatchConfig({
@@ -211,7 +212,6 @@ export const LibraryTuiLocalList: React.FC<LibraryTuiListCommonProps & {
             isLoading: false,
             actions: localActions.map(action => ({ id: action.id, label: t(action.labelKey), disabled: action.disabled })),
             batchSelectionType: batchConfig ? batchConfig.selectionType : null,
-            ...(activeSection.key === 'folders' ? { directoryTrees: directoryTrees.trees } : {}),
         }),
         setSection: id => {
             const section = local.sections.find(candidate => candidate.key === id);
@@ -279,7 +279,6 @@ export const LibraryTuiLocalList: React.FC<LibraryTuiListCommonProps & {
                 isLoading={false}
                 emptyMessage={activeSection.emptyMessage}
                 batchConfig={batchConfig}
-                directoryTrees={activeSection.key === 'folders' ? directoryTrees.trees : undefined}
                 onOpen={card => homeActions.openLocalGroup(card.raw as LocalLibraryGroup, onOpenGridView)}
             />
         </>

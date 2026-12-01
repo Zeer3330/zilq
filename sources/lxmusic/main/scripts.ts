@@ -11,13 +11,14 @@ export type LxPlatform = typeof LX_PLATFORMS[number];
 /** 洛雪的音质档，从低到高。 */
 export const LX_QUALITIES = ['128k', '320k', 'flac', 'flac24bit'] as const;
 export type LxQuality = typeof LX_QUALITIES[number];
-const LX_ACTIONS = ['musicUrl', 'lyric', 'pic'] as const;
+// `search` 也在其中：脚本在 inited 里自己声明它，管理页据此列出「可搜索」，探测时实调它。
+const LX_ACTIONS = ['musicUrl', 'lyric', 'pic', 'search'] as const;
 export type LxAction = typeof LX_ACTIONS[number];
 
 /** 单个脚本的大小上限（UTF-8 字节）。 */
 export const MAX_SCRIPT_BYTES = 2 * 1024 * 1024;
 /** 脚本库里最多存几个。 */
-export const MAX_SCRIPTS = 16;
+export const MAX_SCRIPTS = 32;
 
 export const isLxPlatform = (value: unknown): value is LxPlatform => (LX_PLATFORMS as readonly unknown[]).includes(value);
 
@@ -28,6 +29,16 @@ export interface LxPlatformSupport {
 }
 export type LxDeclaredSources = Partial<Record<LxPlatform, LxPlatformSupport>>;
 
+/**
+ * 一个脚本怎么用。与宿主的音源三态同名同义：
+ * - enabled：搜索、按 id 取对应歌曲、出地址、歌词都参与；
+ * - matching：只参与「按 id 取对应歌曲」（给换源当 id 级载体），不出地址、不搜索、不取歌词；
+ * - disabled：完全不参与。
+ */
+export type LxScriptState = 'enabled' | 'matching' | 'disabled';
+export const LX_SCRIPT_STATES: readonly LxScriptState[] = ['enabled', 'matching', 'disabled'];
+export const isLxScriptState = (value: unknown): value is LxScriptState => (LX_SCRIPT_STATES as readonly unknown[]).includes(value);
+
 /** 脚本库里的一条（不含脚本原文）。 */
 export interface LxScriptRecord {
     id: string;
@@ -36,6 +47,8 @@ export interface LxScriptRecord {
     importedAt: number;
     /** 导入时的文件名，只是给人看的。 */
     fileName: string;
+    /** 怎么用这个脚本；旧记录没有这个字段，读的时候当 enabled。 */
+    state: LxScriptState;
 }
 
 /** 导入失败的原因，client 按它给出本地化的提示。 */
@@ -127,6 +140,8 @@ export interface ScriptStorage {
 const INDEX_KEY = 'scripts';
 const ACTIVE_KEY = 'activeScript';
 const PLATFORM_KEY = 'platform';
+/** 搜索是否四家一起（true，缺省）还是只搜 `platform` 那一家。 */
+const SEARCH_ALL_KEY = 'searchAll';
 const codeKey = (id: string) => `script:${id}`;
 
 const isRecord = (value: unknown): value is LxScriptRecord => (
@@ -135,34 +150,51 @@ const isRecord = (value: unknown): value is LxScriptRecord => (
     && typeof (value as LxScriptRecord).info?.name === 'string'
 );
 
+/** 读清单时把旧记录缺的 state 补成 enabled（发布过的数据不能改名，只能补默认值）。 */
+const withState = (record: LxScriptRecord): LxScriptRecord => ({
+    ...record,
+    state: isLxScriptState(record.state) ? record.state : 'enabled',
+});
+
 /** 脚本库：清单、原文、当前用哪个、搜哪家平台。都在模组自己的 storage 里。 */
 export const createScriptLibrary = (storage: ScriptStorage) => {
-    let cache: { records: LxScriptRecord[]; activeId: string | null; platform: LxPlatform | null } | null = null;
+    let cache: { records: LxScriptRecord[]; activeId: string | null; platform: LxPlatform | null; searchAll: boolean } | null = null;
 
     const read = async () => {
         if (cache) return cache;
-        const [index, activeId, platform] = await Promise.all([storage.get(INDEX_KEY), storage.get(ACTIVE_KEY), storage.get(PLATFORM_KEY)]);
+        const [index, activeId, platform, searchAll] = await Promise.all([
+            storage.get(INDEX_KEY), storage.get(ACTIVE_KEY), storage.get(PLATFORM_KEY), storage.get(SEARCH_ALL_KEY),
+        ]);
         const records = (Array.isArray(index) ? index.filter(isRecord) : [])
-            .map(record => ({ ...record, sources: sanitizeDeclaredSources(record.sources) }));
+            .map(record => withState({ ...record, sources: sanitizeDeclaredSources(record.sources) }));
         cache = {
             records,
             activeId: records.some(record => record.id === activeId) ? activeId as string : records[0]?.id ?? null,
             platform: isLxPlatform(platform) ? platform : null,
+            // 没存过就是四家一起搜：这是这个模组的默认。
+            searchAll: searchAll !== false,
         };
         return cache;
     };
 
     return {
-        /** 清单、当前的脚本和当前的搜索平台（脚本不支持存着的那家时落到它支持的第一家）。 */
+        /**
+         * 清单与各家平台。多脚本并存后，能用的平台取所有「启用」脚本的并集：一家平台只要有一个启用的脚本
+         * 声明了它就能搜能用；「只用于匹配」的脚本不出地址也不搜，但仍被列在 scripts 里给管理页显示。
+         * `active`/`activeId` 保留给榜单和兼容：取第一个启用的脚本，没有就原来的选择。
+         */
         async state() {
-            const { records, activeId, platform } = await read();
-            const active = records.find(record => record.id === activeId) ?? null;
-            const supported = active ? LX_PLATFORMS.filter(key => active.sources[key]) : [];
+            const { records, activeId, platform, searchAll } = await read();
+            const enabled = records.filter(record => record.state === 'enabled');
+            const active = enabled[0] ?? records.find(record => record.id === activeId) ?? null;
+            const supported = LX_PLATFORMS.filter(key => enabled.some(record => record.sources[key]));
             return {
                 scripts: records,
+                enabled,
                 active,
                 platform: platform && supported.includes(platform) ? platform : supported[0] ?? null,
                 platforms: supported,
+                searchAll: searchAll && supported.length > 1,
             };
         },
         async code(id: string): Promise<string | null> {
@@ -174,16 +206,42 @@ export const createScriptLibrary = (storage: ScriptStorage) => {
             const state = await read();
             if (state.records.length >= MAX_SCRIPTS) throw new LxImportError('too-many');
             await storage.set(codeKey(record.id), code);
-            state.records = [...state.records, record];
+            // 规范化后入库：调用方给的旧记录可能没 state / 声明没过滤，缓存和落盘都以规范后的为准。
+            const normalized = withState({ ...record, sources: sanitizeDeclaredSources(record.sources) });
+            state.records = [...state.records, normalized];
             state.activeId = record.id;
             await storage.set(INDEX_KEY, state.records);
             await storage.set(ACTIVE_KEY, record.id);
+        },
+        /** 按名称更新已有脚本：保留 id 与三态，换掉原文、头部信息和声明能力。 */
+        async replace(record: LxScriptRecord, code: string): Promise<boolean> {
+            const state = await read();
+            const index = state.records.findIndex(item => item.id === record.id);
+            if (index < 0) return false;
+            await storage.set(codeKey(record.id), code);
+            const normalized = withState({ ...record, state: state.records[index].state, sources: sanitizeDeclaredSources(record.sources) });
+            const records = [...state.records];
+            records[index] = normalized;
+            state.records = records;
+            await storage.set(INDEX_KEY, records);
+            return true;
         },
         async select(id: string): Promise<boolean> {
             const state = await read();
             if (!state.records.some(record => record.id === id)) return false;
             state.activeId = id;
             await storage.set(ACTIVE_KEY, id);
+            return true;
+        },
+        /** 改一个脚本的用法（启用 / 只用于匹配 / 停用）。状态就写在清单这一条上。 */
+        async setState(id: string, next: LxScriptState): Promise<boolean> {
+            const state = await read();
+            const index = state.records.findIndex(record => record.id === id);
+            if (index < 0) return false;
+            const records = [...state.records];
+            records[index] = { ...records[index], state: next };
+            state.records = records;
+            await storage.set(INDEX_KEY, records);
             return true;
         },
         async remove(id: string): Promise<boolean> {
@@ -201,6 +259,12 @@ export const createScriptLibrary = (storage: ScriptStorage) => {
             const state = await read();
             state.platform = platform;
             await storage.set(PLATFORM_KEY, platform);
+        },
+        /** 四家一起搜，或只搜当前那一家。 */
+        async setSearchAll(all: boolean) {
+            const state = await read();
+            state.searchAll = all;
+            await storage.set(SEARCH_ALL_KEY, all);
         },
     };
 };

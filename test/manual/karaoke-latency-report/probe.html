@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8" /><title>karaoke latency loopback</title></head>
+<body>
+<pre id="out">running…</pre>
+<script type="module">
+// test/manual/karaoke-latency-report/probe.html
+// 输出侧延迟实测页：经系统环回（WASAPI loopback）采集真实播放出去的声音，与参考脉冲串做互相关。
+// 用应用自己的 estimateOffsetMs，避免测量口径和应用校准口径不一致。
+// 由 loopback-main.cjs 在隔离的 Electron 实例里加载；只有 runLoop() 时才播 1.3 秒脉冲。
+
+const render = (payload) => {
+    document.getElementById('out').textContent = JSON.stringify(payload, null, 2);
+    return payload;
+};
+
+/** 一次测量：`hint` 决定走哪一档延迟（interactive = 应用耳返那一档）。 */
+async function runOnce(hint) {
+    const rate = 48000;
+    // 系统环回：视频轨只为拿到这条流，立刻停掉。
+    const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+    const audioTracks = stream.getAudioTracks();
+    if (!audioTracks.length) {
+        stream.getTracks().forEach(track => track.stop());
+        throw new Error('loopback stream has no audio track');
+    }
+    stream.getVideoTracks().forEach(track => track.stop());
+
+    const ctx = new AudioContext({ latencyHint: hint, sampleRate: rate });
+    await ctx.resume();
+    const facts = {
+        hint,
+        sampleRate: ctx.sampleRate,
+        baseLatency: ctx.baseLatency,
+        outputLatency: ctx.outputLatency ?? null,
+    };
+
+    const source = ctx.createMediaStreamSource(new MediaStream([audioTracks[0]]));
+    const sink = ctx.createGain();
+    sink.gain.value = 0;
+    sink.connect(ctx.destination);
+    source.connect(sink);
+
+    const reference = makeClickTrain(rate, 6, 0.25);
+    const seconds = reference.length / rate + 0.7;
+    const recorder = ctx.createScriptProcessor(4096, 1, 1);
+    const chunks = [];
+    let frames = 0;
+    const total = Math.ceil(seconds * rate);
+    recorder.onaudioprocess = (event) => {
+        if (frames >= total) return;
+        const copy = new Float32Array(event.inputBuffer.getChannelData(0));
+        chunks.push(copy);
+        frames += copy.length;
+    };
+    source.connect(recorder);
+    recorder.connect(sink);
+
+    const buffer = ctx.createBuffer(1, reference.length, rate);
+    buffer.copyToChannel(reference, 0);
+    const player = ctx.createBufferSource();
+    player.buffer = buffer;
+    player.connect(ctx.destination);
+    player.start();
+    // 先等半秒再开播不许：环回采集从 start 之前就开始（recorder 已接上），参考串在 0 时刻播放。
+    await new Promise(resolve => setTimeout(resolve, Math.round(seconds * 1000)));
+    player.stop();
+
+    source.disconnect();
+    recorder.disconnect();
+    sink.disconnect();
+
+    const recorded = new Float32Array(frames);
+    let at = 0;
+    for (const chunk of chunks) { recorded.set(chunk, at); at += chunk.length; }
+    let peak = 0;
+    for (let i = 0; i < recorded.length; i += 1) peak = Math.max(peak, Math.abs(recorded[i]));
+    const offsetMs = estimateOffsetMs(recorded, reference, rate);
+    stream.getTracks().forEach(track => track.stop());
+    await ctx.close();
+    return { ...facts, offsetMs, recordedPeak: peak, recordedSeconds: recorded.length / rate };
+}
+
+window.runLoop = async (runs = 3) => {
+    const out = { runs: [] };
+    for (let i = 0; i < runs; i += 1) {
+        try { out.runs.push(await runOnce('interactive')); }
+        catch (error) { out.runs.push({ error: String(error && error.message || error) }); break; }
+    }
+    try { out.playback = await runOnce('playback'); }
+    catch (error) { out.playbackError = String(error && error.message || error); }
+    return render(out);
+};
+render({ ready: true });
+</script>
+</body>
+</html>

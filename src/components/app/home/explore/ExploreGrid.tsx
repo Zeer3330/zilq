@@ -1,12 +1,14 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Heart, ListEnd, ListPlus, Play } from 'lucide-react';
+import { Download, Heart, ListEnd, ListPlus, Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { SongResult } from '../../../../types';
 import type { OmniExploreItem } from '../../../../types/onlineMusic';
 import { useUnifiedSongLike } from '../../../../hooks/useUnifiedSongLike';
 import { pressUnifiedSongLike } from '../../../../services/songLike/unifiedSongLike';
 import { canOpenPlaylistPickerFor, openAddSongsToPlaylist } from '../../../../stores/useAddToPlaylistStore';
+import { useSongDownloadStore } from '../../../../stores/useSongDownloadStore';
+import { canDownloadSong } from '../../../../utils/songDownloadAvailability';
 import { FOCUS_RING, Picture, formatPlays, type BodyProps } from './ExploreParts';
 import { faceOf } from './exploreFace';
 
@@ -85,6 +87,7 @@ const EntryRow: React.FC<{
 }> = ({ line, index, size, song, onPlay, onEnqueue }) => {
     const { t } = useTranslation();
     const liked = useUnifiedSongLike(song);
+    const openDownload = useSongDownloadStore(state => state.openDialog);
     if (!song || !onPlay) {
         return (
             <span className={`flex min-w-0 items-center gap-2 ${size.line}`}>
@@ -105,16 +108,19 @@ const EntryRow: React.FC<{
                 type="button"
                 onClick={(event) => { event.stopPropagation(); onPlay(); }}
                 title={t('player.play')}
-                className="flex min-w-0 flex-1 items-center gap-2 pr-[4.75rem] text-left"
+                className="flex min-w-0 flex-1 items-center gap-2 text-left"
             >
                 <span className="w-3 shrink-0 text-[color:var(--ex-soft)]">{index + 1}</span>
-                <span className="min-w-0 flex-1">
+                {/* 悬浮时图标压在这一层上面：把文字右端渐隐掉，图标区只看见按钮，
+                    不靠加底色（跟背景不突兀）。渐隐宽度对齐 right-7 那组四颗按钮。 */}
+                <span className={`min-w-0 flex-1 transition-[mask-image] duration-200 group-hover/line:[mask-image:linear-gradient(to_right,black_calc(100%_-_7rem),transparent_calc(100%_-_6.25rem))] group-focus-within/line:[mask-image:linear-gradient(to_right,black_calc(100%_-_7rem),transparent_calc(100%_-_6.25rem))]`}>
                     <span className="block truncate leading-snug">{line.title}</span>
                     {line.artist && <span className="block truncate text-[11px] leading-snug text-[color:var(--ex-soft)]">{line.artist}</span>}
                 </span>
             </button>
-            {/* 指上去才浮出：播放 → 下一首播放 → 加入歌单。红心不在这里，它在最右常驻。 */}
-            <span className="pointer-events-none absolute right-7 top-1/2 flex -translate-y-1/2 items-center gap-0.5 opacity-0 transition-opacity group-hover/line:pointer-events-auto group-hover/line:opacity-100 group-focus-within/line:pointer-events-auto group-focus-within/line:opacity-100">
+            {/* 指上去才浮出：播放 → 下一首播放 → 加入歌单 → 下载。红心不在这里，它在最右常驻。
+                歌名一行平时占满整行；按钮组透明、压在歌名上面（z-10），文字右端同步渐隐。 */}
+            <span className="pointer-events-none absolute right-7 top-1/2 z-10 flex -translate-y-1/2 items-center gap-0.5 opacity-0 transition-opacity group-hover/line:pointer-events-auto group-hover/line:opacity-100 group-focus-within/line:pointer-events-auto group-focus-within/line:opacity-100">
                 <button
                     type="button"
                     onClick={(event) => { event.stopPropagation(); onPlay(); }}
@@ -146,6 +152,18 @@ const EntryRow: React.FC<{
                         <ListPlus size={13} strokeWidth={1.8} />
                     </button>
                 )}
+                {canDownloadSong(song) && (
+                    <button
+                        type="button"
+                        data-explore-action="download"
+                        onClick={(event) => { event.stopPropagation(); openDownload(song); }}
+                        title={t('options.playerControlSlotAction_download')}
+                        aria-label={t('options.playerControlSlotAction_download')}
+                        className={action}
+                    >
+                        <Download size={13} strokeWidth={1.8} />
+                    </button>
+                )}
             </span>
             {/* 常驻红心：只看 Folia 喜爱歌单有没有这首，点和播放器那颗同一套写入。 */}
             <button
@@ -154,7 +172,6 @@ const EntryRow: React.FC<{
                 title={t(liked ? 'player.unlike' : 'player.like')}
                 aria-label={t(liked ? 'player.unlike' : 'player.like')}
                 aria-pressed={liked}
-                style={liked ? { color: 'var(--ex-like)' } : undefined}
                 className={`absolute right-0 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-md transition-colors hover:bg-[var(--ex-tint-strong)] ${FOCUS_RING}`}
             >
                 <Heart size={13} fill={liked ? 'currentColor' : 'none'} />

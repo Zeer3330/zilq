@@ -12,9 +12,11 @@ import { Readable } from 'node:stream';
  * 出口的限制，main 入口照这张表建闸。依据：正常的脚本取一首歌的地址发 1 到 3 个请求（少数带重试的到 5 个），播放器会预取
  * 下一首；连着切十首歌也就三十来个请求、分散在两三个主机上。音频这边，一首歌是播放器的一条流加缓存的一条流，
  * 拖动时再多几个带 Range 的请求。搜歌、榜单、公开接口的歌词不走出口，不在这里算。
- *   - 每秒请求数：一个主机一口气 20 个、之后每秒 2 个；整个模组一口气 40 个、之后每秒 4 个。正常用法碰不到
- *     「之后」那一档；一直按上限发，一小时也就一万四千个，当不了像样的刷量工具。要等超过 10 秒的直接拒绝。
- *   - 同时在途的 lx.request：一个主机 4 个，整个模组 8 个，再多的排队，队里最多 16 个。
+ *   - 每秒请求数：一个主机一口气 40 个、之后每秒 4 个；整个模组一口气 80 个、之后每秒 8 个。多脚本并发探测时
+ *     一轮能有几十个请求，桶给够才不会在闸上空等；一直按上限发，一小时也就两万八千个，当不了像样的刷量工具。
+ *     要等超过 10 秒的直接拒绝。
+ *   - 同时在途的 lx.request：一个主机 8 个，整个模组 16 个，再多的排队，队里最多 32 个（探测一轮十条脚本，
+ *     闸太窄会把并发又拉回串行）。
  *   - 同时转发的音频流：8 条（当前这首和预取的下一首各两条，再留一倍的余量）；满了关掉最久没人读的那条。
  *     音频转发有自己的一套每秒请求数的桶（audioRate）：那是播放器发起的，不和脚本的 lx.request 抢额度，也宽得多
  *     （一个主机一口气 60 个、之后每秒 10 个；整个模组一口气 120 个、之后每秒 20 个）。拖动进度条时播放器会连着发
@@ -23,9 +25,9 @@ import { Readable } from 'node:stream';
  *   - 我们在等、上游 30 秒不来数据就断：播放器缓冲着十几秒以上的声音，30 秒足够它察觉并重新取。
  */
 export const LIMITS = {
-    rate: { perHost: { perSecond: 2, burst: 20 }, total: { perSecond: 4, burst: 40 }, maxWaitMs: 10_000 },
+    rate: { perHost: { perSecond: 4, burst: 40 }, total: { perSecond: 8, burst: 80 }, maxWaitMs: 10_000 },
     audioRate: { perHost: { perSecond: 10, burst: 60 }, total: { perSecond: 20, burst: 120 }, maxWaitMs: 10_000 },
-    concurrency: { perHost: 4, total: 8, maxQueue: 16 },
+    concurrency: { perHost: 8, total: 16, maxQueue: 32 },
     maxStreams: 8,
     maxStreamBytes: 4 * 1024 * 1024 * 1024,
     streamIdleMs: 30_000,

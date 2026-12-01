@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ProviderAccountSummary } from '@/types/onlineMusic';
 
 // test/unit/search/searchSources.test.ts
-// 搜索页的来源：当前平台总在最前；其余在线平台只列已登录的和不需要登录的（未配置的不列）；本地有歌才列，
-// Navidrome 配好了才列。
+// 搜索页的来源：本地排最前，接着是当前平台；其余在线平台只列已登录的和不需要登录的（未配置的不列）；
+// 本地有歌才列，Navidrome 配好了才列。
 
 // The hook beside the rule reads the Navidrome switch at import; the rule itself is pure.
 vi.mock('@/services/navidromeService', () => ({ getNavidromeConfig: () => null, isNavidromeEnabled: () => false }));
@@ -33,9 +33,9 @@ const providers = [
 ];
 
 describe('search sources', () => {
-    it('lists the current platform first, then the signed-in and accountless ones, then the library sources that can be searched', () => {
+    it('lists the local library first, then the current platform and the signed-in or accountless ones', () => {
         expect(resolveSearchSources({ providers, activeProviderId: 'netease', hasLocalSongs: true, navidromeReady: true }))
-            .toEqual(['netease', 'kugou', 'folium.mod.source', 'local', 'navidrome']);
+            .toEqual(['local', 'netease', 'kugou', 'folium.mod.source', 'navidrome']);
     });
 
     it('lists the current platform even when nobody is signed in to it', () => {
@@ -57,7 +57,7 @@ describe('search sources', () => {
     it('leaves out a platform that has no search, the current one too', () => {
         const canSearch = (providerId: string) => providerId !== 'folium.mod.source' && providerId !== 'qq';
         expect(resolveSearchSources({ providers, activeProviderId: 'netease', hasLocalSongs: true, navidromeReady: false, canSearch }))
-            .toEqual(['netease', 'kugou', 'local']);
+            .toEqual(['local', 'netease', 'kugou']);
         expect(resolveSearchSources({ providers, activeProviderId: 'qq', hasLocalSongs: false, navidromeReady: false, canSearch }))
             .toEqual(['netease', 'kugou']);
     });

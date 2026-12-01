@@ -48,6 +48,10 @@ type UsePlaybackAudioBridgeParams = {
     getCoverUrl: () => string | null;
     /** Whether an automix blend can be heard now; a mod's equalizer change waits until it cannot. */
     isTransitionAudible?: () => boolean;
+    /** True for a moment after a quality switch hands THIS source to the other deck. */
+    isQualitySwapHandoff?: (src: string) => boolean;
+    /** Which deck the app listens through. Changes on a handover, so per-deck gain is reapplied. */
+    activeDeckId?: string;
 };
 
 /** How often a mod's equalizer change held back for a blend checks whether the blend has ended. */
@@ -72,6 +76,8 @@ export function usePlaybackAudioBridge({
     getTargetPlaybackVolume,
     getCoverUrl,
     isTransitionAudible,
+    isQualitySwapHandoff,
+    activeDeckId,
 }: UsePlaybackAudioBridgeParams) {
     // Read here rather than passed in: all store fields or i18n.
     const { t } = useTranslation();
@@ -158,6 +164,7 @@ export function usePlaybackAudioBridge({
             }
 
             const replayGainLogSignature = JSON.stringify({
+                deck: activeDeckId ?? null,
                 songId: currentSong.id,
                 mode: replayGainMode,
                 raw: calculation.gainDb,
@@ -172,7 +179,10 @@ export function usePlaybackAudioBridge({
         } catch (error) {
             console.warn('[AudioContext] Failed to apply ReplayGain', error);
         }
-    }, [audioContextRef, currentSong, gainNodeRef, getActiveChain, localSongs, replayGainMode]);
+        // A quality switch moves the active deck without changing `currentSong`. The new deck's
+        // own gain chain needs the same track's compensation, so the deck identity is a dependency
+        // and is logged with the figure that was applied to it.
+    }, [activeDeckId, audioContextRef, currentSong, gainNodeRef, getActiveChain, localSongs, replayGainMode]);
 
     const setupAudioAnalyzer = useCallback(() => {
         // The context is the sentinel, not the source node: a deck that failed to connect must
@@ -321,13 +331,18 @@ export function usePlaybackAudioBridge({
             return;
         }
 
-        if (audioSrc && previousAudioSrcRef.current && previousAudioSrcRef.current !== audioSrc) {
+        // A quality switch has already buffered the new address ON the deck `audioRef` now names,
+        // and has crossed the fades over while the old deck kept sounding. Loading here would throw
+        // away exactly the buffer that made the handover seamless. Ordinary song changes still
+        // reload as before - their new src only lands on this element in this very commit.
+        const handedOver = audioSrc ? isQualitySwapHandoff?.(audioSrc) ?? false : false;
+        if (audioSrc && previousAudioSrcRef.current && previousAudioSrcRef.current !== audioSrc && !handedOver) {
             audioElement.pause();
             audioElement.load();
         }
 
         previousAudioSrcRef.current = audioSrc;
-    }, [audioRef, audioSrc]);
+    }, [audioRef, audioSrc, isQualitySwapHandoff]);
 
     useEffect(() => {
         if (audioSrc && audioRef.current) {

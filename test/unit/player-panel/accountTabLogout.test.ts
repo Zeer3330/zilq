@@ -95,8 +95,9 @@ const renderAccountTab = (controller: LibraryAccountController) => {
     root = createRoot(host);
     act(() => root!.render(React.createElement(AccountTab, {
         accountController: controller,
+        currentSong: null,
         audioQuality: 'high',
-        onAudioQualityChange: () => {},
+        onOnlineQualityChange: async () => null,
         onSyncData: () => {},
         isSyncing: false,
         onNavigateHome: () => {},

@@ -27,6 +27,7 @@ import { useAudioSettingsStore } from '../../stores/useAudioSettingsStore';
 import { playbackFade } from '../playbackFade';
 import { getPlaybackRepresentation } from '../playbackRecovery/representationRegistry';
 import { buildNavidromeSourceRevision } from '../playbackRecovery/sourceRevision';
+import { abortQualitySwap, executeQualitySwap } from './qualitySwap';
 
 export type { TransitionDisplay };
 
@@ -98,6 +99,16 @@ const STALL_GRACE_MS = 2_500;
 const STALL_RETRY_MS = 1_000;
 const STALL_ATTEMPTS = 10;
 
+/** A quality switch's temporary hold on both decks. See `runQualitySwap`. */
+export interface QualitySwapSlot {
+    /** The target quality's source, rendered on the idle deck while it buffers. */
+    src: string;
+    /** The source the outgoing deck was sounding, pinned until the handover commits. */
+    oldSrc: string | null;
+    /** The deck that will take over. */
+    toDeck: AutomixDeckId;
+}
+
 export interface DeckSrcInput {
     deck: AutomixDeckId;
     activeDeck: AutomixDeckId;
@@ -107,6 +118,8 @@ export interface DeckSrcInput {
     tailSrc: string | null;
     /** The next track, given to the idle deck to buffer before anything else moves. */
     warmSrc: string | null;
+    /** A quality switch in progress, which owns both decks until the handover commits. */
+    qualitySwap?: QualitySwapSlot | null;
 }
 
 /**
@@ -126,8 +139,16 @@ export interface DeckSrcInput {
  * deck that is about to play.
  */
 export const resolveDeckSrc = ({
-    deck, activeDeck, audioSrc, tailSrc, warmSrc,
+    deck, activeDeck, audioSrc, tailSrc, warmSrc, qualitySwap,
 }: DeckSrcInput): string | undefined => {
+    // A quality switch pins BOTH decks: the incoming one keeps the target source it is buffering,
+    // and the outgoing one keeps the source it was sounding. Without the second half, the moment
+    // `audioSrc` flips to the new level the outgoing deck would switch to it too and reload under
+    // the still-heard song - the very gap this path exists to remove.
+    if (qualitySwap) {
+        if (deck === qualitySwap.toDeck) return qualitySwap.src;
+        return qualitySwap.oldSrc ?? audioSrc ?? undefined;
+    }
     // Never hand a deck something another deck is already sounding.
     const warm = warmSrc && warmSrc !== tailSrc && warmSrc !== audioSrc ? warmSrc : undefined;
     // The track being faded out, pinned to the deck it started on.
@@ -236,6 +257,29 @@ export function useAutomixDecks({
      * that is playing.
      */
     const [warmSrc, setWarmSrc] = useState<string | null>(null);
+    // A quality switch is a shorter, parallel handover: it borrows the idle deck but never enters
+    // the blend state machine. Both decks are pinned to their own source until the fade completes,
+    // so this is state (to re-render the src attributes) AND a ref (to read the slot synchronously
+    // from `deckSrc` - React batches state updates, and one intermediate commit with the old pin
+    // would reload a deck that is still sounding).
+    const [, setQualitySwapState] = useState<QualitySwapSlot | null>(null);
+    const qualitySwapRef = useRef<QualitySwapSlot | null>(null);
+    /**
+     * Short handover window: the audio bridge must not `load()` the deck that just became active.
+     * A boolean is not enough - the bridge's effect runs after React's commit, so the flag has to
+     * outlive that commit by a little.
+     */
+    const qualitySwapHandoffRef = useRef<{ src: string; until: number } | null>(null);
+    const isQualitySwapHandoff = useCallback((src: string) => {
+        const handoff = qualitySwapHandoffRef.current;
+        return Boolean(handoff && handoff.src === src && Date.now() < handoff.until);
+    }, []);
+    /** Cancels an in-flight swap; called by a second quality click, a song change or an unmount. */
+    const qualitySwapCancelRef = useRef<(() => void) | null>(null);
+    const setQualitySwap = useCallback((slot: QualitySwapSlot | null) => {
+        qualitySwapRef.current = slot;
+        setQualitySwapState(slot);
+    }, []);
     // State rather than a ref on purpose: lifting the hold has to re-run the audio bridge's
     // autoplay effect, and only a render does that.
     const [autoplayHeld, setAutoplayHeld] = useState(false);
@@ -458,7 +502,11 @@ export function useAutomixDecks({
     const registerDeckB = useCallback((element: HTMLAudioElement | null) => bindDeck('B', element), [bindDeck]);
 
     const deckSrc = useCallback(
-        (deck: AutomixDeckId) => resolveDeckSrc({ deck, activeDeck, audioSrc, tailSrc, warmSrc }),
+        (deck: AutomixDeckId) => resolveDeckSrc({
+            deck, activeDeck, audioSrc, tailSrc, warmSrc, qualitySwap: qualitySwapRef.current,
+        }),
+        // `qualitySwap` is read from the ref for synchronicity; its own state update re-renders
+        // this hook, which is enough to recompute the decks without listing it as a dependency.
         [activeDeck, audioSrc, tailSrc, warmSrc],
     );
 
@@ -518,6 +566,84 @@ export function useAutomixDecks({
         [session],
     );
 
+    /**
+     * Abandons an in-flight quality swap without changing the app's committed source. Used when a
+     * second quality is clicked, a song change lands, or the hook unmounts. The fade is put back
+     * into a defined state first: a deck left at zero gain is silent playback the user cannot fix.
+     */
+    const cancelQualitySwap = useCallback(() => {
+        const cancel = qualitySwapCancelRef.current;
+        qualitySwapCancelRef.current = null;
+        cancel?.();
+        const slot = qualitySwapRef.current;
+        if (!slot) return;
+        const context = audioContextRef.current;
+        const fromDeck: AutomixDeckId = slot.toDeck === 'A' ? 'B' : 'A';
+        const fromChain = chainsRef.current[fromDeck];
+        const toChain = chainsRef.current[slot.toDeck];
+        const to = elementsRef.current[slot.toDeck];
+        if (context && fromChain && toChain && to) abortQualitySwap(context, fromChain, toChain, to);
+        setQualitySwap(null);
+    }, [audioContextRef, setQualitySwap]);
+
+    /**
+     * The seamless quality handover. Returns false when the hardware is not available (no Web
+     * Audio graph, HiFi route, a blend in flight) or when any step fails; the caller then uses the
+     * phase-1 reload path, so a refusal can never leave the song stuck on the old level.
+     */
+    const runQualitySwap = useCallback(async (src: string): Promise<boolean> => {
+        const context = audioContextRef.current;
+        if (!context || session.getPhase() !== 'idle') return false;
+        const active = session.getActiveDeck();
+        const idle: AutomixDeckId = active === 'A' ? 'B' : 'A';
+        // A second click while the first is still fading: cancel it before taking the decks, so
+        // its late promise cannot abort the new one's fades.
+        if (qualitySwapRef.current) cancelQualitySwap();
+        const from = elementsRef.current[active];
+        const to = elementsRef.current[idle];
+        const fromChain = chainsRef.current[active];
+        const toChain = chainsRef.current[idle];
+        if (!from || !to || !fromChain || !toChain) return false;
+        const oldSrc = from.getAttribute('src') ?? usePlaybackStore.getState().audioSrc;
+        if (!oldSrc || oldSrc === src) return false;
+
+        const slot: QualitySwapSlot = { src, oldSrc, toDeck: idle };
+        setQualitySwap(slot);
+        let cancelled = false;
+        const cancel = () => { cancelled = true; };
+        qualitySwapCancelRef.current = cancel;
+
+        const swapped = await executeQualitySwap({
+            context,
+            from,
+            to,
+            fromChain,
+            toChain,
+            src,
+            // `setQualitySwap` above already scheduled the React commit that gives `to` its src.
+            warm: () => { },
+            getPosition: () => from.currentTime,
+            shouldContinue: () => !cancelled && usePlaybackStore.getState().playerState !== PlayerState.PAUSED,
+        });
+        if (qualitySwapCancelRef.current !== cancel) return false;
+        qualitySwapCancelRef.current = null;
+        if (!swapped) {
+            abortQualitySwap(context, fromChain, toChain, to);
+            setQualitySwap(null);
+            return false;
+        }
+
+        // Commit the handover in one synchronous block. The pin still holds during React's commit,
+        // so neither element changes its src string; the audio bridge then sees the new src already
+        // on the deck `audioRef` now points at, and its src-equality guard skips the reload.
+        session.adoptActiveDeck(idle);
+        qualitySwapHandoffRef.current = { src, until: Date.now() + 500 };
+        usePlaybackStore.getState().setAudioSrc(src);
+        setQualitySwap(null);
+        from.pause();
+        return true;
+    }, [audioContextRef, cancelQualitySwap, session, setQualitySwap]);
+
     // Called once from the audio bridge on the first play, so both decks share the mix point, the
     // equaliser and the analyser. One equaliser downstream of the mix keeps CPU flat and, more
     // importantly, stops the tone from stepping in the middle of a blend.
@@ -559,6 +685,10 @@ export function useAutomixDecks({
      */
     const checkTransitionPoint = useCallback((time: number) => {
         if (!currentSong || !audioSrc) return;
+        // A quality switch owns the idle deck for a few hundred milliseconds. Arming a song blend
+        // in that window would repoint the decks under it and fade the new level out with the old
+        // song; the next timeupdate after the handover is soon enough to plan a blend.
+        if (qualitySwapRef.current) return;
         // Never silent: a blend is scheduled backwards from the end of the track, so without a
         // duration this function can only do nothing - and doing nothing is indistinguishable from
         // the planner deciding against a transition. That is exactly how a duration left at zero
@@ -863,10 +993,17 @@ export function useAutomixDecks({
         session.handleSongChanged(currentSong ? getPlaybackSongKey(currentSong) : null);
     }, [currentSong, session]);
 
+    // A song change the swap did not ask for owns the decks now. Without this the pin would keep
+    // both elements on the old sources after `playSong` moved the app to a different song.
+    useEffect(() => {
+        if (qualitySwapRef.current && audioSrc !== qualitySwapRef.current.oldSrc) cancelQualitySwap();
+    }, [audioSrc, cancelQualitySwap]);
+
     useEffect(() => () => {
         if (stallTimerRef.current !== null) window.clearTimeout(stallTimerRef.current);
+        cancelQualitySwap();
         session.dispose();
-    }, [session]);
+    }, [cancelQualitySwap, session]);
 
     return {
         activeDeck,
@@ -886,6 +1023,9 @@ export function useAutomixDecks({
         getDisplayElement,
         connectDecks,
         getActiveChain,
+        runQualitySwap,
+        cancelQualitySwap,
+        isQualitySwapHandoff,
         checkTransitionPoint,
         handleActiveDeckPlaying,
         handleTailEnded,

@@ -1,11 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Play, Plus, NotebookPen } from 'lucide-react';
+import { X, Play, ListEnd, ListPlus, Heart, Download } from 'lucide-react';
 import { List as VirtualList } from 'react-window';
 import { useTranslation } from 'react-i18next';
 import { getSizedCoverUrl } from '../../utils/coverUrl';
 import { getSongArtistLabel, getSongCoverUrl } from '../../services/onlineMusic/songMetadata';
+import type { SongResult } from '../../types';
 import { useSidePanelBottomPx } from '../../hooks/usePlayerBottomBarBottomPx';
+import { useUnifiedSongLike } from '../../hooks/useUnifiedSongLike';
+import { pressUnifiedSongLike } from '../../services/songLike/unifiedSongLike';
+import { SelectionCheckbox } from './SelectionCheckbox';
 
 export interface SidePanelListProps<T> {
     isOpen: boolean;
@@ -21,6 +25,8 @@ export interface SidePanelListProps<T> {
     hideTitle?: boolean;
     headerLeadingActions?: React.ReactNode;
     headerActions?: React.ReactNode;
+    /** 标题下面的一条工具行（筛选、排序、批量），由调用方给。 */
+    toolbar?: React.ReactNode;
 }
 
 const RowComponent = ({ index, style, items, renderItem }: any): React.ReactElement => {
@@ -40,6 +46,7 @@ export function SidePanelList<T>({
     hideTitle = false,
     headerLeadingActions,
     headerActions,
+    toolbar,
 }: SidePanelListProps<T>) {
     const { t } = useTranslation();
     const [listHeight, setListHeight] = useState(400);
@@ -106,7 +113,7 @@ export function SidePanelList<T>({
                     exit={{ opacity: 0, x: 60, scale: 0.95 }}
                     transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
                     data-testid="side-panel-list"
-                    className="absolute right-6 top-24 w-80 max-w-[calc(100vw-3rem)] rounded-3xl z-[80] flex flex-col p-6 shadow-2xl border backdrop-blur-2xl pointer-events-auto theme-glass-panel"
+                    className="absolute right-6 top-24 w-[30rem] max-w-[calc(100vw-3rem)] rounded-3xl z-[80] flex flex-col p-6 shadow-2xl border backdrop-blur-2xl pointer-events-auto theme-glass-panel"
                     style={{
                         bottom: bottomBarBottomPx,
                         boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.2)',
@@ -134,6 +141,10 @@ export function SidePanelList<T>({
                         </div>
                     </div>
 
+                    {toolbar && (
+                        <div className="shrink-0 mb-3" data-side-panel-toolbar>{toolbar}</div>
+                    )}
+
                     {/* List Area */}
                     <div ref={listContainerRef} className="flex-1 overflow-hidden relative rounded-xl">
                         {items.length === 0 ? (
@@ -160,13 +171,19 @@ export function SidePanelList<T>({
 
 // Reusable list item for tracks
 export const TrackListItem = React.memo<{
-    track: any;
+    track: SongResult;
     index: number;
     style: React.CSSProperties;
     onPlay: () => void;
-    onAddToQueue?: () => void;
-    /** 收进速记簿（不动队列）；不给就没有这颗按钮。 */
-    onCollect?: () => void;
+    /** 下一首播放（插到正在播放的那首后面）。 */
+    onPlayNext?: () => void;
+    /** 添加到歌单（应用的歌单选择器）；不给就没有这颗按钮。 */
+    onSaveToPlaylist?: () => void;
+    /** 下载这一首（和探索页歌曲条上的那颗同一个入口）；不给就没有这颗按钮。 */
+    onDownload?: () => void;
+    /** 批量选择：给了就是选择模式，行首换成勾选框，点整行是选中而不是播放。 */
+    isSelected?: boolean;
+    onToggleSelect?: () => void;
     isUnavailable?: boolean;
     isActive?: boolean;
     albumTrackLabel?: string | null;
@@ -174,10 +191,11 @@ export const TrackListItem = React.memo<{
     sourceLabel?: string;
     /** 播不了的原因（音源已停用之类），跟在最后。 */
     unavailableLabel?: string;
-}>(({ track, index, style, onPlay, onAddToQueue, onCollect, isUnavailable, isActive, albumTrackLabel, sourceLabel, unavailableLabel }) => {
+}>(({ track, index, style, onPlay, onPlayNext, onSaveToPlaylist, onDownload, isSelected, onToggleSelect, isUnavailable, isActive, albumTrackLabel, sourceLabel, unavailableLabel }) => {
     const { t } = useTranslation();
     const coverUrl = getSongCoverUrl(track) || '';
     const artistName = getSongArtistLabel(track).split(',')[0]?.trim() || 'Unknown Artist';
+    const liked = useUnifiedSongLike(track);
     
     return (
         <div 
@@ -185,7 +203,7 @@ export const TrackListItem = React.memo<{
             className="px-2 py-1"
         >
             <div 
-                onClick={isUnavailable ? undefined : onPlay}
+                onClick={onToggleSelect ?? (isUnavailable ? undefined : onPlay)}
                 className={`flex items-center gap-3 p-2 rounded-lg transition-colors w-full h-full ${
                     isUnavailable 
                         ? 'opacity-40 cursor-not-allowed' 
@@ -194,6 +212,9 @@ export const TrackListItem = React.memo<{
                             : 'hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer group'
                 }`}
             >
+                {onToggleSelect && (
+                    <SelectionCheckbox checked={Boolean(isSelected)} onChange={onToggleSelect} label={track.name} />
+                )}
                 <div className="relative w-10 h-10 shrink-0 rounded overflow-hidden bg-zinc-200 dark:bg-zinc-800">
                     {coverUrl && (
                         <img 
@@ -222,32 +243,65 @@ export const TrackListItem = React.memo<{
                         {[artistName, sourceLabel, isUnavailable ? unavailableLabel : ''].filter(Boolean).join(' · ')}
                     </div>
                 </div>
-                {!isUnavailable && onCollect && (
+                {!isUnavailable && (
                     <button
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            onCollect();
-                        }}
+                        onClick={(e) => { e.stopPropagation(); onPlay(); }}
                         className="p-2 ml-1 rounded-full hover:bg-black/10 dark:hover:bg-white/10 opacity-0 group-hover:opacity-100 transition-all shrink-0"
-                        title={t('scratchpad.collect')}
-                        aria-label={t('scratchpad.collect')}
-                        data-track-action="collect"
+                        title={t('player.play')}
+                        aria-label={t('player.play')}
+                        data-track-action="play"
                         style={{ color: 'var(--text-secondary)' }}
                     >
-                        <NotebookPen size={15} />
+                        <Play size={15} fill="currentColor" />
                     </button>
                 )}
-                {!isUnavailable && onAddToQueue && (
+                {!isUnavailable && onPlayNext && (
                     <button
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            onAddToQueue();
-                        }}
+                        onClick={(e) => { e.stopPropagation(); onPlayNext(); }}
                         className="p-2 ml-1 rounded-full hover:bg-black/10 dark:hover:bg-white/10 opacity-0 group-hover:opacity-100 transition-all shrink-0"
-                        title={t('navidrome.addToQueue')}
+                        title={t('queue.playNext')}
+                        aria-label={t('queue.playNext')}
+                        data-track-action="play-next"
                         style={{ color: 'var(--text-secondary)' }}
                     >
-                        <Plus size={16} />
+                        <ListEnd size={15} />
+                    </button>
+                )}
+                {!isUnavailable && onSaveToPlaylist && (
+                    <button
+                        onClick={(e) => { e.stopPropagation(); onSaveToPlaylist(); }}
+                        className="p-2 ml-1 rounded-full hover:bg-black/10 dark:hover:bg-white/10 opacity-0 group-hover:opacity-100 transition-all shrink-0"
+                        title={t('playlist.saveToPlaylist')}
+                        aria-label={t('playlist.saveToPlaylist')}
+                        data-track-action="save-to-playlist"
+                        style={{ color: 'var(--text-secondary)' }}
+                    >
+                        <ListPlus size={15} />
+                    </button>
+                )}
+                {!isUnavailable && onDownload && (
+                    <button
+                        onClick={(e) => { e.stopPropagation(); onDownload(); }}
+                        className="p-2 ml-1 rounded-full hover:bg-black/10 dark:hover:bg-white/10 opacity-0 group-hover:opacity-100 transition-all shrink-0"
+                        title={t('options.playerControlSlotAction_download')}
+                        aria-label={t('options.playerControlSlotAction_download')}
+                        data-track-action="download"
+                        style={{ color: 'var(--text-secondary)' }}
+                    >
+                        <Download size={15} />
+                    </button>
+                )}
+                {!isUnavailable && (
+                    <button
+                        onClick={(e) => { e.stopPropagation(); pressUnifiedSongLike(track); }}
+                        className="p-2 ml-1 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-all shrink-0"
+                        title={t(liked ? 'player.unlike' : 'player.like')}
+                        aria-label={t(liked ? 'player.unlike' : 'player.like')}
+                        aria-pressed={liked}
+                        data-track-action="like"
+                        style={{ color: 'var(--text-secondary)' }}
+                    >
+                        <Heart size={15} fill={liked ? 'currentColor' : 'none'} />
                     </button>
                 )}
             </div>

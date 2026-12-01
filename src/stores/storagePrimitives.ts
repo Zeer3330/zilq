@@ -45,6 +45,24 @@ export const getStoredString = (key: string, fallback: string) => {
     return localStorage.getItem(key) || fallback;
 };
 
+/** 存数字。读不出来或不是有限数时用 fallback。 */
+export const getStoredNumber = (key: string, fallback: number) => {
+    if (typeof window === 'undefined') {
+        return fallback;
+    }
+
+    const saved = localStorage.getItem(key);
+    if (saved === null) return fallback;
+    const value = Number(saved);
+    return Number.isFinite(value) ? value : fallback;
+};
+
+export const setStoredNumber = (key: string, value: number) => {
+    if (typeof window !== 'undefined') {
+        localStorage.setItem(key, String(value));
+    }
+};
+
 /** Every stored key that starts with one of `prefixes` (Folium 2.0: a source's own keys, for its "clear data"). */
 export const listStoredKeysStartingWith = (prefixes: readonly string[]): string[] => {
     if (typeof window === 'undefined') {

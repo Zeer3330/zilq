@@ -941,10 +941,7 @@
   color: rgba(var(--remote-ink), 0.96);
 }
 
-.remote-key--small[data-liked='true'],
-.remote-key--small[data-liked='true']:hover:not(:disabled) {
-  color: #ff5d73;
-}
+/* 喜欢态不再着红，和别处一样只靠实心填充表示；沿用按键默认色。 */
 
 /* Around the heart: where the pointer rests to read why it cannot be used. A disabled button
    takes no pointer events of its own, so it lets them through to this wrapper. */

@@ -1081,6 +1081,17 @@ export const neteaseApi = {
         return res;
     },
 
+    // --- MV ---
+    // MV 搜索走老的 `/search`（type 1004，2026-11 实测）：`result.mvs[]`（id、name、cover、playCount、
+    // duration 毫秒、artists[]）、`result.mvCount`。cloudsearch 的 type 表是歌/专辑/歌单那三个，不动它。
+    searchMvs: async (keywords: string, limit = 30, offset = 0) => (
+        fetchWithCreds(`/search?keywords=${encodeURIComponent(keywords)}&type=1004&limit=${limit}&offset=${offset}`)
+    ),
+    // `r` 是画质上限（1080 这样的高度）。渐进 mp4 直链在 `data.url`，`data.expi` 是它管用的秒数。
+    getMvUrl: async (id: number, r = 1080) => (
+        fetchWithCreds(`/mv/url?id=${id}&r=${r}`, {}, 'online')
+    ),
+
     // --- Radio ---
     // `/personal/fm/mode` only exists on newer NeteaseCloudMusicApi builds, and this app talks to
     // whatever instance the user configured. The default mode keeps using the long-standing

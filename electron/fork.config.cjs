@@ -16,20 +16,31 @@
 
 module.exports = {
     /** Windows AppUserModelID。发布前和 package.json 的 build.appId 改成一致。 */
-    appId: 'top.izuna.foliamajor',
+    appId: 'top.zilq.player',
 
     /**
      * 是否检查并下载更新。
      *
-     * 默认 false：这是 fork，检查上游 release 出来的「新版本」是官方 Folia，
-     * 点更新会把官方版装回来、覆盖自定义代码。等自己有发布仓库后再打开，
-     * 并把 updatesRepo 指向自己的仓库。
+     * 打开后只认下面 updatesRepo 里自己的仓库，不再碰上游 release。
      */
-    updatesEnabled: false,
+    updatesEnabled: true,
 
-    /** updatesEnabled 打开后，electron-updater 从哪个 GitHub 仓库取版本。 */
-    updatesRepo: null,
+    /**
+     * electron-updater 从哪取版本和安装包。
+     *
+     * owner/repo 是发布仓库（必须 public）；镜像会拼在 github.com 前面，同时作用于 latest.yml 和
+     * 安装包——国内直连 release 下载常常卡住，但代价是镜像也能改版本信息，介意就把 mirror 留空。
+     * mirror 必须写成 `https://host/`（协议 + 结尾斜杠），写坏会被忽略并退回直连。
+     *
+     * 发布到哪个 tag 由 electron/updateChannels.cjs 里 realeco 通道的 rollingReleaseTag 决定
+     * （当前 `stable`），`npm run publish:stable` 也从那里读，不在这里重复配。
+     */
+    updatesRepo: {
+        owner: 'Zeer3330',
+        repo: 'zilq',
+        mirror: 'https://ghfast.top/',
+    },
 
-    /** 设置里「查看发布页」跳的地址。留空保持上游默认。 */
-    releasesUrl: '',
+    /** 设置里「查看发布页」跳的地址（releases 根路径，tag 由通道自己的 rollingReleaseTag 拼）。 */
+    releasesUrl: 'https://github.com/Zeer3330/zilq/releases',
 };

@@ -1,0 +1,25 @@
+{
+  "context": {
+    "sampleRate": 48000,
+    "baseLatencyMs": 10,
+    "outputLatencyMs": 42
+  },
+  "capture": {
+    "label": "Default - 麦克风 (MCHOSE V9 Turbo+) (3837:600a)",
+    "sampleRate": 48000,
+    "channelCount": 1,
+    "latencyMs": 10
+  },
+  "recording": {
+    "samples": 90112,
+    "seconds": 1.8773333333333333,
+    "rms": 0.00044984305217212394,
+    "firstChunkAtSec": 0.050666666666666665
+  },
+  "echo": {
+    "found": false,
+    "correlation": 0.0008094734638588655,
+    "rawLagMs": 213.5625,
+    "roundTripMs": -36.4375
+  }
+}

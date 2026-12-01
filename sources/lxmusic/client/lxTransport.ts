@@ -4,14 +4,41 @@ import type { FoliumSourceError, FoliumSourceErrorCode, FoliumSourceErrorDetails
 // 洛雪音源到 main 入口的调用（folium.rpc）：main 入口每个调用回 { ok: true, data } 或 { ok: false, code, message }，
 // 这里把失败换成宿主读的错误（folium.sources.error），并记着脚本库的状态（有没有脚本、搜哪家平台）。
 
+/** 一个脚本声明的某家平台能力。 */
+export interface LxPlatformSupport {
+    actions: string[];
+    qualities: string[];
+}
+
 /** main 入口答的脚本库状态。 */
 export interface LxState {
-    scripts: Array<{ id: string; name: string; version: string; author: string; fileName: string; platforms: string[] }>;
+    scripts: Array<{
+        id: string;
+        name: string;
+        version: string;
+        author: string;
+        fileName: string;
+        importedAt: number;
+        /** 启用 / 只用于匹配 / 停用。 */
+        state: 'enabled' | 'matching' | 'disabled';
+        platforms: string[];
+        /** 每家平台声明的 action / 音质。 */
+        sources: Record<string, LxPlatformSupport>;
+    }>;
     activeId: string | null;
-    /** 当前搜的平台键；没有脚本时是 null。 */
+    /** 当前搜的平台键；没有脚本时是 null。榜单也用它。 */
     platform: string | null;
-    /** 当前脚本支持的平台键。 */
+    /** 所有启用脚本声明平台的并集。 */
     platforms: string[];
+    /** 搜索四家一起（默认），还是只搜 `platform` 那一家。 */
+    searchAll: boolean;
+    /** 最近一次真的给出音频地址的脚本与档位（音质页显示用）；没取过地址是 null。 */
+    lastAudio: {
+        scriptId: string;
+        scriptName: string;
+        platform: string;
+        quality: string;
+    } | null;
 }
 
 type RpcResult<T> = { ok: true; data: T } | { ok: false; code: string; message: string };

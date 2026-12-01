@@ -93,6 +93,8 @@ export interface ProviderCapabilities {
      * wherever `playback` is there.
      */
     songDetail?: boolean;
+    /** The provider has music videos: `mv.searchMvs` and `mv.getMvPlayUrl`. */
+    mv?: boolean;
 }
 
 export interface ProviderAvailability {
@@ -391,6 +393,40 @@ export interface OnlineSearchProvider {
      * opens. Left out where the platform has no playlist search.
      */
     searchPlaylists?(query: string, limit: number, offset: number): Promise<ProviderPage<ProviderCollection>>;
+}
+
+/** An MV a provider's `mv.searchMvs` found (Folium 2 `video.mv@1`). */
+export interface ProviderMvItem {
+    /** The MV's id at the provider. */
+    id: string;
+    title: string;
+    /** The singers'/artists' names, in order. */
+    artists: string[];
+    coverUrl?: string;
+    /** Milliseconds. */
+    durationMs?: number;
+    playCount?: number;
+}
+
+/** Where an MV's video plays from (Folium 2 `video.mv@1`). */
+export interface ProviderMvPlayUrl {
+    url: string;
+    /** Headers the address needs (a Referer); the host sends them as it streams. */
+    headers?: Record<string, string>;
+    width?: number;
+    height?: number;
+}
+
+/** The provider's music videos (Folium 2 `video.mv@1`); the capability `mv` says it has them. */
+export interface OnlineMvProvider {
+    /** MVs for `query`, `limit` from `offset`, in the provider's order. */
+    searchMvs(query: string, limit: number, offset: number): Promise<ProviderPage<ProviderMvItem>>;
+    /**
+     * Where the MV `id` plays from; null where it cannot play. `quality` is the height ceiling
+     * (480, 720, 1080, …) the caller asks for; the provider answers with the nearest at or below it,
+     * or the best it has.
+     */
+    getMvPlayUrl(id: string, quality?: number): Promise<ProviderMvPlayUrl | null>;
 }
 
 /** A song of another source as a source is asked for its counterpart of it: ids and public details, nothing else. */
@@ -1251,6 +1287,8 @@ export interface OnlineMusicProvider {
     getSongPageUrl?(song: SongResult): string | null;
     search?: OnlineSearchProvider;
     playback?: OnlinePlaybackProvider;
+    /** Its music videos (capability `mv`); left out where the provider has none. */
+    mv?: OnlineMvProvider;
     /** A player outside this app that sounds this provider's songs (see the capability of the same name). */
     externalPlayback?: OnlineExternalPlaybackProvider;
     /**
@@ -1290,6 +1328,9 @@ export type OmniLyricsResult = ProviderLyricsResult;
 export type OmniPlaybackReport = ProviderPlaybackReport;
 export type OmniChorusRange = ChorusRange;
 export type OmniAlbum = ProviderAlbumSummary;
+/** An MV one provider found (`video.mv@1`), with the provider that found it. */
+export type OmniMvItem = ProviderMvItem & { providerId: OmniProviderId };
+export type OmniMvPlayUrl = ProviderMvPlayUrl;
 export type OmniArtist = ProviderArtistSummary;
 export type OmniUser = ProviderUser;
 export type OmniCollection = ProviderCollection;

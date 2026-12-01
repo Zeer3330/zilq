@@ -453,6 +453,83 @@
     transition: color 200ms ease;
 }
 
+/* 按平台分组的标题行：平台名 + 这一组有几首，右侧一条细线接上。 */
+.search-group-row {
+    display: flex;
+    height: 100%;
+    align-items: center;
+    gap: 10px;
+    padding: 0 14px 0 46px;
+    border-bottom: 1px solid var(--search-hairline);
+    color: var(--search-ink-soft);
+    font: 700 10px/1 ui-monospace, monospace;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.search-group-name { color: var(--search-ink); opacity: 0.72; }
+.search-group-count { flex: none; opacity: 0.45; }
+
+.search-group-row::after {
+    content: '';
+    height: 1px;
+    flex: 1;
+    background: var(--search-hairline);
+}
+
+/* 结果计数行右端的「按平台 / 平铺」开关；::after 是那条填充线，按钮排在它后面。 */
+.search-group-toggle {
+    order: 1;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px;
+    border: 1px solid var(--search-hairline);
+    /* 按钮压在构图色块上：纸色垫底，换背景也不会看不见。 */
+    background: color-mix(in srgb, var(--search-paper) 90%, transparent);
+    color: var(--search-ink-soft);
+    font: 600 10px/1 ui-monospace, monospace;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    transition: color 160ms ease, border-color 160ms ease;
+}
+
+.search-group-toggle:hover { color: var(--search-ink); border-color: currentColor; }
+
+/* 洛雪聚合四家时的平台导航：分组标题上方一排，点一下滚到那家平台。 */
+.search-list-shell { display: flex; flex-direction: column; }
+.search-list-body { flex: 1; min-height: 0; }
+.search-platform-nav {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px 10px 46px;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--search-hairline);
+}
+.search-platform-nav-item {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border: 1px solid var(--search-hairline);
+    background: color-mix(in srgb, var(--search-paper) 90%, transparent);
+    color: var(--search-ink-soft);
+    font: 600 10px/1 ui-monospace, monospace;
+    letter-spacing: 0.1em;
+    transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
+}
+.search-platform-nav-item:hover { color: var(--search-ink); border-color: currentColor; }
+.search-platform-nav-item[data-active] {
+    color: var(--search-accent);
+    border-color: var(--search-accent);
+    background: color-mix(in srgb, var(--search-accent) 12%, transparent);
+}
+.search-platform-nav-count { opacity: 0.5; }
+
 .search-row:hover .search-row-index { color: var(--search-accent); }
 
 .search-row-cover {

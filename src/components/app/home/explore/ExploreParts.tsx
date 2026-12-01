@@ -20,8 +20,6 @@ export const EXPLORE_TOKENS = {
     '--ex-tint-faint': 'color-mix(in srgb, var(--text-primary) 3%, transparent)',
     '--ex-tint': 'color-mix(in srgb, var(--text-primary) 5%, transparent)',
     '--ex-tint-strong': 'color-mix(in srgb, var(--text-primary) 10%, transparent)',
-    // 收藏红心：本站的红，跟着主题明暗走，不依赖 panelTab 局部注入的 --pn-like。
-    '--ex-like': 'color-mix(in srgb, #f2607a 88%, var(--text-primary))',
 } as React.CSSProperties;
 
 // What the tab's headings are set in: the serif the app already ships (index.css) for what is

@@ -1,10 +1,11 @@
 import React from 'react';
-import { AudioLines, Disc, SlidersHorizontal, ListMusic, FileAudio, FileText, Radio, Cloud } from 'lucide-react';
+import { AudioLines, Disc, SlidersHorizontal, ListMusic, FileAudio, FileText, Radio, Cloud, Film } from 'lucide-react';
 import { locatePlayingSong } from './app/playing-song-locator/playingSongLocator';
 import { useTranslation } from 'react-i18next';
-import { Album, Artist, SongResult, Theme, PlayerState, ReplayGainMode, ThemeMode, VisualizerMode } from '../types';
+import { type Album, type Artist, type SongResult, type Theme, type PlayerState, type ReplayGainMode, type ThemeMode, type VisualizerMode } from '../types';
 import type { LibraryAccountController } from '../library/core/account/account.contract';
 import ControlsTab from './panelTab/ControlsTab';
+import VideoBackgroundTab from './panelTab/VideoBackgroundTab';
 import QueueTab from './panelTab/QueueTab';
 import AccountTab from './panelTab/AccountTab';
 import LocalTab from './panelTab/LocalTab';
@@ -36,7 +37,7 @@ import { openScratchpadQueueCanvas } from '../stores/useScratchpadStore';
 // How it looks is in panelTab/shell (the frame, the song at the top, the tab row, the handle) and
 // in the tabs themselves.
 
-export type PanelTab = 'cover' | 'controls' | 'queue' | 'account' | 'local' | 'navi' | 'onlineLyrics'
+export type PanelTab = 'cover' | 'controls' | 'videoBackground' | 'queue' | 'account' | 'local' | 'navi' | 'onlineLyrics'
     // Tabs registered by Folium mods (registries.playerPanelTabs).
     | `folium:${string}`;
 
@@ -119,7 +120,9 @@ type UnifiedPanelQueueProps = {
 type UnifiedPanelAccountProps = {
     accountController: LibraryAccountController;
     audioQuality: AudioQualityPreference;
-    onAudioQualityChange: (quality: AudioQualityPreference) => void;
+    /** 在线歌换档：用新音质重新取址并续播当前歌（由 App 的播放控制器提供）。
+     *  resolve 的是实际落到的那一档（音源可能只给到更低的一档），没换成是 null。 */
+    onOnlineQualityChange: (quality: AudioQualityPreference) => Promise<AudioQualityPreference | null>;
     onSyncData: () => void;
     isSyncing: boolean;
     useCoverColorBg: boolean;
@@ -229,7 +232,7 @@ const UnifiedPanel: React.FC<UnifiedPanelProps> = ({
     const {
         accountController,
         audioQuality,
-        onAudioQualityChange,
+        onOnlineQualityChange,
         onSyncData,
         isSyncing,
         useCoverColorBg,
@@ -251,20 +254,24 @@ const UnifiedPanel: React.FC<UnifiedPanelProps> = ({
 
     const foliumTabs = useFoliumPanelTabs();
     const tabs: { id: PanelTab; label: string; icon: React.ComponentType<{ size?: number }> }[] = [
-        { id: 'cover' as PanelTab, label: t('panel.cover'), icon: Disc },
-        { id: 'controls' as PanelTab, label: t('panel.controls'), icon: SlidersHorizontal },
+        { id: 'cover', label: t('panel.cover'), icon: Disc },
+        { id: 'controls', label: t('panel.controls'), icon: SlidersHorizontal },
+        // 桌面端的视频背景（B 站 MV）：只有主进程桥接在时才出现。
+        ...(typeof window !== 'undefined' && window.electron?.videoBackground
+            ? [{ id: 'videoBackground' as const, label: t('panel.videoBackground'), icon: Film }]
+            : []),
         isFmMode 
-            ? { id: 'queue' as PanelTab, label: t('home.radio'), icon: Radio }
-            : { id: 'queue' as PanelTab, label: t('panel.playlist'), icon: ListMusic },
-        { id: 'account' as PanelTab, label: t('panel.account'), icon: AudioLines },
+            ? { id: 'queue', label: t('home.radio'), icon: Radio }
+            : { id: 'queue', label: t('panel.playlist'), icon: ListMusic },
+        { id: 'account', label: t('panel.account'), icon: AudioLines },
     ];
 
     if (isLocal) {
-        tabs.splice(1, 0, { id: 'local' as PanelTab, label: t('localMusic.folder'), icon: FileAudio });
+        tabs.splice(1, 0, { id: 'local', label: t('localMusic.folder'), icon: FileAudio });
     } else if (isNavidrome) {
-        tabs.splice(1, 0, { id: 'navi' as PanelTab, label: 'Navidrome', icon: Cloud });
+        tabs.splice(1, 0, { id: 'navi', label: 'Navidrome', icon: Cloud });
     } else if (isOnline) {
-        tabs.splice(1, 0, { id: 'onlineLyrics' as PanelTab, label: t('localMusic.lyrics'), icon: FileText });
+        tabs.splice(1, 0, { id: 'onlineLyrics', label: t('localMusic.lyrics'), icon: FileText });
     }
 
     foliumTabs.forEach((tab) => tabs.push({ id: tab.id, label: tab.label, icon: tab.icon }));
@@ -370,6 +377,9 @@ const UnifiedPanel: React.FC<UnifiedPanelProps> = ({
                 />
             )}
         >
+            {currentTab === 'videoBackground' && (
+                <VideoBackgroundTab onClosePanel={onToggle} />
+            )}
             {currentTab === 'controls' && (
                 <ControlsTab
                     loopMode={loopMode}
@@ -450,8 +460,9 @@ const UnifiedPanel: React.FC<UnifiedPanelProps> = ({
             {currentTab === 'account' && (
                 <AccountTab
                     accountController={accountController}
+                    currentSong={currentSong}
                     audioQuality={audioQuality}
-                    onAudioQualityChange={onAudioQualityChange}
+                    onOnlineQualityChange={onOnlineQualityChange}
                     onSyncData={onSyncData}
                     isSyncing={isSyncing}
                     onNavigateHome={() => {

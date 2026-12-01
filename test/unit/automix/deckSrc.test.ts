@@ -77,6 +77,34 @@ describe('deck sources, refusing to double up', () => {
     });
 });
 
+describe('deck sources, during a seamless quality switch', () => {
+    const QUALITY_SRC = 'blob:folia/hires-copy';
+
+    it('pins the target on the idle deck and the old source on the deck still sounding', () => {
+        // `warmSrc` is left over from a song blend that never armed; the switch owns both decks
+        // now and must win over it, or the idle deck would buffer the wrong track.
+        expect(at({
+            warmSrc: B_SRC,
+            qualitySwap: { src: QUALITY_SRC, oldSrc: A_SRC, toDeck: 'B' },
+        })).toEqual({ A: A_SRC, B: QUALITY_SRC });
+    });
+
+    it('holds both decks steady when audioSrc flips at the handover commit', () => {
+        // This intermediate commit is the one that used to reload the still-sounding deck: the
+        // app had already moved to the new src while React had not yet released the pin.
+        expect(at({
+            activeDeck: 'B',
+            audioSrc: QUALITY_SRC,
+            qualitySwap: { src: QUALITY_SRC, oldSrc: A_SRC, toDeck: 'B' },
+        })).toEqual({ A: A_SRC, B: QUALITY_SRC });
+    });
+
+    it('releases the old deck only after the handover commits', () => {
+        expect(at({ activeDeck: 'B', audioSrc: QUALITY_SRC }))
+            .toEqual({ A: undefined, B: QUALITY_SRC });
+    });
+});
+
 describe('deck sources, when the warm source goes away mid-transition', () => {
     it('never leaves the deck being listened to without a source', () => {
         // The state this guards against is reachable, and it was reached: `checkTransitionPoint`

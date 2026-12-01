@@ -17,13 +17,15 @@ import { deleteCachedSongAudio, getCachedSongAudioBlob, getCachedSongReplayGain 
 import { measureSongAudio, notTheSongWhy } from './wholeSongCheck';
 import { isCachedSongAudioDistrusted } from './playbackRecovery/mediaCacheGuard';
 import { toPlayableAudioUrl } from '../utils/appPlaybackHelpers';
-import { getOnlineProviderIdForSong } from '../utils/appPlaybackGuards';
+import { getAudioCarrier, getOnlineProviderIdForSong } from '../utils/appPlaybackGuards';
 import { getProviderSongMetadata } from './onlineMusic/songMetadata';
 import { useLyricSettingsStore } from '../stores/useLyricSettingsStore';
 import { useOnlineProviderAccountStore } from '../stores/useOnlineProviderAccountStore';
 import { saveLyricCacheSongMetadata } from './lyricExport/lyricCacheMetadata';
 import { errorFields } from '../utils/errorText';
 import { itemTraits } from './onlineMusic/itemTraits';
+import { officialLyricsSongOf } from './onlineMusic/lxOfficialLyrics';
+import { shouldRunAutoMatch, shouldReplaceWithMatch } from '../utils/lyrics/autoMatchPolicy';
 
 // How long playback waits for a stored copy's header to give its play length (`wholeCopy`). Past
 // it the copy plays untested: the check must not hold up a song that starts from the cache.
@@ -56,10 +58,20 @@ export async function loadOnlineSongAudioSource(
     prefetched: PrefetchedSongData | null,
     options: LoadOnlineAudioSourceOptions = {},
 ): Promise<OnlineAudioSourceResult> {
+    // The song whose source is asked for the address: its own, or the carrier's where the listener
+    // picked one and that source is on now. A carrier whose source was switched off in the meantime
+    // is left out: the song then asks its own source again, as it would with no carrier at all.
+    const carrier = getAudioCarrier(song);
+    const carrierProviderId = carrier ? getOnlineProviderIdForSong(carrier) : null;
+    const askedFromCarrier = Boolean(carrierProviderId && omni.isSourceSwitchedOn(carrierProviderId));
+    const audioSong = askedFromCarrier ? carrier! : song;
+    if (askedFromCarrier) {
+        console.log(`[OnlinePlayback] "${song.name}" takes its audio from ${carrierProviderId}`);
+    }
     // The copy in the media cache is taken only where it was fetched at the level the option now
     // means for this song's provider, or at an unknown one. A copy of another level is passed
     // over for a URL of the level asked for: the option decides what plays, cached or not.
-    const providerId = getOnlineProviderIdForSong(song) ?? undefined;
+    const providerId = getOnlineProviderIdForSong(audioSong) ?? undefined;
     // A song of a source switched to "used only for matching" or off (Folium 2.0 plan §5.3) does not play: its
     // platform is not asked, and a copy kept of it is not played either. It stays where it is, marked, and
     // plays again once its source is enabled.
@@ -152,7 +164,7 @@ export async function loadOnlineSongAudioSource(
         let source: ProviderAudioSource | null = null;
         let thrown: unknown;
         try {
-            source = await omni.getAudioSource(song, audioQuality);
+            source = await omni.getAudioSource(audioSong, audioQuality);
         } catch (error) {
             thrown = error ?? new Error('The audio source request failed');
         }
@@ -261,8 +273,14 @@ export async function loadOnlineSongLyrics(
         const effectiveLyrics = preferredPrefetchedLyrics ?? prefetched.lyrics;
 
   const settingsLyricSettings = useLyricSettingsStore.getState();
-        const shouldAutoMatch = mayMatchOthers && settingsLyricSettings.autoUseBestLyric && !onlineLyricsState?.hasOnlineOverride
-            && !keepsOwnWordByWord(effectiveLyrics);
+        // 预取的歌词也是平台用精确 id 拿到的 own，和实时取流走同一套通用决策。
+        const shouldAutoMatch = mayMatchOthers && shouldRunAutoMatch({
+            autoUseBestLyric: settingsLyricSettings.autoUseBestLyric,
+            hasAuthoritativeSelection: Boolean(onlineLyricsState?.hasOnlineOverride),
+            keepsOwnWordTiming: keepsOwnWordByWord(effectiveLyrics),
+            ownIsExact: true,
+            ownIsWordByWord: Boolean(effectiveLyrics?.isWordByWord),
+        });
 
         if (!shouldAutoMatch) {
             const effectiveText = effectiveLyrics?.lines.map(line => line.fullText).join('\n') ?? '';
@@ -289,7 +307,22 @@ export async function loadOnlineSongLyrics(
             chorusRanges: [],
           }
         : await (async () => {
-            const result = await omni.getLyrics(song, { userId });
+            // 洛雪歌的 id 带着实际平台（kg/tx/wy）和平台自己的精确 id，歌词上等价于那家平台的官方歌。
+            // 先按官方平台取歌词（走各自 provider 的官方歌词能力，毫秒级），取不到再回退洛雪脚本的
+            // lyric 接口（串行 + 20s 超时，冷启动曾把播放卡住十几秒）。
+            const official = officialLyricsSongOf(song);
+            let result: Awaited<ReturnType<typeof omni.getLyrics>> | null = null;
+            if (official) {
+                try {
+                    const fromOfficial = await omni.getLyrics(official.song, { userId });
+                    if (fromOfficial.lyrics && fromOfficial.lyrics.lines.length > 0) {
+                        result = fromOfficial;
+                    }
+                } catch (error) {
+                    console.warn('[OnlinePlayback] Official-source lyric for lxmusic song failed; falling back to the source mod:', error);
+                }
+            }
+            if (!result) result = await omni.getLyrics(song, { userId });
             return {
                 mainLrc: result.mainText ?? null,
                 yrcLrc: result.wordByWordText ?? null,
@@ -307,8 +340,17 @@ export async function loadOnlineSongLyrics(
     let finalState = onlineLyricsState;
 
   const settingsLyricSettings = useLyricSettingsStore.getState();
-    const shouldAutoMatch = mayMatchOthers && settingsLyricSettings.autoUseBestLyric && !onlineLyricsState?.hasOnlineOverride
-        && !keepsOwnWordByWord(parsedLyrics);
+    // 通用决策（所有音源一视同仁）：own 歌词是平台用精确 id 拿到的（洛雪官方源或普通 provider 都算），
+    // 已是逐字版就不再 autoMatch、也不让别家覆盖；只有行级歌词才跨源找一个逐字版升级。
+    // 搜索在 onDone 之后、音频已放行，不浪费播放时间。
+    const shouldAutoMatch = mayMatchOthers && shouldRunAutoMatch({
+        autoUseBestLyric: settingsLyricSettings.autoUseBestLyric,
+        hasAuthoritativeSelection: Boolean(onlineLyricsState?.hasOnlineOverride),
+        keepsOwnWordTiming: keepsOwnWordByWord(parsedLyrics),
+        // own 是精确 id 取到的：洛雪官方源，或这首歌自己 provider 的 getLyrics。
+        ownIsExact: true,
+        ownIsWordByWord: Boolean(parsedLyrics?.isWordByWord),
+    });
 
     if (shouldAutoMatch) {
         // The lyrics in hand are already displayable, so hand them over and report done BEFORE the
@@ -348,7 +390,14 @@ export async function loadOnlineSongLyrics(
                     }
                     : undefined
             });
-            if (bestMatch && 'lyrics' in bestMatch && bestMatch.source !== ownProviderId) {
+            // 同等级优先 own（通用规则）：own 是逐字版就不让别家覆盖；own 只是行级时，
+            // 只有 autoMatch 找到逐字版才算升级、才替换。
+            if (bestMatch && 'lyrics' in bestMatch && bestMatch.source !== ownProviderId
+                && shouldReplaceWithMatch({
+                    ownIsExact: true,
+                    ownIsWordByWord: Boolean(parsedLyrics?.isWordByWord),
+                    matchIsWordByWord: Boolean(bestMatch.lyrics?.isWordByWord),
+                })) {
                 const overrideState: OnlineLyricsState = {
                     lyricsSource: 'online',
                     matchedSongId: bestMatch.id,

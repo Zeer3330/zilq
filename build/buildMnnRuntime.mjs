@@ -32,7 +32,15 @@ const NATIVE = path.join(ROOT, 'native', 'folia-mnn');
 
 /** MNN 3.6.1. The red lines (htdemucs: src/services/automix/MODELS.md §2.7) and beat_this' were measured on this. */
 export const MNN_COMMIT = 'd407447ed56c4121a11ccbd266dc184ca1ead0c2';
-const MNN_REMOTE = 'https://github.com/alibaba/MNN.git';
+// 直连在前，两个国内代理在后：和 shared/modelManifest.json 的顺序理由一样，直连是 CI 的正常
+// 路径，代理是墙内唯一能到的一条。commit id 的 rev-parse 校验不变，代理换不来别的代码。
+const MNN_REMOTES = [
+    'https://github.com/alibaba/MNN.git',
+    'https://gh-proxy.com/https://github.com/alibaba/MNN.git',
+    'https://ghproxy.net/https://github.com/alibaba/MNN.git',
+];
+/** git fetch has no deadline of its own; a dropped connection used to leave a HEAD-less cache for good. */
+const FETCH_TIMEOUT_MS = 10 * 60_000;
 
 const OS_NAMES = Object.freeze({ darwin: 'mac', linux: 'linux', win32: 'win' });
 const LIBRARY_FILES = Object.freeze({ darwin: 'libfolia_mnn.dylib', linux: 'libfolia_mnn.so', win32: 'folia_mnn.dll' });
@@ -49,15 +57,37 @@ const PATCH = Object.freeze({
 const run = (command, args, options = {}) => {
     const result = spawnSync(command, args, { stdio: 'inherit', ...options });
     if (result.error) throw result.error;
+    if (result.signal) throw new Error(`${command} ${args.join(' ')} was killed (${result.signal})${options.timeout ? ` after ${options.timeout}ms` : ''}`);
     if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} exited with ${result.status}`);
     return result;
 };
 
-const output = (command, args, options = {}) => {
-    const result = spawnSync(command, args, { encoding: 'utf8', ...options });
-    if (result.error) throw result.error;
-    if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} exited with ${result.status}: ${result.stderr}`);
-    return result.stdout.trim();
+/** The cache's HEAD, or null when a fetch was interrupted before checkout. */
+const cachedHead = (dir) => {
+    const result = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8', windowsHide: true });
+    return result.status === 0 ? result.stdout.trim() : null;
+};
+
+/** A fetch killed mid-write leaves lock files behind; git then refuses every retry. */
+const clearStaleLocks = async (dir) => {
+    const gitDir = path.join(dir, '.git');
+    for (const name of ['shallow.lock', 'index.lock', 'FETCH_HEAD.lock']) {
+        await rm(path.join(gitDir, name), { force: true });
+    }
+};
+
+/** Fetch the pinned commit from the first remote that answers; report every failed route. */
+const fetchPinnedCommit = async (dir) => {
+    const failures = [];
+    for (const remote of MNN_REMOTES) {
+        try {
+            run('git', ['fetch', '--quiet', '--depth', '1', remote, MNN_COMMIT], { cwd: dir, timeout: FETCH_TIMEOUT_MS });
+            return remote;
+        } catch (error) {
+            failures.push(`${new URL(remote).host}: ${error?.message ?? error}`);
+        }
+    }
+    throw new Error(`could not fetch MNN ${MNN_COMMIT.slice(0, 9)} — ${failures.join('; ')}`);
 };
 
 /** The pinned MNN tree under build/.mnn-src, fetched and patched once. */
@@ -67,11 +97,17 @@ const mnnSource = async () => {
         await rm(dir, { recursive: true, force: true });
         await mkdir(dir, { recursive: true });
         run('git', ['init', '--quiet'], { cwd: dir });
-        run('git', ['fetch', '--quiet', '--depth', '1', MNN_REMOTE, MNN_COMMIT], { cwd: dir });
-        run('git', ['checkout', '--quiet', 'FETCH_HEAD'], { cwd: dir });
     }
-    const head = output('git', ['rev-parse', 'HEAD'], { cwd: dir });
-    if (head !== MNN_COMMIT) throw new Error(`${dir} is at ${head}, not the pinned ${MNN_COMMIT}`);
+    // A dropped connection leaves .git with objects but no HEAD. That used to become a permanent
+    // "is at null, not the pinned" error; re-fetching in place repairs it.
+    if (cachedHead(dir) !== MNN_COMMIT) {
+        await clearStaleLocks(dir);
+        const remote = await fetchPinnedCommit(dir);
+        run('git', ['checkout', '--quiet', 'FETCH_HEAD'], { cwd: dir });
+        console.log(`[mnn] source ${MNN_COMMIT.slice(0, 9)} fetched from ${new URL(remote).host}`);
+    }
+    const head = cachedHead(dir);
+    if (head !== MNN_COMMIT) throw new Error(`${dir} is at ${head ?? 'no HEAD'}, not the pinned ${MNN_COMMIT}`);
 
     const file = path.join(dir, PATCH.file);
     const text = await readFile(file, 'utf8');

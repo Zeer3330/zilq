@@ -31,8 +31,9 @@ const AccountTabPanel: React.FC<{ account: LibraryAccountController }> = ({ acco
         <div data-probe-account-tab className="absolute left-4 top-4 z-[150] w-80 rounded-2xl bg-zinc-900/95 p-4 text-white shadow-2xl">
             <AccountTab
                 accountController={account}
+                currentSong={null}
                 audioQuality="high"
-                onAudioQualityChange={() => {}}
+                onOnlineQualityChange={async () => null}
                 onSyncData={() => {}}
                 isSyncing={false}
                 onNavigateHome={() => {}}

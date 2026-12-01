@@ -1,5 +1,5 @@
 import { PlayerState } from '../../../types';
-import { Heart, ListX, Pause, Piano, Play, Repeat, Shuffle, SkipBack, SkipForward, Star, Undo2, Volume1, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeftRight, Heart, ListX, Pause, Piano, Play, Repeat, Shuffle, SkipBack, SkipForward, Star, Undo2, Volume1, Volume2, VolumeX } from 'lucide-react';
 import { executeModeCommand } from './executeModeCommand';
 import { queueCommand } from './queueCommand';
 import { volumeCommand } from './volumeCommand';
@@ -10,6 +10,9 @@ import { recommendationPreferencesCommand } from './recommendationPreferencesCom
 import type { CommandPaletteCommand, CommandPaletteContext } from '../types';
 import { createToggleCommand, createReplayGainCommand, createSoundPresetCommand, defineCommand } from '../commandFactories';
 import { canShuffleQueue } from '../../../utils/playbackNeighbors';
+import { getOnlineProviderIdForSong } from '../../../utils/appPlaybackGuards';
+import { resolveSongCarrier } from '../../../services/onlineMusic/songCarrier';
+import { planPlayback } from '../../../services/onlineMusic/playbackPlan';
 import { undoFoliumQueueReplace, useFoliumQueueUndoStore } from '../../../mods/runtime/queue/queueReplaceUndo';
 
 // src/components/command-palette/commands/playbackCommands.ts
@@ -43,6 +46,41 @@ export const playbackCommands: CommandPaletteCommand[] = [
     fmModeCommand,
     stationModeCommand,
     recommendationPreferencesCommand,
+    {
+        id: 'playback-play-from-other-source',
+        group: 'playback',
+        icon: ArrowLeftRight,
+        title: 'Play from another source',
+        description: 'Keep this song and take its audio from another source that has the same track',
+        keywords: ['another source', 'switch source', 'carrier', 'same track', '换源', '改由其他音源播放', '用别的音源播放'],
+        // 只在真有音源声明了对这一家的精确对应时才有意义；判断只看音源登记表，不联网。
+        isAvailable: context => Boolean(context && planPlayback(context.shared.currentSong, 'manual-carrier').carrierSources.length > 0),
+        execute: async (_input, context) => {
+            const song = context.shared.currentSong;
+            if (!song) return false;
+            // 能问谁由计划给（同一个入口，和播放失败自动换载体、下载用的是同一套规则），
+            // 试过没成的那几家由 resolveSongCarrier 按共用记录排掉——所以连点两次会换到下一家。
+            const plan = planPlayback(song, 'manual-carrier');
+            const carrier = plan.carrierSources.length > 0
+                ? await resolveSongCarrier(song, { only: plan.carrierSources })
+                : null;
+            if (!carrier) {
+                context.shared.setStatusMsg({
+                    type: 'info',
+                    text: context.shared.t('status.carrierNotFound', 'No other source has this song'),
+                });
+                return false;
+            }
+            // 同一首歌再放一次：队列里那一条按 key 换成本次的对象，位置与顺序都不动。
+            await context.playback.playSong(carrier.song, context.playback.queue);
+            context.shared.setStatusMsg({
+                type: 'success',
+                text: context.shared.t('status.carrierPlaying', 'Playing from another source'),
+                providerId: getOnlineProviderIdForSong(carrier.song) ?? undefined,
+            });
+            return true;
+        },
+    },
     createReplayGainCommand('off', 'Disable ReplayGain', 'Play audio without ReplayGain adjustment', ['replaygain off', 'audio gain off', '关闭音频增益', '关闭 replaygain', 'gbyyzy']),
     createReplayGainCommand('track', 'ReplayGain: Track mode', 'Apply per-track ReplayGain adjustment', ['replaygain track', 'track gain', 'single track gain', '单曲增益', '单曲 replaygain']),
     createReplayGainCommand('album', 'ReplayGain: Album mode', 'Apply album ReplayGain adjustment', ['replaygain album', 'album gain', '专辑增益', '专辑 replaygain']),

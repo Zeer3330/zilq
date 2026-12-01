@@ -1,0 +1,15 @@
+
+{
+  "exclusive": true,
+  "result": {
+    "sampleRate": 48000,
+    "baseLatencyMs": 5.333333333333333,
+    "outputLatencyMs": {
+      "min": 128,
+      "median": 128,
+      "max": 128,
+      "nonzeroSamples": 12,
+      "totalSamples": 12
+    }
+  }
+}

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8" /><title>karaoke output latency</title></head>
+<body>
+<script>
+// 播放时采样 outputLatency：Chrome 在没有输出流时会报 0，必须先让 destination 真的在出声。
+window.runOutputLatency = async () => {
+  const ctx = new AudioContext({ latencyHint: 'interactive', sampleRate: 48000 });
+  await ctx.resume();
+  const rate = ctx.sampleRate;
+  const buffer = ctx.createBuffer(1, rate * 2, rate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i += 1) data[i] = Math.sin(2 * Math.PI * 440 * i / rate) * 0.02;
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  source.connect(ctx.destination);
+  source.start();
+
+  const samples = [];
+  await new Promise(resolve => {
+    const timer = setInterval(() => {
+      samples.push({ base: ctx.baseLatency, output: ctx.outputLatency ?? 0 });
+      if (samples.length >= 12) { clearInterval(timer); resolve(); }
+    }, 50);
+  });
+  source.stop();
+  await ctx.close();
+
+  const outputs = samples.map(s => s.output * 1000).filter(v => v > 0);
+  const sorted = [...outputs].sort((a, b) => a - b);
+  return {
+    sampleRate: rate,
+    baseLatencyMs: samples[0].base * 1000,
+    outputLatencyMs: {
+      min: sorted[0] ?? 0,
+      median: sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0,
+      max: sorted.length ? sorted[sorted.length - 1] : 0,
+      nonzeroSamples: outputs.length,
+      totalSamples: samples.length,
+    },
+  };
+};
+</script>
+</body>
+</html>

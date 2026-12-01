@@ -75,7 +75,9 @@ export class NebbiaGl {
     onSpriteReady: (() => void) | null = null;
 
     constructor(private readonly canvas: HTMLCanvasElement, private readonly seeThrough = false, scene: NebbiaWindowScene = 'night', glass: NebbiaGlass = 'rain') {
-        const gl = canvas.getContext('webgl2', { antialias: false, alpha: seeThrough, preserveDrawingBuffer: false });
+        // 双显卡机器上 Chromium 的进程级选卡由 force_high_performance_gpu 决定，这里是进程内兜底：
+        // 万一没加开关，至少让这张画布自己要求独显，而不是安静地落在核显上。
+        const gl = canvas.getContext('webgl2', { antialias: false, alpha: seeThrough, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
         if (!gl) throw new Error('Nebbia: WebGL2 unavailable');
         this.gl = gl;
         this.fogOK = canRenderFogToFloat(gl);

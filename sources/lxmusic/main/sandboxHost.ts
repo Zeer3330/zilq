@@ -12,7 +12,8 @@ import type { LxScriptInfo } from './sandbox/runtime.ts';
 //     内存分区 folia-lxmusic-sandbox，不落盘，和宿主的会话、别家音源的分区都不相干；
 //   - 分区的 http(s) 全部由这里本地应答（intercept）：页面地址回一张带 CSP 的空页，REQUEST_PATH 的 POST 交给
 //     受控出口，其余一律 403；别的协议（WebSocket、WebRTC）走一个不存在的代理；权限一律拒绝；不许开窗、不许跳转；
-//   - 一个窗口只跑一个脚本：换脚本、脚本超时不答、主窗口走了，窗口都销毁，下次用到再开、再加载脚本。
+//   - 一个窗口只跑一个脚本，多个脚本各开各的窗口并存（按脚本 id 索引）：换脚本不再销毁别的窗口；某个脚本
+//     超时不答只关它自己的；主窗口走了、移除脚本才销毁对应窗口，下次用到再开、再加载脚本。
 // 页面里的运行环境是 sandbox/entry.ts 构建出的 sandbox.cjs，读成文本注入。
 
 /** 受信表那一行认领的内存分区。 */
@@ -28,6 +29,17 @@ const DEAD_PROXY = { proxyRules: 'socks5://127.0.0.1:1', proxyBypassRules: '<-lo
 
 const LOAD_TIMEOUT_MS = 15_000;
 const CALL_TIMEOUT_MS = 20_000;
+/**
+ * 「正常档」调用一个脚本的回答上限：探测 byId 和真正取流（audio）共用。
+ * 正常中转 1~3 秒就能答；3 秒还没答就是这家不行，不该拖住整批
+ * （探测原来 7 秒 → 22 组并发下慢脚本能把整轮拉到十几秒；取流原来吃默认 20 秒 → 点播卡二十多秒）。
+ */
+export const PROBE_CALL_TIMEOUT_MS = 3_000;
+/**
+ * 「短档」超时：search/lyric 诊断，以及慢脚本名单里脚本的正常调用。
+ * 这些不是决胜动作（或已知不可靠），更短超时，别占着 lane 拖住别人。
+ */
+export const PROBE_DIAGNOSTIC_TIMEOUT_MS = 1_500;
 /** `lx.request` 一个回答的上限。 */
 export const MAX_ANSWER_BYTES = 8 * 1024 * 1024;
 /** `lx.request` 一个请求正文的上限。 */
@@ -35,7 +47,7 @@ const MAX_REQUEST_BYTES = 2 * 1024 * 1024;
 /** `/__lx/request` 整个 POST 的上限（正文是 base64，再加地址和头）：超了不读进来。 */
 const MAX_ENVELOPE_BYTES = 4 * 1024 * 1024;
 /** 在排队或在途的 `/__lx/request` 最多这么多个（闸自己的队列之外的一道硬上限：再多的连正文都不读）。 */
-const MAX_PENDING_REQUESTS = 24;
+const MAX_PENDING_REQUESTS = 48;
 
 /** 这里用到的隐藏窗口的成员（Electron 的 BrowserWindow）。 */
 interface HiddenWindow {
@@ -60,12 +72,12 @@ export interface LxSandboxScript {
 }
 
 export interface LxSandbox {
-    /** 开一个新窗口跑 `script`，回它声明的 `sources`（原样）。已有的窗口先销毁。 */
-    load(script: LxSandboxScript): Promise<unknown>;
-    /** 调当前脚本的 request 回调；窗口不在了就先用 `script` 重新加载。 */
-    call(script: LxSandboxScript, payload: { source: string; action: string; info: unknown }): Promise<unknown>;
-    /** 销毁窗口；下次用到再开。 */
-    destroy(): void;
+    /** 开一个窗口跑 `script`（已有就复用），回它声明的 `sources`（原样）。用于导入时校验、探测能力。 */
+    load(script: LxSandboxScript, timeoutMs?: number): Promise<unknown>;
+    /** 调这个脚本的 request 回调；窗口不在了就先用 `script` 重新加载。`timeoutMs` 只给探测这种批量短调用用。 */
+    call(script: LxSandboxScript, payload: { source: string; action: string; info: unknown }, timeoutMs?: number): Promise<unknown>;
+    /** 只销毁这个脚本的窗口（移除脚本时）；不传则销毁全部。下次用到再开。 */
+    destroy(scriptId?: string): void;
 }
 
 const json = (status: number, value: unknown): Response => new Response(JSON.stringify(value), {
@@ -148,10 +160,12 @@ export const createLxSandbox = ({ session, hidden, egress, concurrency, runtimeC
     log: (message: string, error?: unknown) => void;
 }): LxSandbox => {
     let configured: Promise<void> | null = null;
-    let current: { scriptId: string; window: Promise<HiddenWindow> } | null = null;
+    // 每个脚本一个窗口。Map 的键就是脚本 id；一个脚本的生命周期只跟它自己的窗口绑定。
+    let entries = new Map<string, { scriptId: string; window: Promise<HiddenWindow> }>();
     let inFlight = 0;
     let downloadsRefused = false;
-    // 窗口的一辈子：窗口销毁时中止它还在途、还在排队的请求，免得旧脚本的尾巴占着新脚本的名额，或在窗口没了之后才发出去。
+    // 出口请求跟着整个沙箱的寿命：全部销毁时才中止在途请求。单个脚本的窗口关掉后，它发出的请求自然失败，
+    // 不在这里逐个中止——session 是共用的，intercept 分不出请求来自哪个窗口。
     let lifetime = new AbortController();
 
     const serve = async (request: Request): Promise<Response> => {
@@ -197,7 +211,7 @@ export const createLxSandbox = ({ session, hidden, egress, concurrency, runtimeC
         }
     };
 
-    const open = async (script: LxSandboxScript): Promise<{ window: HiddenWindow; sources: unknown }> => {
+    const open = async (script: LxSandboxScript, timeoutMs: number = LOAD_TIMEOUT_MS): Promise<{ window: HiddenWindow; sources: unknown }> => {
         configured ??= configure();
         await configured;
         const window = hidden({ session: SANDBOX_PARTITION, backgroundThrottling: false }) as HiddenWindow;
@@ -218,8 +232,8 @@ export const createLxSandbox = ({ session, hidden, egress, concurrency, runtimeC
             await evaluate(window, `(() => { const module = { exports: {} }; const exports = module.exports;\n${runtimeCode()}\n})(); undefined;`, LOAD_TIMEOUT_MS);
             const loaded = await evaluate(
                 window,
-                `globalThis.__lxHost.load(${JSON.stringify(script.code)}, ${JSON.stringify(script.info)}, ${LOAD_TIMEOUT_MS})`,
-                LOAD_TIMEOUT_MS + 5_000,
+                `globalThis.__lxHost.load(${JSON.stringify(script.code)}, ${JSON.stringify(script.info)}, ${timeoutMs})`,
+                timeoutMs + 5_000,
             ) as { sources?: unknown } | null;
             return { window, sources: loaded?.sources ?? null };
         } catch (error) {
@@ -228,44 +242,53 @@ export const createLxSandbox = ({ session, hidden, egress, concurrency, runtimeC
         }
     };
 
-    const destroy = () => {
-        const closing = current;
-        current = null;
-        lifetime.abort(new Error('the script sandbox is closed'));
-        lifetime = new AbortController();
-        closing?.window.then((window) => { if (!window.isDestroyed()) window.destroy(); }, () => undefined);
+    /** 只关一个脚本的窗口；不传就全关（应用退出、主窗口走了）。 */
+    const destroy = (scriptId?: string) => {
+        if (scriptId === undefined) {
+            const closing = [...entries.values()];
+            entries = new Map();
+            lifetime.abort(new Error('the script sandbox is closed'));
+            lifetime = new AbortController();
+            closing.forEach(entry => entry.window.then(window => { if (!window.isDestroyed()) window.destroy(); }, () => undefined));
+            return;
+        }
+        const entry = entries.get(scriptId);
+        if (!entry) return;
+        entries.delete(scriptId);
+        entry.window.then(window => { if (!window.isDestroyed()) window.destroy(); }, () => undefined);
     };
 
-    const start = (script: LxSandboxScript): Promise<{ window: HiddenWindow; sources: unknown }> => {
-        destroy();
-        const opening = open(script);
+    /** 取这个脚本的窗口，没有或已销毁就新开；只动它自己那一条。 */
+    const windowFor = async (script: LxSandboxScript, timeoutMs: number = LOAD_TIMEOUT_MS): Promise<{ window: HiddenWindow; sources: unknown }> => {
+        const existing = entries.get(script.id);
+        if (existing) {
+            const window = await existing.window.catch(() => null);
+            if (window && !window.isDestroyed()) return { window, sources: null };
+            entries.delete(script.id);
+        }
+        const opening = open(script, timeoutMs);
         const entry = { scriptId: script.id, window: opening.then(opened => opened.window) };
-        current = entry;
+        entries.set(script.id, entry);
         // 没开成的不留着：下次用到重新开。
-        entry.window.catch(() => { if (current === entry) current = null; });
+        entry.window.catch(() => { if (entries.get(script.id) === entry) entries.delete(script.id); });
         return opening;
     };
 
     return {
-        async load(script) {
+        async load(script, timeoutMs = LOAD_TIMEOUT_MS) {
             if (!isAllowed()) throw new Error('the script sandbox is closed');
-            return (await start(script)).sources;
+            return (await windowFor(script, timeoutMs)).sources;
         },
-        async call(script, payload) {
+        async call(script, payload, timeoutMs = CALL_TIMEOUT_MS) {
             if (!isAllowed()) throw new Error('the script sandbox is closed');
-            let entry = current;
-            let window = entry && entry.scriptId === script.id ? await entry.window.catch(() => null) : null;
-            if (!window || window.isDestroyed()) {
-                window = (await start(script)).window;
-                entry = current;
-            }
+            const window = (await windowFor(script)).window;
             try {
-                return await evaluate(window, `globalThis.__lxHost.call(${JSON.stringify(payload)}, ${CALL_TIMEOUT_MS})`, CALL_TIMEOUT_MS + 5_000);
+                return await evaluate(window, `globalThis.__lxHost.call(${JSON.stringify(payload)}, ${timeoutMs})`, timeoutMs + 5_000);
             } catch (error) {
-                // 页面不答（死循环、崩了）：窗口换掉。脚本自己报的错（这一次取不到）不动窗口。
+                // 页面不答（死循环、崩了）：只关这个脚本的窗口。脚本自己报的错（这一次取不到）不动窗口。
                 if (error instanceof Error && error.message === 'the script sandbox did not answer') {
                     log('script sandbox did not answer; closing its window', error);
-                    if (current === entry) destroy();
+                    destroy(script.id);
                 }
                 throw error;
             }

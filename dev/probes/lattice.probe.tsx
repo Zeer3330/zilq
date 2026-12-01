@@ -118,6 +118,7 @@ function LatticeProbe({ covers = 'off', queueLength = 12, withLyrics = false, wi
                 slotContext: {
                     onShuffle: () => {}, canShuffle: true,
                     onLike: () => {}, isLiked: false, likeDisabled: false,
+                    onDownload: () => {}, canDownload: false,
                     invokeCommandById: setCommand, canInvokeCommandById: () => true,
                 },
                 onCommitBottomBarOffset: () => {},

@@ -24,6 +24,7 @@ export const FOLIUM_SOURCE_CAPABILITY_VERSIONS = Object.freeze({
     mutations: [1],
     covers: [1],
     raw: [1],
+    'video.mv': [1],
 } satisfies Record<string, readonly number[]>);
 
 /** The standard capability ids, without their version. */
@@ -73,6 +74,7 @@ export const FOLIUM_SOURCE_CAPABILITY_MEMBERS: Readonly<Record<FoliumStandardCap
     ],
     covers: ['hosts', 'sized', 'identity', 'original', 'requestedSize'],
     raw: ['backend', 'reservedParams', 'credentialFields', 'describeEndpoint', 'checkParams', 'request'],
+    'video.mv': ['searchMvs', 'getMvPlayUrl'],
 });
 
 /** The members a capability must have; the rest are optional. */
@@ -92,6 +94,7 @@ export const FOLIUM_SOURCE_REQUIRED_MEMBERS: Readonly<Record<FoliumStandardCapab
     mutations: [],
     covers: ['hosts', 'sized', 'identity'],
     raw: ['backend', 'reservedParams', 'describeEndpoint', 'request'],
+    'video.mv': ['searchMvs', 'getMvPlayUrl'],
 });
 
 const VERSIONS: Readonly<Record<string, readonly number[]>> = FOLIUM_SOURCE_CAPABILITY_VERSIONS;

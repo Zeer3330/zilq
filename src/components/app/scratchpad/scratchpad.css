@@ -19,7 +19,6 @@
     --scratchpad-text: #f4f1ea;
     --scratchpad-text-soft: rgb(244 241 234 / 62%);
     --scratchpad-rule: rgb(244 241 234 / 5%);
-    --scratchpad-like: #f2607a;
     color: var(--scratchpad-text);
 }
 
@@ -998,7 +997,7 @@
 .scratchpad-root.is-calm .scratchpad-edge.is-pulsing .scratchpad-edge-rest > * { animation: none; }
 
 /* —— 左缘面板的内容区：信息条、问候 ——
-   底下让出三条细纸带的位子（112px，scratchpadPaper.ts 的 PANEL_SLIM_ROOM）。 */
+   底下让出四条细纸带的位子（146px，scratchpadPaper.ts 的 PANEL_SLIM_ROOM）。 */
 
 .scratchpad-sheet {
     position: relative;
@@ -1009,7 +1008,7 @@
     /* 顶上那条信息条：离面板顶 12px、高 64px（scratchpadPaper.ts 的 PANEL_BAND_TOP / HEIGHT），
        内容从它下面（76px）开始；信息条是绝对定位的纸，不在这里占高度。 */
     padding-top: 12px;
-    padding-bottom: 112px;
+    padding-bottom: 146px;
 }
 
 .scratchpad-drawer.is-panel .scratchpad-footer { padding-bottom: 16px; }
@@ -1157,6 +1156,12 @@
         repeating-linear-gradient(90deg, currentColor 0 3px, transparent 3px 11px) 0 6px / 100% 5px no-repeat,
         repeating-linear-gradient(90deg, currentColor 0 3px, transparent 3px 11px) 0 calc(100% - 6px) / 100% 5px no-repeat;
     opacity: 0.22;
+}
+
+/* 下载队列：一排竖向短划线，像进度条上的刻度。 */
+:is(.scratchpad-panel-paper, .scratchpad-sheet-band)[data-page='downloads'] .scratchpad-band-texture {
+    background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 14px);
+    opacity: 0.18;
 }
 
 .scratchpad-band-deco { position: absolute; }

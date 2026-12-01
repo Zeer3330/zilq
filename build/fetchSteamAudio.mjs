@@ -44,6 +44,26 @@ const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const baseName = (entry) => entry.slice(entry.lastIndexOf('/') + 1);
 const targets = () => Object.entries(WANTED).flatMap(([entry, folders]) => folders.map(folder => join(VENDOR_DIR, folder, baseName(entry))));
 
+/** 直连在前，两个国内代理在后；都指向同一个固定版本的 zip，hash 校验兜底。 */
+const MIRROR_URLS = ['', 'https://gh-proxy.com/', 'https://ghproxy.net/'].map((prefix) => `${prefix}${ZIP_URL}`);
+const RESPOND_TIMEOUT_MS = 45_000;
+/** 181 MB 在慢速代理上也在十几分钟内，卡死的连接不该占着构建。 */
+const TRANSFER_TIMEOUT_MS = 20 * 60_000;
+
+const downloadWithDeadlines = async (url) => {
+    const controller = new AbortController();
+    let deadline = setTimeout(() => controller.abort(new Error('no response')), RESPOND_TIMEOUT_MS);
+    try {
+        const response = await fetch(url, { redirect: 'follow', signal: controller.signal });
+        clearTimeout(deadline);
+        deadline = setTimeout(() => controller.abort(new Error('transfer stalled')), TRANSFER_TIMEOUT_MS);
+        if (!response.ok) throw new Error(`${url}: ${response.status} ${response.statusText}`);
+        return Buffer.from(await response.arrayBuffer());
+    } finally {
+        clearTimeout(deadline);
+    }
+};
+
 const alreadyThere = async () => existsSync(STAMP)
     && (await readFile(STAMP, 'utf8')).trim() === ZIP_SHA256
     && targets().every(file => existsSync(file));
@@ -54,10 +74,18 @@ const readZip = async () => {
         console.log(`[steam-audio] reading ${local}`);
         return readFile(local);
     }
-    console.log(`[steam-audio] downloading ${ZIP_URL}`);
-    const response = await fetch(ZIP_URL, { redirect: 'follow' });
-    if (!response.ok) throw new Error(`${ZIP_URL}: ${response.status} ${response.statusText}`);
-    return Buffer.from(await response.arrayBuffer());
+    // 直连优先，失败再走国内代理（同 shared/modelManifest.json 的顺序理由）。181 MB 的 zip
+    // 没有超时会一直挂着：fetch 在 GitHub 302 之后若无数据也照样等到天荒地老。
+    const failures = [];
+    for (const url of MIRROR_URLS) {
+        console.log(`[steam-audio] downloading ${url}`);
+        try {
+            return await downloadWithDeadlines(url);
+        } catch (error) {
+            failures.push(`${new URL(url).host}: ${error?.cause?.message ?? error.message}`);
+        }
+    }
+    throw new Error(`could not download ${ZIP_URL} — ${failures.join('; ')}`);
 };
 
 /** Fills build/steam-audio/ unless it already holds this version. With `optional`, a failure only warns. */

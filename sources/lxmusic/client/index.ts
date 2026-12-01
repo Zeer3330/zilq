@@ -16,6 +16,14 @@ export default function activate(folium: FoliumClientApi): void {
         call: <T>(name: string, ...args: unknown[]) => folium.rpc.call<T>(name, ...args),
         error: (code, message, details) => folium.sources.error(code, message, details),
     });
+    // 主进程后台补档完成后推来的消息：转成宿主窗内的事件，音质页据此重读档位。
+    // client 与宿主同在主窗口渲染上下文，这条桥不占新的 IPC 通道；rpc.send 是 fire-and-forget，
+    // client 没在跑时消息自然丢弃，音质页的定时补读还在。
+    if (folium.host.folium.minor >= 7) {
+        folium.rpc.on('qualitiesFilled', () => {
+            window.dispatchEvent(new CustomEvent('folia:lx-qualities-filled'));
+        });
+    }
     // 页面存储只有主窗口有；别处（导出窗口）register 本身也会抛，这里先不让它抢在前面抛。
     let store: FoliumSourcePageStore | null = null;
     try { store = folium.sources.pageStore('lxmusic'); } catch { /* 下面的 register 会说为什么 */ }
@@ -26,16 +34,28 @@ export default function activate(folium: FoliumClientApi): void {
     const handle: FoliumSourceHandle = folium.sources.register(createLxSource({
         transport,
         text: (key, params) => folium.i18n.key(key, params),
+        plainText: (key) => folium.i18n.text(key),
         isConfigured: () => configured,
         platform: () => platform,
         platforms: () => (configured ? platforms : []),
     }));
 
     let refreshCommands: (state: LxState) => void = () => undefined;
+    // 已预热过的启用脚本集合：导入/切换/改三态后集合变了才再预热，重复调用 main 那边也是安全的。
+    let warmedIds = '';
     const onState = (state: LxState) => {
-        const nowConfigured = state.activeId !== null;
+        // 有「启用」脚本才算配好：全停用 / 只剩匹配脚本时跟主进程 catalog 的门禁一致。
+        const enabledIds = (Array.isArray(state.scripts) ? state.scripts : [])
+            .filter(script => script.state === 'enabled' && Array.isArray(script.platforms) && script.platforms.length > 0)
+            .map(script => script.id).join(',');
+        const nowConfigured = Array.isArray(state.scripts) && state.scripts.some(script => script.state === 'enabled');
         const nowPlatforms = Array.isArray(state.platforms) ? state.platforms.filter(key => typeof key === 'string' && key !== '') : [];
         const changed = nowConfigured !== configured || state.platform !== platform || nowPlatforms.join(',') !== platforms.join(',');
+        if (enabledIds && enabledIds !== warmedIds) {
+            warmedIds = enabledIds;
+            // 后台预热，不挡状态更新：脚本窗口提前开好，首播和探测就不用等首次开窗口。
+            void transport.request('warmup').catch(() => undefined);
+        }
         configured = nowConfigured;
         platform = state.platform;
         platforms = nowPlatforms;

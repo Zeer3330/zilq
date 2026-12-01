@@ -7,6 +7,9 @@ import { getPlaybackAnalysisTarget } from '../playbackRecovery/representationReg
 import { usePlaybackStore } from '../../stores/usePlaybackStore';
 import { useAutomixSettingsStore } from '../../stores/useAutomixSettingsStore';
 import { useStemMixerStore, type StemMixerStatus } from '../../stores/useStemMixerStore';
+import { useKaraokeStore } from '../../karaoke/useKaraokeStore';
+import { useKaraokeTakeStore } from '../../karaoke/karaokeTake';
+import { loadKaraokeGuidePitch, releaseKaraokeGuidePitch, useKaraokeGuideStore } from '../../karaoke/guidePitchRun';
 import { createStemMixerPlayer, type StemMixerPlayer } from './stemMixerPlayer';
 import { stemMixerBlock } from './stemMixerAvailability';
 import { STEM_MIXER_MAX_SECONDS, STEM_MIXER_TASK, stemMixerTask } from './stemMixerTask';
@@ -87,6 +90,16 @@ export function useStemMixer({ audioRef, audioContextRef, getActiveChain, hifiBl
         if (state.stemMixerGains !== before.stemMixerGains) void playerRef.current?.player.then(player => player?.setGains(state.stemMixerGains));
     }), []);
 
+    // K 歌的 B 档同理：开关一变就告诉 worklet，不等 React 重渲染。
+    useEffect(() => useKaraokeStore.subscribe((state, before) => {
+        if (state.karaokeActive !== before.karaokeActive) void playerRef.current?.player.then(player => player?.setCenterCancel(state.karaokeActive));
+    }), []);
+
+    // 升降调跟 centerCancel 同一个模式：key 一变就直接推给 worklet；新建 player 时补发当前值。
+    useEffect(() => useKaraokeTakeStore.subscribe((state, before) => {
+        if (state.key !== before.key) void playerRef.current?.player.then(player => player?.setKey(state.key));
+    }), []);
+
     // 同一首歌换了地址：块照用。
     useEffect(() => {
         void playerRef.current?.player.then((player) => {
@@ -96,6 +109,33 @@ export function useStemMixer({ audioRef, audioContextRef, getActiveChain, hifiBl
     }, [audioSrc]);
 
     const hasSrc = Boolean(audioSrc);
+    // K 歌要真人声的引导音高：借这一趟分轨把人声轨的基频读出来（guidePitchRun.ts）。
+    // 独立 effect，不把 karaokeActive 塞进上面那个分轨调度的依赖里，免得开关一时重开整首。
+    useEffect(() => {
+        const maybe = () => {
+            if (!active || !hasSrc || !key || !useKaraokeStore.getState().karaokeActive) return;
+            const guide = useKaraokeGuideStore.getState();
+            if (guide.key === key && guide.phase !== 'idle') return;
+            guide.set(key, null, 'loading');
+            const current = usePlaybackStore.getState().currentSong;
+            if (!current || getPlaybackAnalysisTarget(current).key !== key) return;
+            const { representation } = getPlaybackAnalysisTarget(current);
+            void loadKaraokeGuidePitch(key, async () => (await readTrackBytes(current, key, representation)).bytes)
+                .catch((error: unknown) => {
+                    // 分析抛错（分轨中断、缓存写失败）：面板别再挂着「正在读人声」，说清楚没有这条轨。
+                    console.warn('[KaraokeGuide] pitch run failed', error);
+                    const now = useKaraokeGuideStore.getState();
+                    if (now.key === key && now.phase === 'loading') now.set(key, now.guide, now.guide ? 'ready' : 'unavailable', now.progress);
+                });
+        };
+        const unsubscribe = useKaraokeStore.subscribe(maybe);
+        maybe();
+        return () => {
+            unsubscribe();
+            if (key) releaseKaraokeGuidePitch(key);
+        };
+    }, [active, hasSrc, key]);
+
     useEffect(() => {
         const { setStemMixerStatus } = useStemMixerStore.getState();
         const current = usePlaybackStore.getState().currentSong;
@@ -137,6 +177,10 @@ export function useStemMixer({ audioRef, audioContextRef, getActiveChain, hifiBl
             if (playerRef.current?.context !== context) {
                 const made = createStemMixerPlayer(context).then((player) => {
                     player?.setGains(useStemMixerStore.getState().stemMixerGains);
+                    // 新建的 worklet 不知道现在是 K 歌：补一次模式，否则开唱时头几秒还是原唱。
+                    player?.setCenterCancel(useKaraokeStore.getState().karaokeActive);
+                    // 同理补一次升降调（进 K 歌时可能已经选了调）。
+                    player?.setKey(useKaraokeTakeStore.getState().key);
                     return player;
                 });
                 playerRef.current = { context, player: made };

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Play, Pause } from 'lucide-react';
+import { Play, Pause, Maximize2 } from 'lucide-react';
 import { MotionValue } from 'framer-motion';
 import ProgressBar from './ProgressBar';
 import { PlayerState, LyricData, Theme } from '../types';
@@ -24,8 +24,9 @@ import { usePlayerOverlayObstacle } from '../hooks/usePlayerOverlayLayout';
 import { useSupportsFinePointer } from '../hooks/useSupportsFinePointer';
 import { resolvePlayerCapsuleNavigationTarget } from '../hooks/useAppNavigation';
 import { useCapsulePaletteStore } from '../stores/useCapsulePaletteStore';
-import { openCommandPalette } from '../stores/useAppViewStore';
+import { openCommandPalette, useAppViewStore } from '../stores/useAppViewStore';
 import { usePlaybackEntryViewStore } from '../stores/usePlaybackEntryViewStore';
+import { useImmersivePlaybackStore } from '../stores/useImmersivePlaybackStore';
 import { resolveLyricSeekMediaTime } from '../utils/lyrics/lyricSeekTime';
 import { HifiProgressRow } from './hifi/HifiBadge';
 import { useIsHifiRoute } from './hifi/useHifiSignalPath';
@@ -201,7 +202,9 @@ const FloatingPlayerControls: React.FC<FloatingPlayerControlsProps> = ({
     const slotCustomization = usePlayerControlSlotCustomization(slotPrimary, slotSecondary);
     const { slotPicker, closeSlotPicker, slotSuggestion } = slotCustomization;
     // 自动隐藏播放页控件只看鼠标移动：盯着更换浮层看选项时不动鼠标，浮层不能跟着整条控制条一起淡出。
-    const isHidden = isChromeHidden && slotPicker === null;
+    // 沉浸播放时整条一起收起来（进度条、胶囊、胶囊上方那排控件）。
+    const isImmersive = useImmersivePlaybackStore(state => state.isImmersive);
+    const isHidden = (isChromeHidden || isImmersive) && slotPicker === null;
     const { ref: layoutRef, invalidate: invalidateLayout } = usePlayerOverlayObstacle('player-controls', 'playback', !isHidden);
     // 命令面板从胶囊原地长出来时要量它，所以胶囊节点除了交给遮挡登记，也留一份自己的。
     const capsuleElementRef = useRef<HTMLDivElement | null>(null);
@@ -1013,6 +1016,10 @@ const ExpandedView: React.FC<ExpandedViewProps> = ({
     onCustomizePrimary,
     onCustomizeSecondary,
 }) => {
+    const { t } = useTranslation();
+    const enterImmersive = useImmersivePlaybackStore(state => state.enter);
+    // 沉浸播放只在播放页有意义：别的页面上没有可铺满的舞台，也没有要藏起来的控件。
+    const isPlayerView = useAppViewStore(state => state.view === 'player');
     const isHifiRoute = useIsHifiRoute();
     const progressBar = (
         <ProgressBar
@@ -1096,6 +1103,22 @@ const ExpandedView: React.FC<ExpandedViewProps> = ({
                     className="col-start-3 row-start-2 justify-self-start sm:justify-self-auto"
                     onCustomize={onCustomizeSecondary}
                 />
+
+                {/* 沉浸播放：手机上没有全屏这回事，只在桌面档出现；离开播放页也不出现。 */}
+                {isPlayerView && (
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            enterImmersive();
+                        }}
+                        title={t('ui.immersiveEnter')}
+                        aria-label={t('ui.immersiveEnter')}
+                        className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-(--text-secondary) transition-colors hover:bg-white/10 sm:inline-flex"
+                    >
+                        <Maximize2 size={14} />
+                    </button>
+                )}
             </div>
 
             {/* Row 2: Current Time, Progress Bar, Duration */}

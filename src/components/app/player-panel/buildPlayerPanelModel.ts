@@ -3,7 +3,7 @@ import type { RefObject } from 'react';
 import type UnifiedPanel from '../../UnifiedPanel';
 import { setIsPanelOpen, setPanelTab } from '../../../stores/useAppViewStore';
 import { handleSetVisualizerMode } from '../../../stores/useVisualizerSettingsStore';
-import { handleSetVolume, handleToggleMute, setAudioQuality } from '../../../stores/useAudioSettingsStore';
+import { handleSetVolume, handleToggleMute } from '../../../stores/useAudioSettingsStore';
 import { openSettings } from '../../../stores/useSettingsModalStore';
 import { handleToggleCoverColorBg } from '../../../stores/useThemeSettingsStore';
 
@@ -98,6 +98,7 @@ export type PlayerPanelDeps = {
     moveQueueSongToNext: UnifiedPanelProps['queue']['onMoveSongToNext'];
     saveCurrentQueueAsPlaylist: UnifiedPanelProps['library']['onSaveCurrentQueueAsPlaylist'];
     accountController: UnifiedPanelProps['account']['accountController'];
+    onOnlineQualityChange: UnifiedPanelProps['account']['onOnlineQualityChange'];
     handleSyncData: UnifiedPanelProps['account']['onSyncData'];
     isSyncing: UnifiedPanelProps['account']['isSyncing'];
     handleToggleDaylight: () => void;
@@ -178,6 +179,7 @@ export const buildPlayerPanelModel = ({
     openCurrentNavidromeArtist,
     handleCopySongInfoSuccess,
     accountController,
+    onOnlineQualityChange,
     audioQuality,
     handleSyncData,
     isSyncing,
@@ -272,8 +274,8 @@ export const buildPlayerPanelModel = ({
         },
         account: {
             accountController,
+            onOnlineQualityChange,
             audioQuality,
-            onAudioQualityChange: setAudioQuality,
             onSyncData: handleSyncData,
             isSyncing,
             useCoverColorBg,

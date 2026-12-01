@@ -56,8 +56,9 @@ function LoginAccountTabProbe(props: ProbeProps) {
             >
                 <AccountTab
                     accountController={account}
+                    currentSong={null}
                     audioQuality="high"
-                    onAudioQualityChange={() => { }}
+                    onOnlineQualityChange={async () => null}
                     onSyncData={() => { }}
                     isSyncing={false}
                     onNavigateHome={() => setSaid('go home')}

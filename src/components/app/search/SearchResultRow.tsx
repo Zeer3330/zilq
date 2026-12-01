@@ -1,5 +1,5 @@
 import React from 'react';
-import { Disc, NotebookPen, Play, Plus, Star } from 'lucide-react';
+import { Disc, Download, NotebookPen, Play, Plus, Star } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { UnifiedSong } from '../../../types';
 import type { MediaId } from '../../../types/onlineMusic';
@@ -8,6 +8,7 @@ import { getSizedCoverUrl } from '../../../utils/coverUrl';
 import { getSongTag, isSongUnavailable } from '../../../services/onlineMusic/songAvailability';
 import { canResolveSongCatalogRef } from '../../../services/onlineMusic/catalogRefs';
 import { getProviderSongMetadata } from '../../../services/onlineMusic/songMetadata';
+import { searchPlatformTagOf } from './searchPlatformTag';
 
 // src/components/app/search/SearchResultRow.tsx
 
@@ -19,6 +20,8 @@ type SearchResultRowProps = {
     onAddTrackToQueue: (track: UnifiedSong) => void;
     /** 加入速记簿；不给就没有那颗。 */
     onCollectTrack?: (track: UnifiedSong) => void;
+    /** 下载（洛雪音源）；不给就没有那颗。 */
+    onDownloadTrack?: (track: UnifiedSong) => void;
     /** 收藏到歌单（应用的歌单选择器，含「我喜欢」）；这首的来源既不支持歌单也不支持红心时没有那颗。 */
     canSaveTrackToPlaylist?: (track: UnifiedSong) => boolean;
     onSaveTrackToPlaylist?: (track: UnifiedSong) => void;
@@ -40,6 +43,7 @@ const SearchResultRow: React.FC<SearchResultRowProps> = ({
     onPlayTrack,
     onAddTrackToQueue,
     onCollectTrack,
+    onDownloadTrack,
     canSaveTrackToPlaylist,
     onSaveTrackToPlaylist,
     onOpenArtist,
@@ -50,6 +54,8 @@ const SearchResultRow: React.FC<SearchResultRowProps> = ({
     const tag = getSongTag(track, { unavailable: t('status.songUnavailableTag'), video: t('status.songVideoTag') });
     const metadata = getProviderSongMetadata(track);
     const coverUrl = getSizedCoverUrl(metadata.coverUrl, 120);
+    // 音源在 `sourceRef.providerData` 上标的「这首歌来自哪一家」（洛雪聚合四家时用它）；没标就不显示。
+    const platformBadge = searchPlatformTagOf(track)?.label ?? '';
     const artists = metadata.artists;
     const album = metadata.album;
     const canOpenAlbum = Boolean(album?.name && (
@@ -142,6 +148,12 @@ const SearchResultRow: React.FC<SearchResultRowProps> = ({
                     </div>
                 </div>
 
+                {/* 平台标记落在歌曲信息与时长之间：聚合搜索时一眼看出这首来自哪一家。 */}
+                {platformBadge && (
+                    <span className="hidden shrink-0 border border-current/25 px-1.5 py-px text-[10px] font-semibold tracking-wider opacity-70 sm:block">
+                        {platformBadge}
+                    </span>
+                )}
                 <span className="hidden shrink-0 font-mono text-xs opacity-40 sm:block">
                     {formatDuration(metadata.durationMs)}
                 </span>
@@ -156,6 +168,18 @@ const SearchResultRow: React.FC<SearchResultRowProps> = ({
                         data-search-row-action="collect"
                     >
                         <NotebookPen size={16} />
+                    </button>
+                )}
+                {!isUnavailable && onDownloadTrack && (
+                    <button
+                        type="button"
+                        onClick={() => onDownloadTrack(track)}
+                        className="search-row-action"
+                        title="下载"
+                        aria-label="下载"
+                        data-search-row-action="download"
+                    >
+                        <Download size={16} />
                     </button>
                 )}
                 {!isUnavailable && onSaveTrackToPlaylist && canSaveTrackToPlaylist?.(track) && (

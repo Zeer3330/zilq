@@ -1,5 +1,6 @@
 import type { AutomixDeckChain } from '../automix/crossfadeGraph';
 import workletUrl from './stemMixer.worklet.ts?worker&url';
+import { renderCapturedBacking, renderCapturedVocal, renderPcmBacking, vocalRmsOf, type CapturedBackingChunk, type PcmBackingChunk } from './mixBacking';
 
 // src/services/stemMixer/stemMixerPlayer.ts
 // 分轨调音台的播放端（主线程）：把 worklet（stemMixer.worklet.ts）插进正在放的那个 deck，跟着元素走。
@@ -28,14 +29,19 @@ const nodes = new WeakMap<AutomixDeckChain, AudioWorkletNode>();
 /** 出过错、已拆下的 worklet：不再往里送，也不算在跟着放。 */
 const failed = new WeakSet<AudioWorkletNode>();
 
+/** K 歌录制要拿到当前伴奏的旁路流；player 在 useStemMixer 里创建，这里只留一个只读入口。 */
+let activePlayer: StemMixerPlayer | null = null;
+export const getStemMixerPlayer = (): StemMixerPlayer | null => activePlayer;
+
 /** 这个 deck 的 worklet：第一次时插进 source 与 replayGain 之间（每个 deck 一次，之后一直在那里）。 */
 const nodeFor = (context: AudioContext, chain: AutomixDeckChain): AudioWorkletNode => {
     const existing = nodes.get(chain);
     if (existing) return existing;
     const node = new AudioWorkletNode(context, 'folia-stem-mixer', {
         numberOfInputs: 1,
-        numberOfOutputs: 1,
-        outputChannelCount: [2],
+        // 第一路给听众，第二路给 K 歌录制（同样的伴奏，不带原唱，见 worklet 文件头）。
+        numberOfOutputs: 2,
+        outputChannelCount: [2, 2],
         channelCount: 2,
         channelCountMode: 'explicit',
         channelInterpretation: 'speakers',
@@ -67,6 +73,9 @@ const normalise = (src: string | null | undefined): string | null => {
     }
 };
 
+/** 一次起播的锚点：音频时钟第 `frame` 帧对应歌曲第 `songSec` 秒。K 歌录音按帧号对齐用。 */
+export type PlayAnchor = { frame: number; songSec: number };
+
 export interface StemMixerPlayer {
     /** 一首新歌（key、元素当时的 src）：之前的块丢掉。 */
     load: (key: string, src: string) => void;
@@ -82,6 +91,26 @@ export interface StemMixerPlayer {
     /** 已有块的区间（44.1 kHz 采样），按 from 排好、相接的已并起来。 */
     covered: () => ReadonlyArray<readonly [number, number]>;
     setGains: (gains: readonly number[]) => void;
+    /** 没人声轨可放时对输入做中置抵消（K 歌 B 档）；关掉原样透传。换 deck 后会重发。 */
+    setCenterCancel: (on: boolean) => void;
+    /** K 歌升降调：把半音数交给 worklet 的双粒状移调器，速度不变。 */
+    setKey: (semitones: number) => void;
+    /** K 歌录制用：worklet 第二路输出（伴奏，不含原唱）的旁路流。 */
+    tapStream: () => MediaStream | null;
+    /** 播放所在的 AudioContext：K 歌的麦克风采集要挂在同一个时钟上。 */
+    audioContext: () => AudioContext;
+    /** 每次起播/跳转的锚点（帧号 → 歌曲位置），按时间先后。 */
+    anchors: () => ReadonlyArray<PlayAnchor>;
+    /** K 歌期间留下原曲与人声块，导出时用它们还原整首伴奏（含跳转跳过的区间）。 */
+    setMixCapture: (on: boolean) => void;
+    /** 已缓存块还原出的完整伴奏；没有缓存时返回 null。 */
+    capturedBacking: (durationSec: number) => AudioBuffer | null;
+    /** worklet 第二路直接回传的 PCM，按设备采样率拼成实际录到的伴奏。 */
+    capturedPcm: (durationSec: number) => AudioBuffer | null;
+    /** 缓存块里原唱人声道还原出的单声道人声：自动对齐把它当参考。 */
+    capturedVocal: (durationSec: number) => AudioBuffer | null;
+    /** 缓存块里原唱人声道的 RMS，给成品设声伴比初值；没有缓存时返回 0。 */
+    capturedVocalRms: () => number;
     /** 接到这个 deck、跟着这个元素（换 deck 时再调一次）；null 不再跟。 */
     follow: (chain: AutomixDeckChain | null, element: HTMLMediaElement | null) => void;
     /** 元素此刻的位置（44.1 kHz 采样），没有元素时为 null。 */
@@ -112,6 +141,8 @@ export const createStemMixerPlayer = async (context: AudioContext): Promise<Stem
     let chain: AutomixDeckChain | null = null;
     let element: HTMLMediaElement | null = null;
     let gains: number[] = [1, 1, 1, 1];
+    /** K 歌 B 档：没有块的时候 worklet 对输入做中置抵消。 */
+    let centerCancel = false;
     /** 每载入一首（或不再放）加一；worklet 只收这一代的块。 */
     let gen = 0;
     let sounding = false;
@@ -119,8 +150,21 @@ export const createStemMixerPlayer = async (context: AudioContext): Promise<Stem
     let timer: ReturnType<typeof setInterval> | null = null;
     /** 每次起播加一；worklet 的位置报告带着它，旧的不算（跳转后晚到的会被当成走偏）。 */
     let seq = 0;
+    /** K 歌录制旁路：worklet 的输出同时送一路到 MediaStreamDestination。 */
+    let tapDestination: MediaStreamAudioDestinationNode | null = null;
+    /** K 歌导出要的整首伴奏：块送到 worklet 前先留下原曲与人声四路。 */
+    let mixCapture = false;
+    let capturedChunks: CapturedBackingChunk[] = [];
+    let capturedPcmChunks: PcmBackingChunk[] = [];
+    /** 起播锚点（帧号 → 歌曲位置）；按首尾相接的播放顺序累积，换歌/换 deck 时清空。 */
+    let anchors: PlayAnchor[] = [];
 
     const post = (message: unknown, transfer: Transferable[] = []) => node?.port.postMessage(message, transfer);
+
+    const connectTap = () => {
+        // 第二路输出：伴奏那一版，人声轨按 0 算（开着原唱也不进成品）。
+        if (node && tapDestination) node.connect(tapDestination, 1);
+    };
 
     const remerge = () => {
         const merged: Array<[number, number]> = [];
@@ -184,6 +228,27 @@ export const createStemMixerPlayer = async (context: AudioContext): Promise<Stem
         if (event.data.type === 'position' && event.data.seq === seq) lastReport = { position: event.data.position, time: event.data.time };
     };
 
+    /** worklet 回传的第二路 PCM，按绝对设备采样位置存着，导出时拼回时间轴。 */
+    const onPortMessage = (event: MessageEvent) => {
+        onReport(event as MessageEvent<{ type: string; position: number; time: number; seq: number }>);
+        const data = event.data as {
+            type?: string;
+            from?: number;
+            to?: number;
+            left?: Float32Array;
+            right?: Float32Array;
+            frame?: number;
+            position?: number;
+        };
+        if (data.type === 'captured' && data.left && data.right) {
+            capturedPcmChunks.push({ from: data.from ?? 0, to: data.to ?? 0, left: data.left, right: data.right });
+        }
+        if (data.type === 'anchor' && typeof data.frame === 'number') {
+            anchors.push({ frame: data.frame, songSec: (data.position ?? 0) / STEM_RATE });
+            if (anchors.length > 512) anchors.splice(0, anchors.length - 512);
+        }
+    };
+
     const events = ['play', 'playing', 'pause', 'waiting', 'stalled', 'seeking', 'seeked', 'ratechange', 'ended', 'emptied', 'loadstart', 'canplay'];
     const onEvent = (event: Event) => {
         // 跳转、缓冲、换源：先停，等能放了再按新位置起播。
@@ -194,6 +259,9 @@ export const createStemMixerPlayer = async (context: AudioContext): Promise<Stem
     const clearChunks = () => {
         spans = [];
         ranges = [];
+        capturedChunks = [];
+        capturedPcmChunks = [];
+        anchors = [];
         gen += 1;
         post({ type: 'load', gen });
     };
@@ -211,8 +279,11 @@ export const createStemMixerPlayer = async (context: AudioContext): Promise<Stem
             element = nextElement;
             node = chain ? nodeFor(context, chain) : null;
             if (node) {
-                node.port.onmessage = onReport;
+                node.port.onmessage = onPortMessage;
+                connectTap();
                 post({ type: 'gains', gains });
+                post({ type: 'mode', centerCancel });
+                if (mixCapture) post({ type: 'capture', on: true });
                 clearChunks();
             }
             if (element) for (const type of events) element.addEventListener(type, onEvent);
@@ -242,7 +313,7 @@ export const createStemMixerPlayer = async (context: AudioContext): Promise<Stem
         };
     }
 
-    return {
+    const player: StemMixerPlayer = {
         load: (key, src) => {
             stopSounding();
             loaded = { key, src: normalise(src) };
@@ -257,6 +328,13 @@ export const createStemMixerPlayer = async (context: AudioContext): Promise<Stem
         loadedKey: () => loaded?.key ?? null,
         addChunk: (from, to, data) => {
             if (!loaded || !node || failed.has(node)) return false;
+            if (mixCapture) {
+                // postMessage 会转移 buffer，先复制原曲 L/R 与人声 L/R（伴奏 = 原曲 - 人声）。
+                const keep = [0, 1, 6, 7].map(index => data[index]?.slice() ?? new Int16Array(0));
+                const channels = new Array<Int16Array>(8).fill(new Int16Array(0));
+                keep.forEach((channel, at) => { channels[[0, 1, 6, 7][at]] = channel; });
+                capturedChunks.push({ from, to, channels });
+            }
             spans.push([from, to]);
             remerge();
             post({ type: 'chunk', gen, from, to, data }, data.map(channel => channel.buffer));
@@ -275,6 +353,60 @@ export const createStemMixerPlayer = async (context: AudioContext): Promise<Stem
             gains = [...next];
             post({ type: 'gains', gains });
         },
+        setCenterCancel: (on) => {
+            centerCancel = on;
+            post({ type: 'mode', centerCancel: on });
+        },
+        setKey: (semitones) => {
+            post({ type: 'key', semitones });
+        },
+        tapStream: () => {
+            if (!node) return null;
+            if (!tapDestination) tapDestination = context.createMediaStreamDestination();
+            connectTap();
+            return tapDestination.stream;
+        },
+        audioContext: () => context,
+        anchors: () => anchors,
+        setMixCapture: (on) => {
+            mixCapture = on;
+            console.info(`[StemMixer] K 歌伴奏 PCM 抓取${on ? '开启' : '关闭'}`);
+            post({ type: 'capture', on });
+            if (!on) {
+                capturedChunks = [];
+                capturedPcmChunks = [];
+            }
+        },
+        capturedBacking: (durationSec) => {
+            if (capturedChunks.length === 0) return null;
+            const frames = Math.max(0, Math.ceil(durationSec * STEM_RATE));
+            const channels = renderCapturedBacking(capturedChunks, frames);
+            const buffer = new AudioBuffer({ numberOfChannels: 2, length: frames, sampleRate: STEM_RATE });
+            buffer.copyToChannel(new Float32Array(channels.left), 0);
+            buffer.copyToChannel(new Float32Array(channels.right), 1);
+            return buffer;
+        },
+        capturedPcm: (durationSec) => {
+            if (capturedPcmChunks.length === 0) return null;
+            const frames = Math.max(0, Math.ceil(durationSec * context.sampleRate));
+            const channels = renderPcmBacking(capturedPcmChunks, frames);
+            let peak = 0;
+            for (let i = 0; i < channels.left.length; i += 1) peak = Math.max(peak, Math.abs(channels.left[i]));
+            console.info(`[StemMixer] 伴奏 PCM 缓存 ${capturedPcmChunks.length} 块，峰值 ${peak.toFixed(4)}`);
+            const buffer = new AudioBuffer({ numberOfChannels: 2, length: frames, sampleRate: context.sampleRate });
+            buffer.copyToChannel(new Float32Array(channels.left), 0);
+            buffer.copyToChannel(new Float32Array(channels.right), 1);
+            return buffer;
+        },
+        capturedVocalRms: () => vocalRmsOf(capturedChunks),
+        capturedVocal: (durationSec) => {
+            if (capturedChunks.length === 0) return null;
+            const frames = Math.max(0, Math.ceil(durationSec * STEM_RATE));
+            const samples = renderCapturedVocal(capturedChunks, frames);
+            const buffer = new AudioBuffer({ numberOfChannels: 1, length: frames, sampleRate: STEM_RATE });
+            buffer.copyToChannel(new Float32Array(samples), 0);
+            return buffer;
+        },
         follow,
         playhead: () => (element ? Math.round(element.currentTime * STEM_RATE) : null),
         following: matches,
@@ -282,6 +414,9 @@ export const createStemMixerPlayer = async (context: AudioContext): Promise<Stem
         dispose: () => {
             unload();
             follow(null, null);
+            if (activePlayer === player) activePlayer = null;
         },
     };
+    activePlayer = player;
+    return player;
 };

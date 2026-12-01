@@ -203,7 +203,7 @@ describe('library core layer boundaries', () => {
     it('keeps the home orchestration in core: the grid home views call no library or Navidrome service', () => {
         // P3.3：来源 / 页签、在线首页数据、导入、Navidrome 概览、文件夹树都在 core（model / services / bindings），
         // 网格的首页视图只做展示（omni 只剩 Grid3D 的二维码登录与账户切换在用）。
-        const HOME_VIEWS = ['Grid3D.tsx', 'LocalGrid3DView.tsx', 'NavidromeGrid3DView.tsx'].map(name => `src/library/suites/grid/home/${name}`);
+        const HOME_VIEWS = ['Grid3D.tsx', 'ZilqGrid3DView.tsx', 'NavidromeGrid3DView.tsx'].map(name => `src/library/suites/grid/home/${name}`);
         const offenders = offendersOf(HOME_VIEWS, target => (
             /^src\/services\/(localMusicService|foliaPlaylist\/\w+|localLibraryDirectoryTree|localLibraryAvailability|navidromeService)$/.test(target)
             || /^src\/hooks\/useLocalLibraryCatalog$/.test(target)

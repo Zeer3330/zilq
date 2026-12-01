@@ -8,7 +8,9 @@ const RELEASE_CHANNELS = {
     updaterChannel: 'latest',
     allowPrerelease: false,
     updateEnabled: true,
-    rollingReleaseTag: null,
+    // fork：稳定版发到固定 tag `stable` 的滚动 release（`build/publishStable.mjs` 覆盖资产），
+    // 这样更新地址不变、可以挂在公共 GitHub 镜像后面。上游这里是 null（每个版本一个 tag）。
+    rollingReleaseTag: 'stable',
   },
   limo: {
     id: 'limo',
@@ -57,13 +59,46 @@ function resolveReleaseChannel(version, declaredChannel) {
 }
 
 function getReleaseUrl(channel, version, releasesUrl) {
+  const base = typeof releasesUrl === 'string' ? releasesUrl.trim().replace(/\/+$/, '') : '';
   const release = resolveReleaseChannel(version, channel);
   if (release.rollingReleaseTag) {
-    return `${releasesUrl}/tag/${release.rollingReleaseTag}`;
+    return `${base}/tag/${release.rollingReleaseTag}`;
   }
 
   const normalizedVersion = typeof version === 'string' ? version.trim().replace(/^v/i, '') : '';
-  return normalizedVersion ? `${releasesUrl}/tag/v${normalizedVersion}` : releasesUrl;
+  return normalizedVersion ? `${base}/tag/v${normalizedVersion}` : base;
+}
+
+// fork: the public GitHub proxy going in front of github.com. Anything that is not a bare http(s) host
+// is dropped: a half-written mirror (`ghfast.top`, or a missing trailing slash) would produce a URL the
+// updater cannot even parse, and setFeedURL throwing takes the main window down with it.
+function normalizeMirrorPrefix(mirror) {
+  if (typeof mirror !== 'string') {
+    return '';
+  }
+  const trimmed = mirror.trim();
+  if (!/^https?:\/\/[^/?#]+\/?$/.test(trimmed)) {
+    return '';
+  }
+  return trimmed.endsWith('/') ? trimmed : `${trimmed}/`;
+}
+
+// fork: the rolling tag a release lane overwrites on every publish. Publishing the stable channel to one
+// fixed release (instead of one release per version) keeps the download URL constant, which is what lets
+// it sit behind a mirror.
+function resolveRollingTag(releaseChannel) {
+  return releaseChannel?.rollingReleaseTag || null;
+}
+
+// Directory the updater reads `<channel>.yml` and the installer from: the rolling release's assets,
+// optionally behind a public GitHub proxy.
+function getReleaseAssetBase(releaseChannel, github) {
+  const tag = resolveRollingTag(releaseChannel);
+  if (!tag || !github?.owner || !github?.repo) {
+    return null;
+  }
+  const prefix = normalizeMirrorPrefix(github.mirror);
+  return `${prefix}https://github.com/${github.owner}/${github.repo}/releases/download/${tag}/`;
 }
 
 // Builds a provider configuration that can read rolling prerelease assets without GitHub's release-feed selection.
@@ -72,10 +107,13 @@ function getUpdateProviderConfig(releaseChannel, github) {
     return null;
   }
 
-  if (releaseChannel.rollingReleaseTag) {
+  // fork: a rolling release is read through the generic provider, so neither the check nor the download
+  // touches api.github.com (unreachable behind the GFW) and both can go through `github.mirror`.
+  const assetBase = getReleaseAssetBase(releaseChannel, github);
+  if (assetBase) {
     return {
       provider: 'generic',
-      url: `https://github.com/${github.owner}/${github.repo}/releases/download/${releaseChannel.rollingReleaseTag}/`,
+      url: assetBase,
       channel: releaseChannel.updaterChannel,
       useMultipleRangeRequest: false,
     };
@@ -94,10 +132,11 @@ function getUpdateDiscoveryConfig(releaseChannel, github) {
     return null;
   }
 
-  if (releaseChannel.rollingReleaseTag) {
+  const assetBase = getReleaseAssetBase(releaseChannel, github);
+  if (assetBase) {
     return {
       format: 'yaml',
-      url: `https://github.com/${github.owner}/${github.repo}/releases/download/${releaseChannel.rollingReleaseTag}/${releaseChannel.updaterChannel}.yml`,
+      url: `${assetBase}${releaseChannel.updaterChannel}.yml`,
     };
   }
 

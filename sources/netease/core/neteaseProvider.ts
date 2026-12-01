@@ -5,6 +5,8 @@ import type {
     FoliumSourceDef,
     FoliumSourceLyricsResult,
     FoliumSourceLyricsTrack,
+    FoliumSourceMvItem,
+    FoliumSourceMvPlayUrl,
     FoliumSourceNamedRef,
     FoliumSourcePage,
     FoliumSourceSong,
@@ -458,6 +460,34 @@ const collectionsIn = (list: unknown, type?: string): FoliumSourceCollection[] =
     Array.isArray(list) ? list.map(raw => normalizeNeteaseCollection(raw, type)) : []
 );
 
+/** One MV of `/search` type 1004 as the source's (`video.mv@1`); null where it names no MV. */
+const normalizeNeteaseMv = (raw: unknown): FoliumSourceMvItem | null => {
+    const entry = asAnswer(raw);
+    const id = entry.id ?? entry.vid;
+    const title = String(entry.name || entry.title || '').trim();
+    if (id === undefined || id === null || !title) return null;
+    const artists = (Array.isArray(entry.artists) ? entry.artists : [])
+        .map((artist: unknown) => String(asAnswer(artist).name || '').trim())
+        .filter(Boolean);
+    // `/search` 的 duration 是毫秒（2026-11 实测），cover 是封面地址。
+    const durationMs = Number(entry.duration);
+    const playCount = Number(entry.playCount);
+    const coverUrl = optionalText(entry.cover);
+    return {
+        id: String(id),
+        title,
+        artists,
+        ...(coverUrl ? { coverUrl } : {}),
+        ...(Number.isFinite(durationMs) && durationMs > 0 ? { durationMs } : {}),
+        ...(Number.isFinite(playCount) && playCount > 0 ? { playCount } : {}),
+    };
+};
+
+/** NetEase's list of MVs as the source's; none where it gave no list. */
+const mvsIn = (list: unknown): FoliumSourceMvItem[] => (
+    Array.isArray(list) ? list.map(normalizeNeteaseMv).filter((item): item is FoliumSourceMvItem => item !== null) : []
+);
+
 const pageOf = <T>(items: T[], offset: number, hasMore: boolean, total?: number): FoliumSourcePage<T> => ({
     items, hasMore, nextOffset: offset + items.length, ...(total === undefined ? {} : { total }),
 });
@@ -609,6 +639,27 @@ export const createNeteaseSource = (): FoliumSourceDef => {
                     if (code !== 200) {
                         throw neteaseError('unavailable', `NetEase rejected the listening report: code ${code}`, { code });
                     }
+                },
+            },
+            'video.mv@1': {
+                async searchMvs(query, limit, offset) {
+                    const response = await neteaseApi.searchMvs(query, limit, offset);
+                    // 拒绝的回答（本地后端的 502、网易云的风控）说的是这次没问到，不是「没有 MV」。
+                    if (isRefusedNeteaseAnswer(response)) throw neteaseAnswerError(response, 'the MV search');
+                    const result = asAnswer(response.result);
+                    const items = mvsIn(result.mvs);
+                    const total = Number(result.mvCount || items.length);
+                    return pageOf(items, offset, items.length > 0 && offset + items.length < total, total);
+                },
+                // `quality` 就是画质上限（高度），网易云的 `r` 也是它。
+                async getMvPlayUrl(id, quality): Promise<FoliumSourceMvPlayUrl | null> {
+                    // `/mv/url` 的 r 只认到 1080（4k / 1080p60 这两档 B 站才有）：更高的上限夹到 1080，
+                    // 不把 2160 原样发给网易云拿到一个说不清的回答。
+                    const response = await neteaseApi.getMvUrl(toNeteaseId(id), Math.min(quality ?? 1080, 1080));
+                    if (isRefusedNeteaseAnswer(response)) throw neteaseAnswerError(response, 'the MV URL');
+                    // 200 但没有地址：这支 MV 在这个画质上放不了（要登录、要会员、下架了）。
+                    const url = optionalText(asAnswer(response.data).url);
+                    return url ? { url } : null;
                 },
             },
             'lyrics@1': {

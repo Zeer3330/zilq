@@ -62,7 +62,8 @@ export type FoliumSourceCapabilityId =
     | 'explore@1'
     | 'mutations@1'
     | 'covers@1'
-    | 'raw@1';
+    | 'raw@1'
+    | 'video.mv@1';
 
 /**
  * Folium 2: what a source implements, by capability id. A standard capability the host does not know is
@@ -105,6 +106,8 @@ export interface FoliumSourceCapabilities {
     'covers@1'?: FoliumSourceCovers;
     /** The source's own backend endpoints, for `platform.raw`. */
     'raw@1'?: FoliumSourceRaw;
+    /** The source's music videos: searching them and playing their picture. */
+    'video.mv@1'?: FoliumSourceMv;
     /** A custom capability: `x.<mod id>.<name>@<version>`. */
     [custom: `x.${string}`]: unknown;
 }
@@ -463,6 +466,45 @@ export interface FoliumSourceSearch {
     searchAlbums?(query: string, limit: number, offset: number): Promise<FoliumSourcePage<FoliumSourceCollection>>;
     /** Playlists (`type: 'playlist'`); left out where the source has no playlist search. */
     searchPlaylists?(query: string, limit: number, offset: number): Promise<FoliumSourcePage<FoliumSourceCollection>>;
+}
+
+/** Folium 2: an MV as a source describes it (`video.mv@1`). Small and plain JSON, like a song's public face. */
+export interface FoliumSourceMvItem {
+    /** The MV's id at the source. */
+    id: string;
+    /** Its title. */
+    title: string;
+    /** The singers'/artists' names, in order. */
+    artists: string[];
+    /** Its cover picture. */
+    coverUrl?: string;
+    /** Milliseconds. */
+    durationMs?: number;
+    /** How many times the source counts it played. */
+    playCount?: number;
+}
+
+/** Folium 2: where an MV's video plays from (`video.mv@1`). */
+export interface FoliumSourceMvPlayUrl {
+    /** The video's address (a progressive mp4 where the source has one). */
+    url: string;
+    /** Headers the address needs to play (a Referer); the host sends them as it streams. */
+    headers?: Record<string, string>;
+    /** Its size in pixels, where the source says it. */
+    width?: number;
+    height?: number;
+}
+
+/** Folium 2: `video.mv@1`: the source's music videos. */
+export interface FoliumSourceMv {
+    /** MVs for `query`, `limit` from `offset`, in the source's order. */
+    searchMvs(query: string, limit: number, offset: number): Promise<FoliumSourcePage<FoliumSourceMvItem>>;
+    /**
+     * Where the MV `id` plays from. `quality` is the height ceiling the host asks for (480, 720, 1080, …);
+     * the source answers with its nearest at or below it, or the best it has. An MV that cannot play
+     * rejects with the source's own error, or answers with `null`.
+     */
+    getMvPlayUrl(id: string, quality?: number): Promise<FoliumSourceMvPlayUrl | null>;
 }
 
 /**

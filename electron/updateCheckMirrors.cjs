@@ -23,11 +23,22 @@ const UPDATE_METADATA_TIMEOUT_MS = 15000;
 const PUBLISHED_VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/;
 
 // The same metadata file through each proxy: they take the full GitHub URL after their own address.
+// fork：更新源本身可能就是带镜像前缀的地址（`https://ghfast.top/https://github.com/...`），先把前缀
+// 剥掉再套一遍，镜像挂了才能换下一个——否则一条镜像死了就没有备用来源。
 function getUpdateMetadataMirrorUrls(githubUrl, prefixes = UPDATE_CHECK_MIRROR_PREFIXES) {
-  if (typeof githubUrl !== 'string' || !githubUrl.startsWith('https://github.com/')) {
+  if (typeof githubUrl !== 'string') {
     return [];
   }
-  return prefixes.map((prefix) => `${prefix}${githubUrl}`);
+  const githubPrefix = 'https://github.com/';
+  const start = githubUrl.indexOf(githubPrefix);
+  if (start === -1) {
+    return [];
+  }
+  const target = githubUrl.slice(start);
+  if (target !== githubUrl && !/^https?:\/\/[^/]+\/$/.test(githubUrl.slice(0, start))) {
+    return [];
+  }
+  return prefixes.map((prefix) => `${prefix}${target}`);
 }
 
 // Reads the version from the first of `urls` whose metadata names one. `readText(url, signal)` fetches

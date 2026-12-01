@@ -259,6 +259,16 @@ export const setFoliaSongFavorite = (song: SongResult, shouldFavorite: boolean):
     writeFoliaPlaylists(write => (shouldFavorite ? writeFavorite(write, song, null) : writeFavorite(write, null, getPlaybackSongKey(song))))
 );
 
+/** 取消收藏时一次去掉同一首歌的所有别名键（本地下载曲的 local: 键与线上原曲键）。 */
+export const unsetFoliaSongFavorites = (keys: readonly string[]): Promise<FoliaPlaylistSummary | null> => (
+    writeFoliaPlaylists(async write => {
+        const favorite = await favoriteRow();
+        if (!favorite) return null;
+        const next = await removeEntryRows(write, favorite, keys);
+        return next ? toSummary(next) : null;
+    })
+);
+
 /**
  * 红心按一下：在「我喜欢的音乐」里就移出，不在就放进，返回按完之后在不在。在不在是在事务里读的，
  * 所以连按两下一定是一进一出（界面上那份要等重读，按它算会两下都算成「放进」）。

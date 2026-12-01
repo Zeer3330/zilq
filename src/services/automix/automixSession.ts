@@ -1319,6 +1319,20 @@ export const createAutomixSession = (ports: AutomixSessionPorts) => {
     return {
         getActiveDeck: () => activeDeck,
         getPhase: () => phase,
+        /**
+         * Moves the active deck for a quality switch. Deliberately not a transition: no queue
+         * advance, no phase, no plan, no display hold, and only legal while idle. The decks are
+         * already aligned and the fade has already run on the audio clock; all that is left is to
+         * say which element the app now listens to.
+         */
+        adoptActiveDeck: (deck: AutomixDeckId) => {
+            if (phase !== 'idle' || deck === activeDeck) return false;
+            activeDeck = deck;
+            clocks.A.reset();
+            clocks.B.reset();
+            ports.onActiveDeckChange(deck);
+            return true;
+        },
         sampleDecks,
         requestTransition,
         handleActiveDeckPlaying,

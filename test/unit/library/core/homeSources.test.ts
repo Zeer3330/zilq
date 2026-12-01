@@ -8,8 +8,11 @@ import {
     isHomeImportBusy,
     isOnlineHomeTab,
     onlineHomeTitleKey,
+    resolveHomeDirectoryKey,
     resolveHomeGroups,
+    resolveHomeHiddenScope,
     resolveHomeOnlineSource,
+    resolveHomeSourceGroups,
     resolveHomeTabs,
     resolveLocalUnavailableReason,
     resolveOnlineHomeLoading,
@@ -312,5 +315,82 @@ describe('cycleIndex（首页 Tab / F6 循环）', () => {
         expect(cycleIndex(tabs, 0, 1, tab => tab.key === 'playlist')).toBe(0);
         expect(cycleIndex(tabs, 0, 1, () => false)).toBe(-1);
         expect(cycleIndex([], -1, 1, () => true)).toBe(-1);
+    });
+});
+
+describe('K 歌一级组（C1）', () => {
+    const supported = { supported: true, reason: null } as const;
+    const tabs = () => resolveHomeTabs({
+        visibility: { folia: true, karaoke: true, playlist: true, radio: false, explore: false, albums: false, local: true },
+        navidromeEnabled: false,
+        online: source(),
+        localAvailability: supported,
+    });
+
+    it('两页同属 karaoke 组，落在首页；关掉开关后整组消失', () => {
+        expect(homeGroupOfTab('karaoke-home')).toBe('karaoke');
+        expect(homeGroupOfTab('karaoke-mine')).toBe('karaoke');
+        const translated = translateHomeTabs(tabs(), t);
+        expect(translated.map(tab => tab.key)).toEqual(['folia', 'karaoke-home', 'karaoke-mine', 'playlist', 'local']);
+        const groups = resolveHomeGroups({ tabs: translated, active: 'playlist', onlineLabel: 'P', rememberedOnlineTab: 'playlist', karaokeLabel: 'K 歌' });
+        expect(groups.map(group => group.key)).toEqual(['folia', 'online', 'karaoke', 'local']);
+        expect(groups.find(group => group.key === 'karaoke')).toMatchObject({ label: 'K 歌', active: false, target: 'karaoke-home' });
+
+        const hidden = resolveHomeTabs({
+            visibility: { folia: true, karaoke: false, playlist: true, radio: false, explore: false, albums: false, local: true },
+            navidromeEnabled: false, online: source(), localAvailability: supported,
+        });
+        expect(translateHomeTabs(hidden, t).some(tab => tab.key === 'karaoke-home')).toBe(false);
+    });
+
+    it('目录 key 与隐藏作用域不与在线/本地串', () => {
+        expect(resolveHomeDirectoryKey({ tab: 'karaoke-home', providerId: 'p', localSection: 'songs', navidromeSection: 'albums' })).toBe('home:karaoke-home');
+        expect(resolveHomeDirectoryKey({ tab: 'karaoke-mine', providerId: 'p', localSection: 'songs', navidromeSection: 'albums' })).toBe('home:karaoke-mine');
+        expect(resolveHomeHiddenScope('karaoke-home', 'p')).toBe('default');
+        expect(resolveHomeHiddenScope('local', 'p')).toBe('local');
+    });
+
+    it('TUI 的来源分组里有 karaoke，且两页都在其中', () => {
+        const groups = resolveHomeSourceGroups(translateHomeTabs(tabs(), t));
+        expect(groups.find(group => group.source === 'karaoke')?.tabs.map(tab => tab.key)).toEqual(['karaoke-home', 'karaoke-mine']);
+    });
+});
+
+describe('Zilq 合并后的首页页签（localInZilq）', () => {
+    const everything = { folia: true, karaoke: false, playlist: true, radio: true, explore: false, albums: true, local: true };
+    const online = () => resolveHomeOnlineSource({
+        providerId: 'netease',
+        capabilities: {
+            userLibrary: true, playlists: true, userAlbums: true, recommendations: true,
+            personalFmModes: false, explore: false,
+        } as OmniProviderCapabilities,
+        fallbackLabel: 'netease',
+        platformAvailable: true,
+    });
+    const supported = { supported: true, reason: null } as const;
+
+    it('不再有单独的本地页，一级组只剩 Folia、在线、Navidrome', () => {
+        const tabs = resolveHomeTabs({ visibility: everything, navidromeEnabled: true, online: online(), localAvailability: supported, localInZilq: true });
+        expect(tabs.map(tab => tab.key)).toEqual(['folia', 'playlist', 'radio', 'albums', 'navidrome']);
+        const groups = resolveHomeGroups({ tabs: translateHomeTabs(tabs, t), active: 'folia', onlineLabel: 'netease', rememberedOnlineTab: 'playlist' });
+        expect(groups.map(group => group.key)).toEqual(['folia', 'online', 'navidrome']);
+        expect(groups.find(group => group.key === 'folia')?.tabs.map(tab => tab.key)).toEqual(['folia']);
+    });
+
+    it('关掉本地三项时本地页也不出现（与合并前的开关语义一致）', () => {
+        const tabs = resolveHomeTabs({
+            visibility: { ...everything, local: false }, navidromeEnabled: false, online: online(), localAvailability: supported, localInZilq: true,
+        });
+        expect(tabs.map(tab => tab.key)).not.toContain('local');
+    });
+
+    it('Zilq 的分区各有一份目录 key：歌单沿用 home:folia，本地三项沿用本地页的', () => {
+        const base = { tab: 'folia' as const, providerId: 'p', localSection: 'songs', navidromeSection: 'albums' };
+        expect(resolveHomeDirectoryKey(base)).toBe('home:folia');
+        expect(resolveHomeDirectoryKey({ ...base, foliaSection: 'playlists' })).toBe('home:folia');
+        expect(resolveHomeDirectoryKey({ ...base, foliaSection: 'tags' })).toBe('home:folia:tags');
+        expect(resolveHomeDirectoryKey({ ...base, foliaSection: 'songs' })).toBe('home:local:songs');
+        expect(resolveHomeDirectoryKey({ ...base, foliaSection: 'albums' })).toBe('home:local:albums');
+        expect(resolveHomeDirectoryKey({ ...base, foliaSection: 'artists' })).toBe('home:local:artists');
     });
 });

@@ -1,4 +1,4 @@
-import { Boxes, Cable, Contrast, Database, Gauge, Keyboard, LayoutGrid, Link2, Monitor, MonitorPlay, PictureInPicture2, PlayCircle, SlidersHorizontal, Sparkles, Terminal, TextAlignStart, type LucideIcon } from 'lucide-react';
+import { Boxes, Cable, Contrast, Database, Film, Gauge, Keyboard, LayoutGrid, Link2, Monitor, MonitorPlay, PictureInPicture2, PlayCircle, PlugZap, SlidersHorizontal, Sparkles, Terminal, TextAlignStart, type LucideIcon } from 'lucide-react';
 // src/components/modal/settings/navigation/settingsNavModel.ts
 // Single source of truth for the settings categories: their order in the side list, their grouping,
 // icons and names. A category is cut by what the listener is looking at or doing, so each page holds
@@ -11,7 +11,9 @@ export type SettingsSectionId =
     | 'graphics'
     | 'playback'
     | 'lyrics'
+    | 'videoBackground'
     | 'sources'
+    | 'lxmusic'
     | 'general'
     | 'interaction'
     | 'integration'
@@ -67,8 +69,12 @@ export const SETTINGS_NAV_GROUP_SPECS: GroupSpec[] = [
         sections: [
             { id: 'playback', icon: PlayCircle, labelKey: 'options.settingsPagePlayback' },
             { id: 'lyrics', icon: TextAlignStart, labelKey: 'options.settingsPageLyrics' },
+            // 视频背景：B 站 MV 铺在播放页歌词后面，由主进程搜索与取流，只有桌面端有。
+            { id: 'videoBackground', icon: Film, labelKey: 'options.settingsPageVideoBackground', electronOnly: true },
             // Folium 2.0 (plan §5.3): every online source's state. The states live in the desktop main process.
             { id: 'sources', icon: Cable, labelKey: 'options.settingsPageSources', electronOnly: true },
+            // 洛雪自定义源：导入 / 三态管理 / 能力探测，都是这个模组自己的脚本库，跟宿主音源分开。
+            { id: 'lxmusic', icon: PlugZap, labelKey: 'options.settingsPageLxSources', electronOnly: true },
         ],
     },
     {

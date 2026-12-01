@@ -15,6 +15,7 @@ import { locatePlayingSongOnWall } from '../lattice/wallLocate';
 import { setIsDevDebugOverlayVisible, setIsMemoryMonitorVisible } from '../../../stores/useAppChromeStore';
 import type { SlotContextFromApp } from '../../FloatingPlayerControls';
 import type { PlayerControlSlotActionId } from '../../../types/playerControlSlots';
+import type KaraokeStage from '../../../karaoke/KaraokeStage';
 
 // src/components/app/overlays/buildAppOverlaysModel.ts
 
@@ -30,6 +31,8 @@ export type AppOverlaysModel = {
     memoryMonitor?: MemoryMonitorProps | null;
     floatingControls?: FloatingControlsProps | null;
     nowPlayingToast?: NowPlayingToastProps | null;
+    /** K 歌会话期间挂在播放页上的独立舞台侧窗（不占 UnifiedPanel 页签）。 */
+    karaokeStage?: React.ComponentProps<typeof KaraokeStage> | null;
 };
 
 // What the model needs that this file can read for itself: store state, the per-frame motion
@@ -105,6 +108,8 @@ export type AppOverlaysDeps = {
     navigateFromPlayerCapsule: () => void;
     shouldHidePlayerProgressBar: boolean;
     onSeekMainAudio: (time: number) => void;
+    /** 已经算准的媒体时间（K 歌舞台点歌词用），不能再走 K 歌对齐。 */
+    onSeekRaw: (time: number) => void;
     onStagePlayerSeek: () => Promise<unknown>;
     isNowPlayingStageActive: boolean;
     handlePrevTrack: () => void;
@@ -122,9 +127,14 @@ export type AppOverlaysDeps = {
     stageTrackPillOnScreen: boolean;
     /** 点卡片时展开右侧面板的歌曲卡片（切到 cover 页并打开） */
     openSongCardPanel: () => void;
+    /** 开/关 K 歌：面板切到 K 歌页签并打开，再点一次收起（播放底栏的麦克风按钮）。 */
+    toggleKaraokePanel: () => void;
+    /** K 歌舞台暂停/恢复主播放：预览选句、完成本曲时用。 */
+    pausePlayback: () => void;
+    resumePlayback: () => Promise<void>;
 };
 
-type BuildAppOverlaysModelParams = AppOverlaysAmbient & AppOverlaysDeps;
+type BuildAppOverlaysModelParams = AppOverlaysAmbient & AppOverlaysDeps & Pick<AppOverlaysModel, 'karaokeStage'>;
 
 // Builds the full overlay model, including detail overlays and floating playback controls.
 export const buildAppOverlaysModel = ({
@@ -167,6 +177,7 @@ export const buildAppOverlaysModel = ({
     isPlayerChromeHidden,
     shouldHidePlayerProgressBar,
     onSeekMainAudio,
+    onSeekRaw,
     onStagePlayerSeek,
     noTrackText,
     playQueue,
@@ -190,6 +201,7 @@ export const buildAppOverlaysModel = ({
     playerControlSlotSecondary,
     playerControlSlotContext,
     onCommitPlayerBottomBarOffset,
+    karaokeStage,
 }: BuildAppOverlaysModelParams): AppOverlaysModel => {
     // Gated on stageTrackPillOnScreen (computed in App: display mode plus which page allows the
     // card) rather than on the view directly, so the countdown that feeds the "up next" preview
@@ -223,6 +235,7 @@ export const buildAppOverlaysModel = ({
         : null;
     return {
         nowPlayingToast,
+        karaokeStage,
         searchOverlay: currentView === 'home'
             ? {
                 theme,

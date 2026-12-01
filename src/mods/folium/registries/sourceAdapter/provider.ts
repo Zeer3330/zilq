@@ -4,7 +4,7 @@ import type { FoliumSourceDef, FoliumSourceRaw } from '../../sources/contract';
 import { isFoliumSourceSong, toHostSong, toSourceSong } from '../sourceDtos';
 import { createSourceAdapterKit, lastOf, record, type SourceAdapterContext, type SourceAdapterKit } from './kit';
 import { deriveFoliumSourceCapabilities, type FoliumSourceParts } from './parts';
-import { buildExternal, buildPlayback, buildReports, buildRouteOf, buildSearch, dispatchExternal, itemKindsOf } from './playback';
+import { buildExternal, buildMv, buildPlayback, buildReports, buildRouteOf, buildSearch, dispatchExternal, itemKindsOf } from './playback';
 import { buildLyrics } from './lyrics';
 import { buildAuth } from './auth';
 import { buildLibrary, buildMutations } from './library';
@@ -114,6 +114,7 @@ export const buildFoliumSourceProvider = (
         },
         ...(getPageUrl ? { getSongPageUrl: kit.sync('getPageUrl', (song: SongResult) => getPageUrl(toSourceSong(song)), () => null) } : {}),
         ...(parts.search ? { search: buildSearch(kit, parts.search) } : {}),
+        ...(parts.mv ? { mv: buildMv(kit, parts.mv) } : {}),
         ...(parts.songs || parts.audio ? { playback: buildPlayback(kit, parts.songs, parts.audio) } : {}),
         ...(externalPlayback ? { externalPlayback } : {}),
         ...(routeOf ? { routeOf } : {}),

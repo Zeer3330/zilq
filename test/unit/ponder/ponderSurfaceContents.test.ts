@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import PonderSurfaceContents from '@/components/ponder/PonderSurfaceContents';
 import { LOCAL_GRID_MAP_GEOMETRY } from '@/components/ponder/surfaces/library/localLibrary.geometry';
 import type { PonderSurfaceKind } from '@/types/ponder';
+import { PLAYER_CONTROL_SLOT_ACTION_IDS } from '@/types/playerControlSlots';
 
 // test/unit/ponder/ponderSurfaceContents.test.ts
 // Each tutorial surface keeps the recognizable structure of the real UI it stands in for.
@@ -183,7 +184,7 @@ describe('PonderSurfaceContents', () => {
     it('换按钮的浮层一格一个可放的动作', () => {
         const markup = renderSurface('slot-picker');
         expect(markup).toContain('data-ponder-slot-picker');
-        expect(markup.match(/data-ponder-slot-picker-option/g)).toHaveLength(15);
+        expect(markup.match(/data-ponder-slot-picker-option/g)).toHaveLength(PLAYER_CONTROL_SLOT_ACTION_IDS.length);
     });
 
     it('自定义快捷键画的是两颗键帽加一个下拉，Alt 那颗是印死的', () => {

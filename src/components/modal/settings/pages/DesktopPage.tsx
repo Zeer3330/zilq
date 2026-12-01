@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useDesktopSettingsStore } from '../../../../stores/useDesktopSettingsStore';
@@ -7,6 +7,7 @@ import { UI_ZOOM_STEPS, readUiZoomStep } from '../../../../utils/uiZoom';
 import { Group, Reveal, Row, Select, Toggle, Segmented, option, type SettingsGroupDef, type SettingsOptionDef } from '../kit';
 import { WallpaperDisplayRow } from './desktop/WallpaperDisplayRow';
 import { hasWallpaperDisplayChoice } from './desktop/wallpaperDisplays';
+import { useKaraokeDesktopSettingsStore } from '../../../../karaoke/karaokeDesktopSettings';
 
 // src/components/modal/settings/pages/DesktopPage.tsx
 // The 桌面 page (desktop app only): the main window's page zoom (界面缩放, #1264), what it does with
@@ -28,6 +29,9 @@ const O = {
     // Drawn only with more than one display connected, where wallpaper mode can use any of them.
     wallpaperDisplay: option(WINDOW, 'wallpaperDisplay', 'options.wallpaperDisplay', { available: hasWallpaperDisplayChoice }),
     wallpaperDock: option(WINDOW, 'wallpaperMacAutohideDock', 'options.wallpaperMacAutohideDock'),
+    karaokeExclusiveAudio: option(WINDOW, 'karaokeExclusiveAudio', 'options.karaokeExclusiveAudio', {
+        available: () => typeof window !== 'undefined' && window.electron?.platform === 'win32',
+    }),
 };
 
 const PLATFORM = typeof window === 'undefined' ? undefined : window.electron?.platform;
@@ -35,9 +39,12 @@ const IS_MAC = PLATFORM === 'darwin';
 const HAS_WALLPAPER_MODE = IS_MAC || PLATFORM === 'win32' || PLATFORM === 'linux';
 const UI_ZOOM_CHOICES = UI_ZOOM_STEPS.map(step => ({ value: String(step), label: `${step}%` }));
 const MAC_ONLY: SettingsOptionDef[] = [O.nativeMacFullscreen, O.nativeMacTrafficLights, O.wallpaperDock];
+const WIN_ONLY: SettingsOptionDef[] = [O.karaokeExclusiveAudio];
 
-// The search lists the two macOS rows only on macOS.
-export const OPTIONS: SettingsOptionDef[] = Object.values(O).filter(row => IS_MAC || !MAC_ONLY.includes(row));
+// The search lists the two macOS rows only on macOS, the exclusive-audio row only on Windows.
+export const OPTIONS: SettingsOptionDef[] = Object.values(O).filter(row => (
+    (IS_MAC || !MAC_ONLY.includes(row)) && (PLATFORM === 'win32' || !WIN_ONLY.includes(row))
+));
 
 const DesktopPage: React.FC = () => {
     const { t } = useTranslation();
@@ -67,6 +74,15 @@ const DesktopPage: React.FC = () => {
         setNativeMacFullscreen: state.handleToggleNativeMacFullscreenButton,
         setTrafficLights: state.handleToggleNativeMacTrafficLights,
     })));
+
+    const karaoke = useKaraokeDesktopSettingsStore(useShallow(state => ({
+        exclusiveAudio: state.exclusiveAudio,
+        load: state.loadExclusiveAudio,
+        setExclusive: state.setExclusiveAudio,
+    })));
+    useEffect(() => {
+        if (PLATFORM === 'win32') void karaoke.load();
+    }, [karaoke.load]);
 
     return (
         <>
@@ -131,6 +147,15 @@ const DesktopPage: React.FC = () => {
                 )}
                 {/* Not in a Reveal: the choice also holds for the next time wallpaper mode is entered. */}
                 {HAS_WALLPAPER_MODE && <WallpaperDisplayRow option={O.wallpaperDisplay} />}
+                {PLATFORM === 'win32' && (
+                    <Row
+                        option={O.karaokeExclusiveAudio}
+                        hint={t('options.karaokeExclusiveAudioDesc')}
+                        note={t('options.karaokeExclusiveAudioNotice')}
+                    >
+                        <Toggle checked={karaoke.exclusiveAudio} onChange={(on) => void karaoke.setExclusive(on)} />
+                    </Row>
+                )}
                 {IS_MAC && (
                     // Not in a Reveal: it also holds for the next time wallpaper mode is entered.
                     <Row sub option={O.wallpaperDock}>

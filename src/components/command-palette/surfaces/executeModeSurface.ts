@@ -1,5 +1,5 @@
-import { getAvailableCommandPaletteCommands } from '../commandRegistry';
 import { buildExecuteShortcutIndex, resolveExecuteShortcut } from '../executeShortcuts';
+import type { CommandPaletteCommand, CommandPaletteContext } from '../types';
 import type { CommandPaletteSurface } from './types';
 
 // src/components/command-palette/surfaces/executeModeSurface.ts
@@ -8,8 +8,19 @@ import type { CommandPaletteSurface } from './types';
 
 // Shortcuts resolve against the commands actually available, so a Linux-only key cannot fire on
 // Windows even though the prefix-free check covers the whole registry.
-const resolve = (context: Parameters<typeof getAvailableCommandPaletteCommands>[0], buffer: string) => (
-    resolveExecuteShortcut(buildExecuteShortcutIndex(getAvailableCommandPaletteCommands(context)), buffer)
+// 命令清单由 commandRegistry 在模块装载时交进来，而不是这里 import 它：那边经 commands/index 会
+// 反过来引到这个表面，直接 import 会成环（白屏：executeModeCommand 还没初始化）。
+let commandSource: ((context: CommandPaletteContext) => CommandPaletteCommand[]) | null = null;
+
+/** commandRegistry 装载时调用：把「当前可用的命令」交给执行模式。 */
+export const setExecuteModeCommandSource = (source: (context: CommandPaletteContext) => CommandPaletteCommand[]): void => {
+    commandSource = source;
+};
+
+const resolve = (context: CommandPaletteContext, buffer: string) => (
+    commandSource
+        ? resolveExecuteShortcut(buildExecuteShortcutIndex(commandSource(context)), buffer)
+        : { status: 'none' as const }
 );
 
 export const executeModeSurface: CommandPaletteSurface = {

@@ -10,7 +10,7 @@ import type {
     StageSource,
     StageStatus,
 } from '../types';
-import type { MediaId } from './onlineMusic';
+import type { MediaId, OnlineProviderId } from './onlineMusic';
 
 // Shared playback-specific types extracted from App.tsx.
 export type PlaybackNavigationOptions = {
@@ -49,6 +49,24 @@ export type PlaybackNavigationOptions = {
      * is showing (why the song left HiFi) stays. Only onPlayLocalSong and onPlayNavidromeSong read it.
      */
     quietLoadedToast?: boolean;
+    /**
+     * 换载体的过程中走过的路：这一次播放已经试过的音源，和这首歌自己的音源失败的那一次。
+     * 这首歌在一个音源上放不了（下架、要买、限区……）时，播放侧会换到另一个音源再放一次；那一次播放
+     * 带上这条路，于是「下一家」是接着排的（试过的不再问），全部失败时说的也是这首歌自己音源的原因。
+     * 只对这一次播放有效：换歌、跳下一首、重试都不带着走。
+     */
+    carrierTrail?: CarrierTrail;
+};
+
+/** 一次播放换载体走过的路（见 `PlaybackNavigationOptions.carrierTrail`）。 */
+export type CarrierTrail = {
+    /** 已经试过并失败过的音源：不再作为候选。 */
+    tried: OnlineProviderId[];
+    /**
+     * 歌曲自己的音源失败的那一次（`OnlineFailure`，播放侧放进来、播放侧读回去）。
+     * 类型上只说不透明，避免类型层反过来依赖服务层；播放侧读的时候知道它就是那一次失败。
+     */
+    identityFailure?: unknown;
 };
 
 export type NextTrackOptions = PlaybackNavigationOptions & {

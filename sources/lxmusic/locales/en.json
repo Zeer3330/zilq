@@ -43,6 +43,7 @@
         "done": "Removed “{{name}}”"
     },
     "platformSwitch": {
-        "done": "Now searching {{platform}}"
+        "done": "Now searching {{platform}}",
+        "all": "Now searching all four at once"
     }
 }

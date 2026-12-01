@@ -70,6 +70,13 @@ vi.mock('@/services/onlinePlayback', () => ({
     loadOnlineSongLyrics: vi.fn(async () => undefined),
 }));
 vi.mock('@/utils/onlineLyricsState', () => ({ loadOnlineLyricsState: vi.fn(async () => null) }));
+// 换载体：这个文件只量播放的分支，不量「哪家有同一首」，所以搬一个可编程的回来。
+// planPlayback 也要读候选表（它按用途算「能问谁」），所以同步给一个空的。
+vi.mock('@/services/onlineMusic/songCarrier', () => ({
+    resolveSongCarrier: vi.fn(async () => null),
+    listSongCarrierSources: vi.fn(() => []),
+    CARRIER_ATTEMPTS: 3,
+}));
 
 const { useEffect } = await import('react');
 const { usePlaybackQueueController } = await import('@/components/app/playback/start/usePlaybackQueueController');
@@ -80,7 +87,7 @@ const { isSongUnavailable } = await import('@/services/onlineMusic/songAvailabil
 const { omni } = await import('@/services/onlineMusic/omni');
 const { loadOnlineLyricsState } = await import('@/utils/onlineLyricsState');
 const { getCachedSongCoverUrl } = await import('@/services/onlineMusic/resourceCache');
-const { getPlaybackSongKey } = await import('@/utils/appPlaybackGuards');
+const { getPlaybackSongKey, withAudioCarrier } = await import('@/utils/appPlaybackGuards');
 const { notifyPlaybackFailed } = await import('@/services/hostExtensionHooks');
 const { askForSong, askedSongKeyRef, dropPlaysInFlight, startOfAskedSong } = await import('@/components/app/playback/currentSong');
 const { mediaFailureOf, onlineFailureOf } = await import('@/services/onlineMusic/failure/onlineFailureCase');
@@ -196,6 +203,42 @@ describe('online playback stop conditions', () => {
         expect(window.setTimeout).not.toHaveBeenCalled();
         expect(loader).toHaveBeenCalledOnce();
         expect(getSongReplacement).not.toHaveBeenCalled();
+    });
+
+
+    // 平台说这首放不了（没版权/要买/限区/没音频）时，先换同一首的另一个音源：找到了就接着放，
+    // 不弹「需要购买」，也不跳到下一首。以前只有 taken-down 走这条路。
+    it('plays a song its platform refused from another source that has it', async () => {
+        const { resolveSongCarrier } = await import('@/services/onlineMusic/songCarrier');
+        const carried = { ...makeSong('wy:2'), sourceRef: { kind: 'online' as const, providerId: 'lxmusic' as const, mediaId: 'wy:2' } };
+        vi.mocked(resolveSongCarrier).mockResolvedValueOnce({ sourceId: 'lxmusic', song: withAudioCarrier(songs[1], carried) });
+        loader
+            .mockResolvedValueOnce(unavailable('purchase-required'))
+            .mockResolvedValueOnce({ kind: 'ok', audioSrc: 'https://cdn.example/2-carried.mp3' });
+        const queue = controller();
+        await queue.playSong(songs[1], songs);
+        await vi.waitFor(() => expect(loader).toHaveBeenCalledTimes(2));
+        // 第二次要的是「同一首歌、洛雪的出声方」：身份没变，只是声音从别家出。
+        const askedAgain = loader.mock.calls[1][0];
+        expect(getPlaybackSongKey(askedAgain)).toBe('online:bodian:2');
+        expect(askedAgain.playbackVia?.song.id).toBe('wy:2');
+        // 放得了，就不该有「需要购买」那条提示，也没问平台要别的版本。
+        expect(message()).toBeNull();
+        expect(getSongReplacement).not.toHaveBeenCalled();
+    });
+
+    // 换过载体还是放不了：说的是这首歌自己音源的那句话（要买），不是载体没返回音频；也不再找下一家。
+    it('tells the song’s own refusal when no carrier has it', async () => {
+        const { resolveSongCarrier } = await import('@/services/onlineMusic/songCarrier');
+        vi.mocked(resolveSongCarrier).mockResolvedValue(null);
+        loader.mockResolvedValue(unavailable('purchase-required'));
+        const queue = controller();
+        await queue.playSong(songs[1], songs);
+        expect(queue.pause).toHaveBeenCalledOnce();
+        expect(message()).toMatchObject({ type: 'error', text: 'status.songPurchaseRequired' });
+        // 要买不是「下架」：不问平台要别的版本，也不倒计时跳过。
+        expect(getSongReplacement).not.toHaveBeenCalled();
+        expect(window.setTimeout).not.toHaveBeenCalled();
     });
 
     // It used to come back as an empty address, and the song was skipped as taken down.

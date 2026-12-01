@@ -17,6 +17,8 @@ export const KUGOU_OPERATIONS = [
     'user_detail', 'user_vip_detail', 'youth_union_vip', 'youth_day_vip', 'youth_day_vip_upgrade',
     'user_playlist', 'user_cloud', 'user_cloud_url', 'user_listen', 'search',
     'audio', 'krm_audio', 'song_url', 'song_url_new', 'song_climax', 'search_lyric', 'lyric', 'playlist_track_all',
+    // MV：搜索（`search` 的 type=mv）与按 hash 取播放直链（video_url.js → /video/url）。
+    'video_url', 'video_detail',
     'playlist_detail',
     'album_detail', 'album_songs', 'artist_detail', 'artist_albums', 'artist_audios',
     'everyday_recommend', 'everyday_history', 'personal_fm', 'top_card_youth', 'playlist_add',
@@ -62,6 +64,8 @@ const ENDPOINTS: Record<KugouOperation, string> = {
     search_lyric: '/search/lyric',
     lyric: '/lyric',
     playlist_track_all: '/playlist/track/all',
+    video_url: '/video/url',
+    video_detail: '/video/detail',
     playlist_detail: '/playlist/detail',
     album_detail: '/album/detail',
     album_songs: '/album/songs',

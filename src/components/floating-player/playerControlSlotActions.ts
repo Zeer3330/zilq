@@ -1,4 +1,4 @@
-import { Captions, ChartBar, Crosshair, Heart, LayoutGrid, ListMusic, PanelsTopLeft, Pin, Repeat, Shuffle, SkipBack, SkipForward, Star, Timer, Volume2 } from 'lucide-react';
+import { Captions, ChartBar, Crosshair, Download, Heart, LayoutGrid, ListMusic, Mic, PanelsTopLeft, Pin, Repeat, Shuffle, SkipBack, SkipForward, Star, Timer, Volume2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { PlayerControlSlotActionId } from '../../types/playerControlSlots';
 import { noteLoopButtonPress } from '../../services/ponder/loopShuffleHint';
@@ -28,6 +28,9 @@ export type PlayerControlSlotContext = {
     onLike: () => void;
     isLiked: boolean;
     likeDisabled: boolean;
+    /** 下载当前播放的歌（只有转接载体能接住的平台可用）；不可用时按钮置灰。 */
+    onDownload: () => void;
+    canDownload: boolean;
     onToggleTimeline: () => void;
     hasLyrics: boolean;
     /**
@@ -40,6 +43,14 @@ export type PlayerControlSlotContext = {
      * 面板已经把队列命令藏起来了，槽位却还能点开它。
      */
     canInvokeCommandById: (commandId: string) => boolean;
+    /**
+     * 开/关 K 歌：面板切到 K 歌页签并打开，再点一次收起。可选 —— 音墙、探针这类没有播放页的地方不提供，
+     * 那里按钮就是灰的（`canKaraoke` 缺省即 false）。
+     */
+    onToggleKaraoke?: () => void;
+    canKaraoke?: boolean;
+    /** 正在 K 歌（按钮高亮）。 */
+    karaokeActive?: boolean;
 };
 
 /** 单个槽位算出来的渲染结果。 */
@@ -70,15 +81,17 @@ export const PLAYER_CONTROL_SLOT_OPTIONS: readonly { id: PlayerControlSlotAction
     { id: 'locate', icon: Crosshair, labelKey: 'options.playerControlSlotAction_locate' },
     { id: 'mark-moment', icon: Pin, labelKey: 'options.playerControlSlotAction_markMoment' },
     { id: 'add-to-playlist', icon: Star, labelKey: 'options.playerControlSlotAction_addToPlaylist' },
+    { id: 'download', icon: Download, labelKey: 'options.playerControlSlotAction_download' },
     { id: 'subtitles', icon: Captions, labelKey: 'options.playerControlSlotAction_subtitles' },
     { id: 'lyric-style', icon: LayoutGrid, labelKey: 'options.playerControlSlotAction_lyricStyle' },
+    { id: 'karaoke', icon: Mic, labelKey: 'options.playerControlSlotAction_karaoke' },
 ];
 
 /**
  * 槽位动作和命令面板里做同一件事的那条命令。歌词时间轴没有对应命令，不在表里。
  * 用来判断「面板里常用的这条命令能不能放进槽位」。
  */
-export const PLAYER_CONTROL_SLOT_COMMAND_IDS: Readonly<Record<Exclude<PlayerControlSlotActionId, 'lyrics-timeline'>, string>> = {
+export const PLAYER_CONTROL_SLOT_COMMAND_IDS: Readonly<Record<Exclude<PlayerControlSlotActionId, 'lyrics-timeline' | 'download' | 'karaoke'>, string>> = {
     loop: 'playback-loop',
     prev: 'playback-prev',
     next: 'playback-next',
@@ -160,6 +173,15 @@ export const resolvePlayerControlSlot = (
                 onActivate: context.onLike,
                 labelKey: 'options.playerControlSlotAction_like',
             };
+        case 'download':
+            return {
+                icon: Download,
+                filled: false,
+                active: false,
+                disabled: !context.canDownload,
+                onActivate: context.onDownload,
+                labelKey: 'options.playerControlSlotAction_download',
+            };
         case 'volume':
             return {
                 icon: Volume2,
@@ -232,6 +254,15 @@ export const resolvePlayerControlSlot = (
                 labelKey: option?.labelKey ?? 'options.playerControlSlotAction_lyricStyle',
             };
         }
+        case 'karaoke':
+            return {
+                icon: Mic,
+                filled: context.karaokeActive === true,
+                active: context.karaokeActive === true,
+                disabled: context.canKaraoke !== true,
+                onActivate: () => context.onToggleKaraoke?.(),
+                labelKey: 'options.playerControlSlotAction_karaoke',
+            };
         case 'lyrics-timeline':
         default:
             return {

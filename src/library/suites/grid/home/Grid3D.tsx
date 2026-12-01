@@ -6,10 +6,11 @@ import { resolveSearchSource, useSearchNavigationStore } from '../../../../store
 import { useShallow } from 'zustand/react/shallow';
 import { SongResult, LocalSong, LocalLibraryGroup, Theme, type StatusMessage } from '../../../../types';
 import type { FoliaPlaylistSummary } from '../../../../types/foliaPlaylist';
-import LocalGrid3DView from './LocalGrid3DView';
+import ZilqGrid3DView from './ZilqGrid3DView';
 import NavidromeGrid3DView from './NavidromeGrid3DView';
 import { useGrid3DTabKeys } from './useGrid3DTabKeys';
 import type { LibraryPlaybackPort } from '../../../core/shared/ports.contract';
+import type { OnlineGridViewCollectionDescriptor } from '../../../core/collection/collection.contract';
 import DesktopGrid3DSurface from './DesktopGrid3DSurface';
 import OnlineProviderAccountlessPanel from '../account/OnlineProviderAccountlessPanel';
 import HomeLoginPanel from '../../../../components/login/HomeLoginPanel';
@@ -34,11 +35,15 @@ import { useLibraryHomeActions } from '../../../core/home/useLibraryHomeActions'
 import { useLibraryHomeDirectory } from '../../../core/home/useLibraryHomeDirectory';
 import { useLibraryHomeListRegistration, useLibraryHomeTabsRegistration } from '../../../core/home/useLibraryHomeSurfaceRegistration';
 import { cycleIndex } from '../../../core/home/homeSources';
+import { isZilqLocalSection, useZilqHomeSectionStore, visibleZilqSection } from '../../../core/home/zilqHomeSection';
+import { useHomeLayoutSettingsStore } from '../../../../stores/useHomeLayoutSettingsStore';
 import HomeSearchHistory from './HomeSearchHistory';
 import Grid3DHomeTabs from './Grid3DHomeTabs';
 import HomeNoticePanel from './HomeNoticePanel';
-import FoliaGrid3DView from './FoliaGrid3DView';
+import KaraokeHomeSurface from '../../../../components/app/home/karaoke/KaraokeHomeSurface';
+import KaraokeMineSurface from '../../../../components/app/home/karaoke/KaraokeMineSurface';
 import { buildOnlineGridTabs, OnlineGridTabsRow } from './OnlineGridTabs';
+import { buildKaraokeGridTabs, KaraokeGridTabsRow } from './KaraokeGridTabs';
 import { openSettings } from '../../../../stores/useSettingsModalStore';
 import { useUpdateIndicator } from '../../../../hooks/useUpdateIndicator';
 import { useIsBottomLayoutCompact } from '../../../../stores/useBottomDockStore';
@@ -92,6 +97,8 @@ interface Grid3DProps {
     onOpenLattice?: (source?: LatticeSource) => void;
     navidromeEnabled?: boolean;
     onPlayAll?: (songs: SongResult[]) => void;
+    /** 在线歌单卡片上的整张播放（整张读完再入队）。 */
+    onPlayCollection?: (collection: OnlineGridViewCollectionDescriptor) => Promise<void> | void;
     onAddAllToQueue?: (songs: SongResult[]) => void;
     onStatusMessage?: (message: StatusMessage) => void;
     onOpenGridView?: (collection: any) => void;
@@ -177,8 +184,19 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
         cloudPlaylist,
         navidromeEnabled,
         folia: true,
+        localInZilq: true,
     });
-    const { tab: homeViewTab, setTab: setHomeViewTab, isOnlineTab, online, tabs: homeTabs, groups: homeGroups, noOnlineSources } = homeSources;
+    const { tab: homeViewTab, setTab: setHomeViewTab, isOnlineTab, online, tabs: homeTabs, groups: homeGroups, noOnlineSources, localUnavailableReason } = homeSources;
+    // Zilq 的二级分区：本地三项并进来之后，页头的搜索与目录 key 都按它算。设置关掉本地分区（或本地不可用）时
+    // 按歌单算，和 Zilq 页实际显示的那一项一致。
+    const storedZilqSection = useZilqHomeSectionStore(state => state.section);
+    const showZilqSections = useHomeLayoutSettingsStore(state => state.showHomeTabFolia);
+    const showLocalSections = useHomeLayoutSettingsStore(state => state.showHomeTabLocal);
+    const zilqSection = visibleZilqSection(storedZilqSection, showZilqSections, showLocalSections && !localUnavailableReason);
+    const onZilqLocalSection = homeViewTab === 'folia' && isZilqLocalSection(zilqSection);
+    const searchPlaceholder = onZilqLocalSection
+        ? t('home.searchLocal')
+        : homeViewTab === 'navidrome' ? t('home.searchNavidrome') : t('home.searchDatabase');
     const onlineGroup = homeGroups.find(group => group.key === 'online');
     const activeProviderId = online.providerId;
     const activeProviderLabel = online.providerLabel;
@@ -194,6 +212,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
         tab: homeViewTab,
         providerId: activeProviderId,
         localRow: localMusicState.activeRow,
+        foliaSection: zilqSection,
     });
     // 在线列表只在账户已就绪时显示（无账户 / 解析中 / 未登录各有面板）。探索页签没有卡片列表：它是平台自己的推荐页。
     const showOnlineList = isOnlineTab
@@ -225,8 +244,8 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
     const [isCompactSearchOpen, setIsCompactSearchOpen] = useState(false);
     /** 紧凑档把页签收成了一颗菜单按钮：点开展开页签列表，再点（或选一个页签、点外面）收起。 */
     const [isCompactTabsOpen, setIsCompactTabsOpen] = useState(false);
-    /** 紧凑档页头正中的标题：当前一级页签（组）的名字，二级页签在下面的小胶囊里看得到；万一对不上任何组，退回 Folia。 */
-    const compactTabTitle = homeGroups.find(group => group.active)?.label ?? 'Folia';
+    /** 紧凑档页头正中的标题：当前一级页签（组）的名字，二级页签在下面的小胶囊里看得到；万一对不上任何组，退回 Zilq。 */
+    const compactTabTitle = homeGroups.find(group => group.active)?.label ?? 'Zilq';
 
     // Reset focused index when switching tabs.
     useEffect(() => {
@@ -337,7 +356,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
         setIsSearchHistoryOpen(false);
         if (!query) return;
 
-        const searchSource = isOnlineTab ? activeProviderId : resolveSearchSource(homeViewTab);
+        const searchSource = isOnlineTab ? activeProviderId : onZilqLocalSection ? 'local' : resolveSearchSource(homeViewTab);
         const didSearch = await submitSearch({
             query,
             sourceTab: searchSource,
@@ -399,6 +418,8 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
     // 一个音源都没启用时没有二级页签可言（页都是空的），只留「去启用音源」那块提示。
     const onlineTabs = noOnlineSources ? [] : buildOnlineGridTabs(onlineGroup, homeViewTab, selectHomeTab);
     const onlineTabsLabel = t('home.onlineTabsLabel', { source: onlineGroup?.label ?? '' });
+    const karaokeGroup = homeGroups.find(group => group.key === 'karaoke');
+    const karaokeTabs = buildKaraokeGridTabs(karaokeGroup, homeViewTab, selectHomeTab);
 
     useGrid3DTabKeys({
         isActive: isInteractive,
@@ -437,11 +458,11 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                 >
                     {/* Left title and settings */}
                     <div className="flex min-w-0 items-center justify-start">
-                        {/* 紧凑档（窗口窄于 960）页头一行放不下五颗胶囊，Folia 标题让位给它们，页签也收成
+                        {/* 紧凑档（窗口窄于 960）页头一行放不下五颗胶囊，Zilq 标题让位给它们，页签也收成
                             最左侧的一颗菜单按钮：这里留下菜单、设置与队列拼贴。桌面档照旧。 */}
                         {!isCompact && (
                             <h1 className="text-2xl font-bold tracking-tight opacity-90 flex items-center gap-3">
-                                Folia
+                                Zilq
                             </h1>
                         )}
                         {isCompact && (
@@ -695,7 +716,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                             <input
                                 ref={searchInputRef}
                                 type="text"
-                                placeholder={homeViewTab === 'local' ? t('home.searchLocal') : homeViewTab === 'navidrome' ? t('home.searchNavidrome') : t('home.searchDatabase')}
+                                placeholder={searchPlaceholder}
                                 value={searchQuery}
                                 onChange={e => setSearchQuery(e.target.value)}
                                 onFocus={() => setIsSearchHistoryOpen(true)}
@@ -766,7 +787,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                             <input
                                 ref={searchInputRef}
                                 type="text"
-                                placeholder={homeViewTab === 'local' ? t('home.searchLocal') : homeViewTab === 'navidrome' ? t('home.searchNavidrome') : t('home.searchDatabase')}
+                                placeholder={searchPlaceholder}
                                 value={searchQuery}
                                 onChange={e => setSearchQuery(e.target.value)}
                                 onFocus={() => setIsSearchHistoryOpen(true)}
@@ -836,23 +857,47 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                 {isOnlineTab && !showOnlineList && (
                     <OnlineGridTabsRow tabs={onlineTabs} isDaylight={isDaylight} label={onlineTabsLabel} />
                 )}
+                {/* 二级页签只属于当前组：在线页上再画 K 歌那一排会和在线的页签胶囊叠在同一位置。 */}
+                {karaokeGroup?.active && (
+                    <KaraokeGridTabsRow tabs={karaokeTabs} isDaylight={isDaylight} label={t('home.karaokeTab')} />
+                )}
                 {homeViewTab === 'folia' ? (
-                    // Folia 组：聚合歌单的卡片（不设二级页签）；新建、排序、导入、打开速记簿在右上角。
+                    // Zilq 组：五个二级分区（歌单、标签、单曲、专辑、歌手），动作与目录 key 随分区变。
                     <div className="w-full h-full flex-1" data-testid="home-folia">
-                        <FoliaGrid3DView
+                        <ZilqGrid3DView
                             playlists={localPlaylists}
                             localSongs={localSongs}
-                            focusedIndex={localMusicState.focusedPlaylistIndex}
-                            setFocusedIndex={(index) => setLocalMusicState(prev => ({ ...prev, focusedPlaylistIndex: index }))}
+                            localLibraryCatalog={localLibraryCatalog}
+                            setActiveRow={(row) => setLocalMusicState(prev => ({ ...prev, activeRow: row }))}
+                            focusedPlaylistIndex={localMusicState.focusedPlaylistIndex}
+                            setFocusedPlaylistIndex={(index) => setLocalMusicState(prev => ({ ...prev, focusedPlaylistIndex: index }))}
+                            focusedFolderIndex={localMusicState.focusedFolderIndex}
+                            setFocusedFolderIndex={(index) => setLocalMusicState(prev => ({ ...prev, focusedFolderIndex: index }))}
+                            focusedAlbumIndex={localMusicState.focusedAlbumIndex}
+                            setFocusedAlbumIndex={(index) => setLocalMusicState(prev => ({ ...prev, focusedAlbumIndex: index }))}
+                            focusedArtistIndex={localMusicState.focusedArtistIndex}
+                            setFocusedArtistIndex={(index) => setLocalMusicState(prev => ({ ...prev, focusedArtistIndex: index }))}
                             homeActions={homeActions}
+                            playback={props.playback}
+                            directoryTreesResource={homeResources.localDirectoryTrees}
                             directoryKey={directoryKey}
+                            directoryActions={directoryActions}
+                            declaredHomeActions={declaredActions}
                             theme={theme}
                             isDaylight={isDaylight}
                             isInteractive={isInteractive}
                             hasFloatingPlayer={Boolean(currentTrack)}
                             onOpenGridView={onOpenGridView}
-                            declaredHomeActions={declaredActions}
+                            localUnavailableReason={localUnavailableReason}
                         />
+                    </div>
+                ) : homeViewTab === 'karaoke-home' ? (
+                    <div className="w-full h-full flex-1" data-testid="home-karaoke-home-branch">
+                        <KaraokeHomeSurface />
+                    </div>
+                ) : homeViewTab === 'karaoke-mine' ? (
+                    <div className="w-full h-full flex-1" data-testid="home-karaoke-mine-branch">
+                        <KaraokeMineSurface />
                     </div>
                 ) : isOnlineTab && noOnlineSources ? (
                     <HomeNoticePanel
@@ -906,6 +951,7 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                         focusedIndex={focusedIndex}
                         onFocusedIndexChange={setFocusedIndex}
                         onSelect={item => handleSelectCollectionCard(item as LibraryHomeCard)}
+                        onPlayItem={item => props.onPlayCollection?.(createOnlineGridViewCollection(item, activeProviderId))}
                         isLoading={onlineList.isLoading}
                         emptyMessage={onlineList.emptyMessage}
                         theme={theme}
@@ -918,31 +964,6 @@ export const Grid3D: React.FC<Grid3DProps> = (props) => {
                         tabs={onlineTabs}
                         tabsLabel={onlineTabsLabel}
                     />
-                ) : homeViewTab === 'local' ? (
-                    <div className="w-full h-full flex-1">
-                        <LocalGrid3DView
-                            localSongs={localSongs}
-                            localLibraryCatalog={localLibraryCatalog}
-                            activeRow={localMusicState.activeRow}
-                            setActiveRow={(row) => setLocalMusicState(prev => ({ ...prev, activeRow: row }))}
-                            focusedFolderIndex={localMusicState.focusedFolderIndex}
-                            setFocusedFolderIndex={(index) => setLocalMusicState(prev => ({ ...prev, focusedFolderIndex: index }))}
-                            focusedAlbumIndex={localMusicState.focusedAlbumIndex}
-                            setFocusedAlbumIndex={(index) => setLocalMusicState(prev => ({ ...prev, focusedAlbumIndex: index }))}
-                            focusedArtistIndex={localMusicState.focusedArtistIndex}
-                            setFocusedArtistIndex={(index) => setLocalMusicState(prev => ({ ...prev, focusedArtistIndex: index }))}
-                            homeActions={homeActions}
-                            directoryTreesResource={homeResources.localDirectoryTrees}
-                            directoryKey={directoryKey}
-                            theme={theme}
-                            isDaylight={isDaylight}
-                            isInteractive={isInteractive}
-                            hasFloatingPlayer={Boolean(currentTrack)}
-                            onOpenGridView={onOpenGridView}
-                            directoryActions={directoryActions}
-                            declaredHomeActions={declaredActions}
-                        />
-                    </div>
                 ) : (
                     <div className="w-full h-full flex-1">
                         <NavidromeGrid3DView

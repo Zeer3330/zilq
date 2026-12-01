@@ -124,6 +124,8 @@ const PlayerBottomBarProbe: React.FC = () => {
                     onLike: () => setSlotHits(hits => [...hits, 'like']),
                     isLiked: false,
                     likeDisabled: false,
+                    onDownload: () => {},
+                    canDownload: false,
                     invokeCommandById: (id: string) => setSlotHits(hits => [...hits, `cmd:${id}`]),
                     canInvokeCommandById: () => commandsInvocable,
                 }}

@@ -84,6 +84,7 @@ export const SETTINGS_ANCHOR_DEFINITIONS = {
     desktopTrayBehavior: { section: 'desktop' },
     uiZoom: { section: 'desktop' },
     wallpaperMode: { section: 'desktop' },
+    karaokeExclusiveAudio: { section: 'desktop' },
     updateCheck: { section: 'general' },
 
     // pages/RemotePage (desktop app only)

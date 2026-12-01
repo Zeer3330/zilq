@@ -5,6 +5,9 @@ import type { AudioEqualizerModeId } from '../../utils/audioEqualizer';
 import type { GridSurfaceActionId } from '../../types/gridCommandSurface';
 import type { LibraryDirectorySurfaceActionId } from '../../library/core/directory/directory.contract';
 import { useLibraryHomeSurfaceStore } from '../../library/core/home/useLibraryHomeSurfaceStore';
+import { isZilqLocalSection, useZilqHomeSectionStore, type ZilqHomeSection } from '../../library/core/home/zilqHomeSection';
+import { useHomeLayoutSettingsStore } from '../../stores/useHomeLayoutSettingsStore';
+import { getLocalLibraryAvailability } from '../../services/localLibraryAvailability';
 import type { LibraryArtistSurfaceActionId } from '../../library/core/artist/artist.contract';
 import type { LibrarySuiteChromeActionMeta } from '../../library/core/suite/suiteChrome.contract';
 import { libraryChromeCommandId } from '../../library/core/suite/suiteChrome';
@@ -276,8 +279,34 @@ export const createHomeTabCommand = (
     },
 });
 
-export const createPanelCommand = (
-    tab: PanelTab,
+/**
+ * Zilq 的二级分区（歌单 / 标签 / 单曲 / 专辑 / 歌手）：先把分区写好，再回到首页的 Zilq 页。
+ * 「回到 Zilq」走同一个页签句柄，和点一级胶囊一样（顺手关掉模组盖着的首页页面）。
+ */
+export const createZilqSectionCommand = (
+    section: ZilqHomeSection,
+    title: string,
+    description: string,
+    keywords: string[]
+): CommandPaletteCommand => ({
+    id: `home-zilq-${section}`,
+    group: 'navigation',
+    title,
+    description,
+    keywords,
+    // 本地三项在设置里关掉、或本地曲库不可用（非 https）时没有这一项，别给一条点了只能落回歌单的命令。
+    ...(isZilqLocalSection(section)
+        ? { isAvailable: () => useHomeLayoutSettingsStore.getState().showHomeTabLocal && getLocalLibraryAvailability().supported }
+        : {}),
+    execute: (_input, context) => {
+        useZilqHomeSectionStore.getState().setSection(section);
+        if (!useLibraryHomeSurfaceStore.getState().tabs?.setTab('folia')) context.navigation.selectHomeViewTab('folia');
+        context.navigation.navigateToHome();
+        return true;
+    },
+});
+
+export const createPanelCommand = (    tab: PanelTab,
     title: string,
     description: string,
     keywords: string[],

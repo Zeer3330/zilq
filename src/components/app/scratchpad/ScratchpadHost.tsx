@@ -20,6 +20,8 @@ import ScratchpadPanel from './ScratchpadPanel';
 import ScratchpadSheet, { ScratchpadBandActions } from './ScratchpadSheet';
 import ScratchpadOverview from './ScratchpadOverview';
 import ScratchpadComments from './ScratchpadComments';
+import ScratchpadDownloads from './ScratchpadDownloads';
+import { useSongDownloadStore } from '../../../stores/useSongDownloadStore';
 import { useSongNotesCount } from '../../song-notes/useSongNotesStore';
 import { openSongComments } from '../../song-notes/songNoteNavigation';
 import { getPlaybackSongKey } from '../../../utils/appPlaybackGuards';
@@ -81,7 +83,7 @@ type ScratchpadHostProps = {
 const TABS = SCRATCHPAD_TABS;
 
 /** 各页的全名（展开整页里那一页区域的名字）。 */
-const PAGE_TITLE_KEYS: Record<ScratchpadTab, string> = { notes: 'scratchpad.title', history: 'scratchpad.history', queue: 'scratchpad.queue', comments: 'songNotes.title' };
+const PAGE_TITLE_KEYS: Record<ScratchpadTab, string> = { notes: 'scratchpad.title', history: 'scratchpad.history', queue: 'scratchpad.queue', comments: 'songNotes.title', downloads: 'scratchpad.downloads' };
 
 /** 清空的第二下要在这么久之内点，过了就复原。 */
 const CLEAR_CONFIRM_MS = 3000;
@@ -171,6 +173,8 @@ const ScratchpadHost: React.FC<ScratchpadHostProps> = ({ isDaylight, playback, q
     const queueLength = usePlaybackStore(state => state.playQueue.length);
     // 「评论」页的计数：写过评论或打过标签的歌有几首（库里读，抽屉关着也读——把手不显示它，只在纸上用）。
     const commentsCount = useSongNotesCount();
+    // 「下载队列」页的计数：传输列表里的任务数（主进程推来的进度都记在这里）。
+    const downloadsCount = useSongDownloadStore(state => Object.keys(state.jobs).length);
     // 设置里能把把手整个藏起来（抽屉照常用 Ctrl / ⌘ + J、命令面板开合），也能把它挪到左缘的别的高度。
     const showHandle = useScratchpadSettingsStore(state => state.showHandle);
     const handlePosition = useScratchpadSettingsStore(state => state.handlePosition);
@@ -525,6 +529,11 @@ const ScratchpadHost: React.FC<ScratchpadHostProps> = ({ isDaylight, playback, q
                             {!isExpanded && <p className="scratchpad-hint">{t('scratchpad.queueHint')}</p>}
                             <ScratchpadQueue queue={queue} expanded={isExpanded} onCollapse={collapseCanvas} />
                         </>
+                    ) : tab === 'downloads' ? (
+                        <>
+                            {!isExpanded && <p className="scratchpad-hint">{t('scratchpad.downloadsHint')}</p>}
+                            <ScratchpadDownloads expanded={isExpanded} playback={playback} />
+                        </>
                     ) : (
                         <>
                             {!isExpanded && <p className="scratchpad-hint">{t('scratchpad.hint')}</p>}
@@ -611,6 +620,7 @@ const ScratchpadHost: React.FC<ScratchpadHostProps> = ({ isDaylight, playback, q
                             notesCount={entries.length}
                             queueCount={queueLength}
                             commentsCount={commentsCount}
+                            downloadsCount={downloadsCount}
                             slimOrder={slimOrder}
                             onSelectTab={setTab}
                             onClose={() => setOpen(false)}
@@ -647,6 +657,7 @@ const ScratchpadHost: React.FC<ScratchpadHostProps> = ({ isDaylight, playback, q
                             notesCount={entries.length}
                             queueCount={queueLength}
                             commentsCount={commentsCount}
+                            downloadsCount={downloadsCount}
                             tilt={tilt}
                             calm={calm}
                             slimOrder={slimOrder}

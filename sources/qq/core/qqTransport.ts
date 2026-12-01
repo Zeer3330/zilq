@@ -27,6 +27,8 @@ export const QQ_OPERATIONS = [
     'music_play', 'song_list_detail', 'song_info',
     'album_info', 'artist_albums', 'artist_songs',
     'search',
+    // MV 播放地址（3.x 后端的 `/mv/url`：`music.stream.MvUrlProxy.GetMvUrls`，只交可播的 mp4 档）。
+    'mv_url',
 ] as const;
 
 export type QqOperation = typeof QQ_OPERATIONS[number];
@@ -112,6 +114,9 @@ const ENDPOINTS: Record<QqOperation, string> = {
     // 3.3.1 的关键字搜索：有会话就带会话搜。匿名搜歌常被上游以 2001 拒绝（#473），带会话的不受这个限额影响。
     // 拒绝回 502 `search.rejected`；旧后端没有这条路由，照例 404 → `unsupported`。
     search: '/search',
+    // 3.x 的 MV 播放地址（GET ?vid=）：{code:200, vid, files:[{quality, size?, urls[]}]}，quality 是上游的 filetype 档。
+    // 旧后端没有这条路由照例 404 → `unsupported`。
+    mv_url: '/mv/url',
 };
 
 // The requests a sign-in waits for. They get the sign-in's time limit.
@@ -121,7 +126,7 @@ const LOGIN_REQUESTS: ReadonlySet<QqOperation> = new Set(['login_qr_key', 'login
 // their own, `QQ_MUSICU_REQUEST_LIMIT_MS`.
 const ONLINE_REQUESTS: ReadonlySet<QqOperation> = new Set([
     'music_play', 'song_list_detail', 'user_playlist_detail', 'user_liked_songs', 'album_info',
-    'user_cloud', 'recommend_toplist', 'radio_tracks',
+    'user_cloud', 'recommend_toplist', 'radio_tracks', 'mv_url',
 ]);
 // Their limit, above the backend's own slowest answer. A signed-in play link is at worst four steps in a
 // row (qq-music-api, services/auth/qrLogin.js): GetVkey, a 5 s CDN probe, GetCdnDispatch and a second

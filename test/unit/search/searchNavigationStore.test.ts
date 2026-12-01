@@ -28,6 +28,11 @@ vi.mock('@/services/navidromeService', () => ({
     },
 }));
 
+// 本地封面的 URL 在 node 里拼不出来（要 Electron 协议或网页运行时），换成可断言的固定值。
+vi.mock('@/services/localCoverAssetUrl', () => ({
+    getLocalCoverAssetUrl: (assetId: string | undefined) => (assetId ? `folia-cover://asset/${assetId}` : null),
+}));
+
 describe('useSearchNavigationStore', () => {
     const cloudSearchMock = vi.mocked(neteaseApi.cloudSearch);
     const getNavidromeConfigMock = vi.mocked(getNavidromeConfig);
@@ -264,6 +269,35 @@ describe('useSearchNavigationStore', () => {
         expect(state.searchSourceTab).toBe('local');
         expect(state.searchResults).toHaveLength(1);
         expect(state.hasMore).toBe(false);
+    });
+
+    it('keeps the stored local cover on a searched song row', async () => {
+        await useSearchNavigationStore.getState().submitSearch({
+            query: 'world',
+            sourceTab: 'local',
+            deps: {
+                ...deps,
+                localSongs: [
+                    {
+                        id: '1',
+                        fileName: 'hello.mp3',
+                        filePath: '/tmp/hello.mp3',
+                        duration: 120000,
+                        fileSize: 10,
+                        mimeType: 'audio/mpeg',
+                        addedAt: 1,
+                        title: 'Hello World',
+                        titleOrigin: 'import',
+                        importedMetadata: { title: 'Hello World', titleSource: 'filename', artistNames: ['Singer'], albumName: 'Album' },
+                        localCoverAssetId: 'cover-asset-1',
+                    },
+                ],
+            },
+        });
+
+        const row = useSearchNavigationStore.getState().searchResults?.[0];
+
+        expect(row?.album.coverUrl).toBe('folia-cover://asset/cover-asset-1');
     });
 
     it('appends more netease results when loading the next page', async () => {

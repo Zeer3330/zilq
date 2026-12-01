@@ -85,13 +85,14 @@ describe('buildFoliaHomeGroups', () => {
 });
 
 describe('local home sections and cards', () => {
-    it('defines three sections in row order and maps any other row (the old playlists row too) to folders', () => {
+    it('defines three sections in row order and maps any other row to songs', () => {
         expect(LOCAL_HOME_SECTIONS.map(section => [section.key, section.row])).toEqual([
-            ['folders', 0], ['albums', 1], ['artists', 2],
+            ['songs', 0], ['albums', 1], ['artists', 2],
         ]);
+        expect(localHomeSectionOfRow(0).key).toBe('songs');
         expect(localHomeSectionOfRow(2).key).toBe('artists');
-        expect(localHomeSectionOfRow(3).key).toBe('folders');
-        expect(localHomeSectionOfRow(9).key).toBe('folders');
+        // 越界的行落回第一行（单曲）。
+        expect(localHomeSectionOfRow(9).key).toBe('songs');
     });
 
     it('cards carry the song ids, the virtual flag and the group itself', () => {
@@ -117,8 +118,9 @@ describe('local home sections and cards', () => {
         }]);
     });
 
-    it('folders, albums and artists all support batch', () => {
-        expect((['folders', 'albums', 'artists'] as const).map(key => localBatchSelectionType(key))).toEqual(['folders', 'albums', 'artists']);
+    it('albums and artists support batch on the wall; songs batches in its collection page', () => {
+        expect((['songs', 'albums', 'artists'] as const).map(key => localBatchSelectionType(key)))
+            .toEqual([null, 'albums', 'artists']);
     });
 });
 
