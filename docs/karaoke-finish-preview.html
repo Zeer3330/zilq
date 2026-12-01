@@ -1,0 +1,794 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Folia · 完成面板预览（成品预览即歌词）</title>
+<style>
+/* 舞台世界：暗紫底 + 粉橙 accent + 琥珀分数，与 karaokeStage.css 同一套变量语义 */
+:root{
+  --ink:rgba(255,255,255,.95); --ink2:rgba(255,255,255,.64); --ink3:rgba(255,255,255,.34);
+  --hair:rgba(255,255,255,.09); --acc:#ff8a65; --mint:#6fe3bd; --amber:#ffc46b; --ice:#8fd0e8; --red:#e08b84;
+  --card:rgba(255,255,255,.035);
+  --font:ui-sans-serif,system-ui,"Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:var(--font);color:var(--ink);overflow:hidden;
+  background:radial-gradient(50% 45% at 22% 18%, rgba(255,138,101,.18), transparent 70%),
+             radial-gradient(45% 40% at 76% 72%, rgba(120,92,200,.26), transparent 72%),
+             linear-gradient(160deg,#191318,#120e16 60%,#0c0a10)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+[hidden]{display:none!important}
+::-webkit-scrollbar{width:8px}
+::-webkit-scrollbar-thumb{background:#3f3f46;border-radius:4px}
+
+.backdrop{position:fixed;inset:0;filter:blur(60px) saturate(1.1);opacity:.5;
+  background:radial-gradient(40% 50% at 30% 30%,#8b5a7a,transparent 70%),
+             radial-gradient(40% 45% at 70% 70%,#d98b6a,transparent 70%)}
+
+.finish{position:fixed;inset:0;display:flex;flex-direction:column;background:rgba(10,8,12,.62);backdrop-filter:blur(18px)}
+.fbar{flex:none;height:54px;display:flex;align-items:center;gap:14px;padding:0 22px;border-bottom:1px solid var(--hair)}
+.fclose{width:30px;height:30px;border-radius:50%;border:1px solid var(--hair);display:grid;place-items:center;color:var(--ink2)}
+.fclose:hover{color:var(--ink);background:rgba(255,255,255,.08)}
+.fsong b{font-size:14px;font-weight:600}
+.fsong span{font-size:11px;color:var(--ink3);margin-left:8px}
+.fsteps{margin-left:auto;display:flex;gap:4px;padding:3px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid var(--hair)}
+.fsteps button{height:28px;padding:0 16px;border-radius:999px;font-size:11.5px;color:var(--ink3)}
+.fsteps button.on{background:#fff;color:#0b0a0e;font-weight:700}
+
+/* 成绩条 */
+.scorestrip{flex:none;display:flex;align-items:center;gap:22px;padding:9px 24px 10px;border-bottom:1px solid var(--hair)}
+.scorebig{display:flex;align-items:flex-end;gap:8px}
+.scorebig b{font-size:34px;font-weight:300;line-height:.9;font-variant-numeric:tabular-nums}
+.scorebig i{font-style:normal;font-size:9.5px;letter-spacing:.16em;color:var(--ink3);padding-bottom:3px}
+.grade{font-size:12px;font-weight:800;border-radius:8px;padding:2px 8px;color:var(--amber);
+  border:1px solid rgba(255,196,107,.4);background:rgba(255,196,107,.1)}
+.dims{display:flex;gap:16px;flex:1;min-width:0}
+.dim{min-width:62px}
+.dim .t{display:flex;justify-content:space-between;font-size:9px;color:var(--ink3);margin-bottom:3px}
+.dim .t b{color:var(--ink2);font-weight:600;font-variant-numeric:tabular-nums}
+.dim .bar{height:3px;border-radius:2px;background:rgba(255,255,255,.1);overflow:hidden}
+.dim .bar i{display:block;height:100%;border-radius:2px}
+.sstats{display:flex;gap:18px;font-size:10px;color:var(--ink3);white-space:nowrap}
+.sstats b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+
+/* ===== 成品预览卡：播放器 + 歌词（分数 / 重唱跟在每句后面） ===== */
+.preview{flex:1;min-height:0;display:flex;flex-direction:column;margin:12px 24px 0;
+  border:1px solid var(--hair);border-radius:18px;overflow:hidden;
+  background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02))}
+.pbar{flex:none;display:flex;align-items:center;gap:14px;padding:9px 16px;border-bottom:1px solid var(--hair)}
+.play{width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,138,101,.45);
+  background:rgba(255,138,101,.14);color:var(--acc);display:grid;place-items:center;font-size:12px}
+.play:hover{background:rgba(255,138,101,.24)}
+.timeline{flex:1;display:flex;align-items:center;gap:12px;font-size:10.5px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.tl{flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.12);position:relative;cursor:pointer}
+.tl i{position:absolute;left:0;top:0;bottom:0;background:var(--acc);border-radius:2px;width:16%}
+.tl u{position:absolute;top:50%;width:10px;height:10px;border-radius:50%;background:#fff;transform:translate(-50%,-50%);left:16%}
+.badge{font-size:9.5px;border-radius:999px;padding:3px 10px;border:1px solid rgba(111,227,189,.32);
+  color:var(--mint);background:rgba(111,227,189,.1);white-space:nowrap}
+.link{font-size:10.5px;color:var(--ink3);border-bottom:1px dashed rgba(255,255,255,.2);padding-bottom:1px}
+.link:hover{color:var(--ink)}
+
+/* 歌词：当前句放大高亮；每句右侧固定「分数 + 重唱」，点句子本身是跳转试听 */
+.lyrics{flex:1;min-height:0;overflow-y:auto;padding:6px 8px 10px}
+.lrow{display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:10px;cursor:pointer;max-width:1040px;margin:0 auto}
+.lrow:hover{background:rgba(255,255,255,.05)}
+.lrow .chkw{width:13px;flex:none;display:flex;align-items:center;justify-content:center}
+.lrow .chk{width:13px;height:13px;accent-color:var(--acc)}
+.lrow .idx{width:16px;flex:none;text-align:right;font-size:9px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.lrow .txt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-size:12.5px;color:var(--ink2);opacity:.72}
+.lrow .tags{display:flex;gap:4px;flex:none;width:104px;justify-content:flex-end}
+.lrow .sc{width:32px;flex:none;text-align:right;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
+.lrow .rk{width:48px;flex:none;height:22px;border-radius:999px;border:1px solid var(--hair);
+  color:var(--ink3);font-size:9.5px}
+.lrow .rk:hover{color:var(--acc);border-color:rgba(255,138,101,.45);background:rgba(255,138,101,.12)}
+.lrow.cur{background:rgba(255,138,101,.1);cursor:default}
+.lrow.cur .txt{font-size:19px;font-weight:700;color:var(--ink);opacity:1}
+.lrow.cur .sc{font-size:14px}
+.lrow.done .txt{opacity:.5}
+.lrow.uncheck .txt{opacity:.32}
+.lrow.sel{outline:1px dashed rgba(255,138,101,.5);outline-offset:-4px}
+.lrow.rec{background:rgba(255,138,101,.16)}
+.tag{font-size:9px;padding:1px 7px;border-radius:999px;border:1px solid var(--hair);color:var(--ink3);white-space:nowrap}
+.tag.bad{border-color:rgba(244,63,94,.45);color:#fda4af}
+.tag.good{border-color:rgba(111,227,189,.4);color:var(--mint)}
+.lhint{flex:none;padding:0 16px 9px;font-size:9.5px;color:var(--ink3)}
+.lhint b{color:var(--ink2);font-weight:600}
+.lhint .link{margin-left:2px}
+.repairbar{display:flex;align-items:center;gap:10px;font-size:10px;color:var(--ink3);
+  background:rgba(255,138,101,.08);border-top:1px solid rgba(255,138,101,.22)}
+.repairbar b{color:var(--acc)}
+.btn.tiny{height:26px;padding:0 14px;font-size:10.5px;margin-left:auto}
+.switch{width:42px;height:23px;border-radius:999px;border:1px solid var(--hair);background:rgba(255,255,255,.08);position:relative;flex:none}
+.switch i{position:absolute;top:2px;left:2px;width:17px;height:17px;border-radius:50%;background:rgba(255,255,255,.55);transition:all .18s}
+.switch.on{background:rgba(255,138,101,.28);border-color:rgba(255,138,101,.45)}
+.switch.on i{left:21px;background:var(--acc)}
+
+/* 工具行 */
+.tools{flex:none;display:grid;grid-template-columns:repeat(5,1fr);gap:8px;padding:12px 24px 0}
+.tool{height:58px;border-radius:14px;border:1px solid var(--hair);background:var(--card);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;position:relative}
+.tool:hover{background:rgba(255,255,255,.07)}
+.tool .ico{font-size:16px;line-height:1}
+.tool .lab{font-size:10.5px;color:var(--ink2)}
+.tool .sub{font-size:8.5px;color:var(--ink3)}
+.tool.on{border-color:rgba(255,138,101,.34);background:rgba(255,138,101,.13)}
+.tool.on .lab{color:var(--acc)}
+.tool .dot{position:absolute;right:8px;top:8px;width:6px;height:6px;border-radius:50%;background:var(--mint)}
+
+/* 音效 + 音量与修音 */
+.fx{flex:none;display:grid;grid-template-columns:1.7fr 1fr;gap:14px;padding:12px 24px 0}
+.fx .block{border:1px solid var(--hair);border-radius:16px;background:rgba(255,255,255,.028);padding:10px 12px 12px}
+.block-head{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}
+.block-head b{font-size:12px}
+.block-head span{font-size:9.5px;color:var(--ink3)}
+.presets{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.preset{height:42px;border-radius:10px;border:1px solid var(--hair);background:rgba(255,255,255,.03);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:9.5px;color:var(--ink2)}
+.preset small{font-size:8px;color:var(--ink3)}
+.preset.on{border-color:var(--acc);background:rgba(255,138,101,.13);color:var(--acc)}
+.preset.on small{color:rgba(255,138,101,.75)}
+.vols{display:flex;flex-direction:column;gap:9px}
+.vol{display:flex;align-items:center;gap:10px;font-size:10px;color:var(--ink3)}
+.vol input[type=range]{flex:1;accent-color:var(--acc);height:4px}
+.vol b{width:32px;text-align:right;color:var(--ink2);font-variant-numeric:tabular-nums}
+
+/* 底部条 */
+.actions{flex:none;height:64px;display:flex;align-items:center;gap:10px;padding:0 24px;margin-top:12px;
+  border-top:1px solid var(--hair);background:rgba(10,8,12,.5)}
+.actions .spacer{flex:1}
+.btn{height:38px;padding:0 19px;border-radius:999px;border:1px solid var(--hair);
+  background:rgba(255,255,255,.06);color:var(--ink2);font-size:12px}
+.btn:hover{color:var(--ink);background:rgba(255,255,255,.1)}
+.btn.primary{background:var(--acc);border-color:transparent;color:#2a1712;font-weight:700}
+.btn.primary:hover{background:#ff9c80}
+.btn.ghost{background:transparent}
+
+/* 导出 */
+.export{padding:16px 24px;overflow-y:auto;flex:1}
+.export-head{max-width:1140px;margin:0 auto 12px;display:flex;align-items:baseline;gap:12px}
+.export-head b{font-size:13px}
+.export-head span{font-size:10.5px;color:var(--ink3)}
+.egrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:1140px;margin:0 auto}
+.ecard{text-align:left;padding:16px 18px;border-radius:14px;border:1px solid var(--hair);background:var(--card)}
+.ecard:hover{background:rgba(255,255,255,.07)}
+.ecard b{display:block;font-size:13px}
+.ecard span{display:block;margin-top:4px;font-size:10.5px;line-height:1.5;color:var(--ink3)}
+.savecard{max-width:1140px;margin:14px auto 0;padding:16px 18px;border-radius:14px;border:1px solid var(--hair);
+  background:var(--card);display:flex;align-items:center;gap:14px}
+.savecard .t{font-size:12.5px;font-weight:700}
+.savecard .n{font-size:10.5px;color:var(--ink3)}
+.savecard .spacer{flex:1}
+.progress{height:4px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden;max-width:1140px;margin:12px auto 0}
+.progress i{display:block;height:100%;width:42%;background:var(--acc)}
+
+/* 抽屉 */
+.scrim{position:fixed;inset:0;background:rgba(6,5,9,.55);backdrop-filter:blur(2px);z-index:40}
+.sheet{position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:min(720px,calc(100vw - 32px));
+  z-index:41;border-radius:20px 20px 0 0;border:1px solid var(--hair);border-bottom:0;
+  background:rgba(22,20,26,.97);box-shadow:0 -20px 60px rgba(0,0,0,.55);padding:18px 22px 22px;
+  max-height:76vh;overflow-y:auto}
+.sheet-head{display:flex;align-items:center;margin-bottom:12px}
+.sheet-head b{font-size:14px}
+.sheet-head .x{margin-left:auto;width:28px;height:28px;border-radius:50%;border:1px solid var(--hair);color:var(--ink3);display:grid;place-items:center}
+.sheet .hint{font-size:10px;line-height:1.7;color:var(--ink3);margin-top:10px}
+.field{display:flex;align-items:center;gap:12px;margin-top:14px;font-size:11px;color:var(--ink2)}
+.field .lab{width:72px;flex:none;font-size:10.5px;color:var(--ink3)}
+.field input[type=range]{flex:1;accent-color:var(--acc);height:4px}
+.field b{width:56px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink2)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;flex:1}
+.chips button{height:27px;padding:0 12px;border-radius:999px;border:1px solid var(--hair);font-size:10px;color:var(--ink3)}
+.chips button.on{background:#fff;border-color:#fff;color:#0b0a0e;font-weight:700}
+
+/* 选择重唱部分：独立页 + 开始/结束标记 */
+.pickscreen{position:fixed;inset:0;z-index:45;display:flex;flex-direction:column;
+  background:rgba(10,8,12,.94);backdrop-filter:blur(20px)}
+.pick-top{flex:none;height:56px;display:flex;align-items:center;gap:12px;padding:0 22px}
+.pick-top b{font-size:15px;font-weight:600;flex:1;text-align:center}
+.pick-back{width:30px;height:30px;border-radius:50%;border:1px solid var(--hair);color:var(--ink2);
+  font-size:17px;line-height:1;display:grid;place-items:center}
+.pick-back:hover{color:var(--ink);background:rgba(255,255,255,.08)}
+.pick-sub{flex:none;text-align:center;font-size:10.5px;color:var(--ink3);padding:2px 0 12px}
+.pick-list{flex:1;min-height:0;overflow-y:auto;padding:18px 24px 28px;
+  mask-image:linear-gradient(180deg,transparent 0,#000 18px,#000 calc(100% - 22px),transparent 100%)}
+.prow{position:relative;z-index:1;display:flex;align-items:center;gap:14px;height:44px;padding:0 12px;
+  border-radius:10px;cursor:pointer;max-width:720px;margin:0 auto}
+.prow.first,.prow.last{z-index:3}
+.prow:hover{background:rgba(255,255,255,.05)}
+.prow .psc{width:22px;flex:none;text-align:right;font-size:11px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.prow .ptxt{font-size:14px;color:var(--ink3);opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prow.sel{background:rgba(255,138,101,.1)}
+.prow.sel .ptxt{color:var(--ink);opacity:1}
+.prow.first .ptxt{color:var(--acc);font-weight:700}
+.prow.last .ptxt{color:var(--acc)}
+.mk{position:absolute;left:38px;right:10px;height:18px;display:flex;align-items:center;gap:6px;
+  cursor:ns-resize;touch-action:none;pointer-events:auto}
+.mk.start{top:-11px}
+.mk.end{bottom:-11px}
+.mk:hover i{box-shadow:0 0 0 4px rgba(255,138,101,.22)}
+.mk i{cursor:ns-resize}
+.mk em{font-style:normal;font-size:9px;color:#2a1712;background:var(--acc);border-radius:999px;padding:1px 8px;font-weight:700}
+.mk b{flex:1;border-top:1px dashed rgba(255,138,101,.7)}
+.mk i{width:6px;height:6px;border-radius:50%;background:var(--acc)}
+.pick-foot{flex:none;padding:12px 24px 20px;border-top:1px solid var(--hair);background:rgba(10,8,12,.6)}
+.pick-sum2{max-width:720px;margin:0 auto 10px;font-size:10.5px;color:var(--ink3);text-align:center;font-variant-numeric:tabular-nums}
+.pick-sum2 b{color:var(--ink2)}
+.pick-go{display:block;width:min(720px,100%);margin:0 auto;height:46px;border-radius:999px;
+  background:var(--acc);color:#2a1712;font-size:14px;font-weight:700}
+.pick-go:hover{background:#ff9c80}
+
+/* 片段选取：首行 / 尾行可调 */
+.pick{border:1px solid var(--hair);border-radius:14px;background:rgba(255,255,255,.03);padding:12px 14px;margin-top:12px}
+.pick-line{display:flex;align-items:center;gap:10px}
+.pick-line + .pick-line{margin-top:10px}
+.pick-line .tag{flex:none}
+.pick-line .txt{flex:1;min-width:0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pick-line .step{width:26px;height:26px;border-radius:50%;border:1px solid var(--hair);color:var(--ink2);flex:none}
+.pick-line .step:hover{background:rgba(255,255,255,.1);color:#fff}
+.pick-sum{display:flex;align-items:center;gap:14px;margin-top:12px;font-size:10.5px;color:var(--ink3);
+  border-top:1px dashed var(--hair);padding-top:10px}
+.pick-sum b{color:var(--ink);font-variant-numeric:tabular-nums}
+.sheet-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}
+
+.tiers{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:6px}
+.tier{padding:12px 10px;border-radius:12px;border:1px solid var(--hair);background:rgba(255,255,255,.03);text-align:center}
+.tier b{display:block;font-size:12px}
+.tier small{display:block;margin-top:4px;font-size:9.5px;line-height:1.45;color:var(--ink3)}
+.tier.on{border-color:var(--acc);background:rgba(255,138,101,.12)}
+.tier.on b{color:var(--acc)}
+.tier:disabled{opacity:.45;cursor:not-allowed}
+
+.banner{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:60;
+  display:flex;align-items:center;gap:10px;padding:8px 18px;border-radius:999px;
+  border:1px solid rgba(255,138,101,.4);background:rgba(40,20,18,.94);font-size:11.5px;color:#ffb9a4;
+  box-shadow:0 12px 40px rgba(0,0,0,.5)}
+.banner b{font-size:15px;color:var(--acc);font-variant-numeric:tabular-nums}
+.toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:70;
+  padding:9px 16px;border-radius:10px;background:rgba(24,22,28,.96);border:1px solid var(--hair);
+  font-size:11.5px;color:var(--ink2);box-shadow:0 12px 40px rgba(0,0,0,.5)}
+@media (max-width:1000px){ .fx{grid-template-columns:1fr} .presets{grid-template-columns:repeat(4,1fr)} .egrid{grid-template-columns:repeat(2,1fr)} }
+</style>
+</head>
+<body>
+<div class="backdrop"></div>
+
+<div class="pickscreen" id="pickscreen" hidden>
+  <header class="pick-top">
+    <button class="pick-back" data-pick-close>‹</button>
+    <b>选择重唱部分</b>
+    <span></span>
+  </header>
+  <p class="pick-sub">重唱选中的歌词，在原录音中替换</p>
+  <div class="pick-list" id="picklist"></div>
+  <footer class="pick-foot">
+    <div class="pick-sum2" id="picksum"></div>
+    <button class="pick-go" data-start-retake>开始重唱</button>
+  </footer>
+</div>
+
+<div class="finish">
+  <header class="fbar">
+    <button class="fclose" title="关闭">✕</button>
+    <div class="fsong"><b>我怀念的 (Live)</b><span>孙燕姿 · 04:29 · 草稿已自动保存</span></div>
+    <div class="fsteps">
+      <button id="step1" class="on">① 作品</button>
+      <button id="step2">② 导出</button>
+    </div>
+  </header>
+
+  <section class="scorestrip">
+    <div class="scorebig"><b>87</b><i>总分</i><span class="grade">A</span></div>
+    <div class="dims" id="dims"></div>
+    <div class="sstats">
+      <span>最长连击 <b>12</b></span>
+      <span>句数 <b id="linecount">12</b></span>
+      <span>平均 <b>76.7</b></span>
+    </div>
+  </section>
+
+  <!-- 成品预览：播放器 + 歌词；分数与重唱跟在每句后面 -->
+  <section class="preview" id="preview">
+    <div class="pbar">
+      <button class="play" id="play">▶</button>
+      <div class="timeline">
+        <span id="now">00:42</span>
+        <div class="tl" id="tl"><i id="tlfill"></i><u id="tlknob"></u></div>
+        <span>04:29</span>
+      </div>
+      <span class="badge">成品 · 参数即时生效</span>
+      <button class="link" id="regen">重新混音</button>
+    </div>
+    <div class="lyrics" id="lyrics"></div>
+    <div class="lhint" id="lhint">点歌词跳到该句试听 · 句末「重唱」按这一句起、后三句止带出片段，可再调首尾</div>
+  </section>
+
+  <section class="tools" id="tools">
+    <button class="tool" data-sheet="denoise"><span class="ico">≋</span><span class="lab">降噪</span><span class="sub" id="denoiseSub">低</span></button>
+    <button class="tool" data-sheet="eq"><span class="ico">〰</span><span class="lab">人声均衡</span><span class="sub">音色 · 均衡</span></button>
+    <button class="tool" data-pick-tool><span class="ico">↻</span><span class="lab">片段重唱</span><span class="sub">选段重录</span></button>
+    <button class="tool" id="guideTool"><span class="ico">◉</span><span class="lab">原声</span><span class="sub" id="guideSub">关</span></button>
+    <button class="tool" id="fxTool"><span class="ico">✦</span><span class="lab">音效</span><span class="sub" id="fxSub">录音棚</span></button>
+  </section>
+
+  <div class="fx" id="fxrow">
+    <section class="block">
+      <div class="block-head"><b>音效</b><span>与耳返同源 · 5 档</span></div>
+      <div class="presets" id="presets"></div>
+    </section>
+    <section class="block">
+      <div class="block-head"><b>音量与修音</b><span>拖动即时试听</span></div>
+      <div class="vols">
+        <label class="vol">人声 <input type="range" min="0" max="150" value="100" id="vocal"><b id="vocalv">100%</b></label>
+        <label class="vol">伴奏 <input type="range" min="0" max="150" value="92" id="backing"><b id="backingv">92%</b></label>
+        <label class="vol">修音 <input type="range" min="0" max="100" value="60" id="pc"><b id="pcv">60%</b></label>
+      </div>
+    </section>
+  </div>
+
+  <div class="export" id="exportpane" hidden>
+    <div class="export-head"><b>成品 · 87 分 · 04:29</b><span>点任意格式直接导出；MV 走录制流程，会弹保存位置</span></div>
+    <div class="egrid" id="egrid"></div>
+    <div class="progress"><i></i></div>
+    <div class="savecard">
+      <div>
+        <div class="t">保存到「我的作品」</div>
+        <div class="n">进作品列表后可以再试听、再导出；文件同时落盘到 karaoke/takes。</div>
+      </div>
+      <span class="spacer"></span>
+      <button class="btn" id="save">保存作品</button>
+    </div>
+  </div>
+
+  <footer class="actions">
+    <button class="btn ghost" id="again">重唱本曲</button>
+    <span class="spacer"></span>
+    <button class="btn" id="mv">制作 MV</button>
+    <button class="btn" id="save2">保存作品</button>
+    <button class="btn primary" id="next">导出</button>
+  </footer>
+</div>
+
+<script>
+/* ===== mock：每句带起始时间，用来做「跳转试听」与当前句高亮 ===== */
+const LINES = [
+  { text: '原谅我这一首', score: 88, tags: ['onPitch'], at: 6 },
+  { text: '不为谁而作的歌', score: 91, tags: ['onPitch', 'steady'], at: 12 },
+  { text: '感觉上仿佛窗外的夜色', score: 74, tags: ['offPitch'], at: 19 },
+  { text: '曾经有那一刻', score: 62, tags: ['offPitch', 'offBeat'], at: 26 },
+  { text: '回头竟然认不得', score: 83, tags: ['onPitch'], at: 33 },
+  { text: '需要从记忆再摸索的人', score: 55, tags: ['offPitch', 'missed'], at: 40 },
+  { text: '和他们关心的 的地方', score: 79, tags: [], at: 48 },
+  { text: '和那些走过的 痕迹', score: 85, tags: ['onPitch'], at: 55 },
+  { text: '我怀念的是无话不说', score: 92, tags: ['onPitch', 'steady'], at: 63 },
+  { text: '我怀念的是一起做梦', score: 87, tags: ['onPitch'], at: 71 },
+  { text: '我怀念的是争吵以后', score: 68, tags: ['offBeat'], at: 79 },
+  { text: '还是想要爱你的冲动', score: null, tags: ['notSung'], at: 87 },
+  { text: '我怀念的是绝对炽热', score: 81, tags: [], at: 95 },
+  { text: '我怀念的是你很激动', score: 58, tags: ['offPitch'], at: 102 },
+  { text: '求我原谅抱得我都痛', score: 76, tags: [], at: 110 },
+  { text: '我记得你在背后', score: 84, tags: ['onPitch'], at: 117 },
+  { text: '也记得我颤抖着', score: 71, tags: [], at: 124 },
+  { text: '记得感觉汹涌', score: 89, tags: ['onPitch', 'steady'], at: 131 },
+  { text: '最美的烟火', score: 66, tags: ['offBeat'], at: 138 },
+  { text: '最长的相拥', score: 78, tags: [], at: 145 },
+];
+const DURATION = 269;
+const TAG_TONES = { onPitch: 'good', steady: 'good', offPitch: 'bad', offBeat: 'bad', missed: 'bad', notSung: 'bad' };
+const TAG_TEXT = { onPitch: '音准稳', steady: '气息稳', offPitch: '音准偏', offBeat: '节奏偏', missed: '漏唱', notSung: '未唱' };
+const DIMS = [['音准', 75, 'var(--acc)'], ['节奏', 78, 'var(--mint)'], ['完整度', 86, 'var(--amber)'], ['气息', 72, 'var(--ice)'], ['技巧', 64, '#c4a7f7']];
+const PRESETS = ['智能音效', 'KTV', '录音棚', '唱将', '演唱会', '小剧场', '原声', '音乐厅', '宽阔人声', '复古磁带'];
+const EXPORTS = [
+  ['WAV', '44.1kHz / 16bit · 存档与再编辑'],
+  ['FLAC', '无损压缩 · 体积更小'],
+  ['MP3', '320kbps · 通用兼容'],
+  ['M4A', '256kbps · 分享与上传'],
+  ['干声 WAV', '未混伴奏的原始人声 · 外部混音用'],
+  ['MV', '720p WebM · 封面 + 歌名 + 当前句'],
+];
+
+const state = {
+  step: 1,
+  checked: new Set(LINES.map((_, index) => index)),
+  preset: 2,
+  guide: 'off',
+  denoise: 1,
+  fx: '录音棚',
+  playing: false,
+  time: 42,
+  sheet: null,
+  pc: 60,
+  vocal: 100,
+  backing: 92,
+  range: null,      // 片段重唱的首尾行
+  anchor: null,     // 选段时第一次点的行（第二次点定另一端）
+  retaking: false,
+  lineRepair: false, // 是否按句修音（关闭 = 整曲按强度修，不显示勾选）
+  repairMode: false, // 是否正在编辑修音勾选（临时 UI 态）
+};
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const fmt = (seconds) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+const lineAt = (time) => {
+  let index = 0;
+  LINES.forEach((line, i) => { if (time >= line.at) index = i; });
+  return index;
+};
+const inRange = (index) => Boolean(state.range) && index >= state.range.from && index <= state.range.to;
+
+/* ===== 渲染 ===== */
+function renderDims() {
+  $('#dims').innerHTML = DIMS.map(([label, value, color]) => `
+    <div class="dim"><div class="t"><span>${label}</span><b>${value}</b></div>
+      <div class="bar"><i style="width:${value}%;background:${color}"></i></div></div>`).join('');
+}
+
+const scoreColor = (score) => (score === null ? 'rgba(255,255,255,.3)'
+  : score >= 80 ? 'var(--mint)' : score >= 60 ? 'var(--amber)' : 'var(--red)');
+
+function renderLyrics() {
+  const current = lineAt(state.time);
+  $('#lyrics').innerHTML = LINES.map((line, index) => {
+    const classes = ['lrow'];
+    if (index === current) classes.push('cur');
+    else if (index < current) classes.push('done');
+    if (!state.checked.has(index)) classes.push('uncheck');
+    if (inRange(index)) classes.push('sel');
+    if (state.retaking && inRange(index)) classes.push('rec');
+    const tags = line.tags.map(tag => `<span class="tag ${TAG_TONES[tag]}">${TAG_TEXT[tag]}</span>`).join('');
+    return `<div class="${classes.join(' ')}" data-line="${index}">
+      <span class="chkw">${state.repairMode
+        ? `<input class="chk" type="checkbox" data-check="${index}" ${state.checked.has(index) ? 'checked' : ''}>`
+        : ''}</span>
+      <span class="idx">${index + 1}</span>
+      <span class="txt" title="${line.text}">${line.text}</span>
+      <span class="tags">${tags}</span>
+      <span class="sc" style="color:${scoreColor(line.score)}">${line.score === null ? '–' : line.score}</span>
+      <button class="rk" data-retake-line="${index}" title="重唱这一段">${state.retaking && inRange(index) ? '重录中' : '重唱'}</button>
+    </div>`;
+  }).join('');
+  $('#linecount').textContent = LINES.length;
+  const hint = $('#lhint');
+  if (!hint) return;
+  if (state.repairMode) {
+    hint.className = 'lhint repairbar';
+    hint.innerHTML = `<b>修音范围</b>
+      <span>已选 ${state.checked.size} / ${LINES.length} 句 · 点句子勾选或取消</span>
+      <button class="link" data-all="on">全选</button>
+      <button class="link" data-all="off">清空</button>
+      <button class="btn tiny" data-repair-done>完成</button>`;
+  } else {
+    hint.className = 'lhint';
+    hint.innerHTML = state.lineRepair
+      ? `按句修音 · 已选 <b>${state.checked.size}</b> 句 · <button class="link" data-repair-open>调整</button> · 句末「重唱」带出片段`
+      : '点歌词跳到该句试听 · 句末「重唱」按这一句起、后三句止带出片段，可再调首尾';
+  }
+}
+
+function renderPresets() {
+  $('#presets').innerHTML = PRESETS.map((name, index) => `
+    <button class="preset ${state.preset === index ? 'on' : ''}" data-preset="${index}">
+      <b>${name}</b><small>${index === 0 ? '自动匹配' : index === 2 ? '均衡可控' : ''}</small>
+    </button>`).join('');
+}
+
+function renderExports() {
+  $('#egrid').innerHTML = EXPORTS.map(([name, desc]) => `<button class="ecard"><b>${name}</b><span>${desc}</span></button>`).join('');
+}
+
+function renderChrome() {
+  $('#step1').classList.toggle('on', state.step === 1);
+  $('#step2').classList.toggle('on', state.step === 2);
+  const work = state.step === 1;
+  $('#preview').hidden = !work;
+  $('#tools').hidden = !work;
+  $('#fxrow').hidden = !work;
+  $('#exportpane').hidden = work;
+  $('#next').textContent = work ? '导出' : '完成';
+  $('#guideSub').textContent = state.guide === 'on' ? '开' : state.guide === 'smart' ? '智能伴唱' : '关';
+  $('#guideTool').classList.toggle('on', state.guide !== 'off');
+  $('#denoiseSub').textContent = ['无', '低', '中', '高'][state.denoise];
+  $('#denoiseSub').parentElement.classList.toggle('on', state.denoise > 0);
+  $('#fxSub').textContent = state.fx;
+  $('#pcv').textContent = `${state.pc}%`;
+  $('#vocalv').textContent = `${state.vocal}%`;
+  $('#backingv').textContent = `${state.backing}%`;
+  const ratio = Math.min(1, state.time / DURATION);
+  $('#tlfill').style.width = `${ratio * 100}%`;
+  $('#tlknob').style.left = `${ratio * 100}%`;
+  $('#now').textContent = fmt(state.time);
+  $('#play').textContent = state.playing ? '❚❚' : '▶';
+}
+
+function render() {
+  renderDims(); renderLyrics(); renderPresets(); renderExports(); renderChrome();
+}
+
+/* ===== 抽屉 ===== */
+function closeSheet() {
+  state.sheet = null;
+  document.querySelectorAll('.scrim,.sheet').forEach(node => node.remove());
+  renderLyrics();
+}
+
+function openSheet(kind, fromLine) {
+  state.sheet = kind;
+  return '';
+}
+
+function onSheetClick(event) {
+  if (event.target.closest('[data-close]')) { closeSheet(); return; }
+  const denoise = event.target.closest('[data-denoise]')?.dataset.denoise;
+  if (denoise !== undefined) {
+    state.denoise = Number(denoise);
+    closeSheet(); render(); toast(`降噪已切到「${['无', '低', '中', '高'][state.denoise]}」· 正在重混`);
+    return;
+  }
+  if (event.target.closest('[data-toggle-repair]')) {
+    state.lineRepair = !state.lineRepair;
+    state.repairMode = state.lineRepair;
+    closeSheet();
+    render();
+    toast(state.lineRepair ? '修音模式：点歌词勾选要修的句子' : '已关闭逐句修音 · 整曲按强度修');
+    return;
+  }
+  if (event.target.closest('[data-start-retake]')) startRangeRetake();
+}
+
+/* ===== 交互 ===== */
+document.addEventListener('click', (event) => {
+  const step = event.target.closest('#step1,#step2');
+  if (step) { state.step = step.id === 'step1' ? 1 : 2; render(); return; }
+
+  const tool = event.target.closest('[data-sheet]');
+  if (tool) { openSheet(tool.dataset.sheet); return; }
+  if (event.target.closest('[data-pick-tool]')) { openPick(); return; }
+
+  if (event.target.closest('#guideTool')) {
+    state.guide = state.guide === 'on' ? 'smart' : state.guide === 'smart' ? 'off' : 'on';
+    render(); toast(`原声：${state.guide === 'on' ? '开' : state.guide === 'smart' ? '智能伴唱' : '关'}`);
+    return;
+  }
+  if (event.target.closest('#fxTool')) { $('#presets').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
+
+  const preset = event.target.closest('[data-preset]');
+  if (preset) {
+    state.preset = Number(preset.dataset.preset);
+    state.fx = PRESETS[state.preset];
+    render(); toast(`音效：${state.fx}`);
+    return;
+  }
+
+  const check = event.target.closest('[data-check]');
+  if (check) {
+    const index = Number(check.dataset.check);
+    if (check.checked) state.checked.add(index); else state.checked.delete(index);
+    renderLyrics();
+    return;
+  }
+
+  const lineRetake = event.target.closest('[data-retake-line]');
+  if (lineRetake) {
+    openPick(Number(lineRetake.dataset.retakeLine));
+    return;
+  }
+
+  if (event.target.closest('[data-pick-tool]')) { openPick(); return; }
+  if (event.target.closest('[data-pick-close]')) { closePick(); return; }
+  if (event.target.closest('[data-start-retake]')) { startRangeRetake(); return; }
+  const pickLine = event.target.closest('[data-pick-line]');
+  if (pickLine) { tapPick(Number(pickLine.dataset.pickLine)); return; }
+
+  const line = event.target.closest('[data-line]');
+  if (line) {
+    const index = Number(line.dataset.line);
+    if (state.repairMode) {
+      if (state.checked.has(index)) state.checked.delete(index); else state.checked.add(index);
+      renderLyrics();
+      return;
+    }
+    state.time = LINES[index].at;
+    render();
+    return;
+  }
+
+  const all = event.target.closest('[data-all]')?.dataset.all;
+  if (all) {
+    state.checked = all === 'on' ? new Set(LINES.map((_, index) => index)) : new Set();
+    renderLyrics();
+    return;
+  }
+  if (event.target.closest('[data-repair-done]')) {
+    state.repairMode = false;
+    renderLyrics();
+    toast(`修音范围已保存 · ${state.checked.size} 句参与修音`);
+    return;
+  }
+  if (event.target.closest('[data-repair-open]')) {
+    state.repairMode = true;
+    renderLyrics();
+    return;
+  }
+
+  if (event.target.closest('#play')) { state.playing = !state.playing; renderChrome(); tick(); return; }
+  if (event.target.closest('#regen')) { toast('已按当前参数重新混音（预览里是模拟）'); return; }
+  if (event.target.closest('#save') || event.target.closest('#save2')) { toast('已保存到「我的作品」'); return; }
+  if (event.target.closest('#mv')) { toast('开始录 MV：720p · 封面 + 歌名 + 当前句'); return; }
+  if (event.target.closest('#again')) { toast('重唱本曲：会清掉这一场（预览里不执行）'); return; }
+  if (event.target.closest('#next')) {
+    if (state.step === 1) { state.step = 2; render(); }
+    else toast('完成 · 退出完成页（预览里不执行）');
+  }
+});
+
+$('#pc').addEventListener('input', (event) => { state.pc = Number(event.target.value); renderChrome(); });
+$('#vocal').addEventListener('input', (event) => { state.vocal = Number(event.target.value); renderChrome(); });
+$('#backing').addEventListener('input', (event) => { state.backing = Number(event.target.value); renderChrome(); });
+
+/* 播放：mock 前进，当前句跟着滚 */
+let raf = 0;
+function tick() {
+  cancelAnimationFrame(raf);
+  if (!state.playing) return;
+  let last = lineAt(state.time);
+  const step = () => {
+    state.time = Math.min(DURATION, state.time + 0.14);
+    if (state.time >= DURATION) { state.playing = false; renderChrome(); return; }
+    renderChrome();
+    const index = lineAt(state.time);
+    if (index !== last) { last = index; renderLyrics(); scrollToLine(index); }
+    raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+}
+
+function scrollToLine(index) {
+  document.querySelector(`[data-line="${index}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
+/* 选段的时间窗：起点 = 首行前 3 秒，终点 = 尾行的下一句起点 */
+function rangeTimes(range) {
+  const start = Math.max(0, LINES[range.from].at - 3);
+  const end = range.to + 1 < LINES.length ? LINES[range.to + 1].at : DURATION;
+  return { start, end };
+}
+
+/* ===== 选择重唱部分：独立页，点一句定开始、再点一句定结束 ===== */
+function openPick(fromLine) {
+  const first = fromLine ?? lineAt(state.time);
+  state.range = { from: first, to: Math.min(LINES.length - 1, first + 3) };
+  state.anchor = null;
+  $('#pickscreen').hidden = false;
+  renderPick();
+  requestAnimationFrame(() => {
+    document.querySelector(`[data-pick-line="${state.range.from}"]`)?.scrollIntoView({ block: 'center' });
+  });
+}
+
+function closePick() {
+  if (state.retaking) return;
+  $('#pickscreen').hidden = true;
+  state.range = null;
+  state.anchor = null;
+  renderLyrics();
+}
+
+function renderPick() {
+  const { from, to } = state.range;
+  $('#picklist').innerHTML = LINES.map((line, index) => {
+    const classes = ['prow'];
+    if (index >= from && index <= to) classes.push('sel');
+    if (index === from) classes.push('first');
+    if (index === to) classes.push('last');
+    return `<div class="${classes.join(' ')}" data-pick-line="${index}">
+      ${index === from ? '<span class="mk start" data-kind="from"><em>开始</em><b></b><i></i></span>' : ''}
+      ${index === to ? '<span class="mk end" data-kind="to"><i></i><b></b><em>结束</em></span>' : ''}
+      <span class="psc">${line.score === null ? 0 : line.score}</span>
+      <span class="ptxt">${line.text}</span>
+    </div>`;
+  }).join('');
+  const { start, end } = rangeTimes(state.range);
+  $('#picksum').innerHTML = `范围 <b>${fmt(start)} – ${fmt(end)}</b> · 共 <b>${to - from + 1}</b> 句 · 时长 <b>${Math.round(end - start)} s</b>`
+    + ' · 拖开始/结束线微调，或点句子直接定位';
+  renderLyrics();
+}
+
+function tapPick(index) {
+  if (!state.range) return;
+  const { from, to } = state.range;
+  // 端点就近吸附：点范围前面那句 = 改开始，点后面那句 = 改结束，点中间就近一端。
+  if (index <= from) state.range = { from: index, to };
+  else if (index >= to) state.range = { from, to: index };
+  else {
+    const closerToStart = index - from <= to - index;
+    state.range = closerToStart ? { from: index, to } : { from, to: index };
+  }
+  state.anchor = null;
+  renderPick();
+}
+
+/* 开始/结束线可拖：拖到哪一行就落在哪一行；拖到边缘自动滚，能拖到屏幕外的句子 */
+let dragKind = null;
+function onPickDrag(event) {
+  if (!dragKind) return;
+  const list = $('#picklist');
+  const rect = list.getBoundingClientRect();
+  if (event.clientY < rect.top + 56) list.scrollTop -= 14;
+  else if (event.clientY > rect.bottom - 56) list.scrollTop += 14;
+  const row = document.elementFromPoint(event.clientX, event.clientY)?.closest('.prow');
+  if (!row) return;
+  const index = Number(row.dataset.pickLine);
+  const { from, to } = state.range;
+  state.range = dragKind === 'from'
+    ? { from: Math.min(index, to), to }
+    : { from, to: Math.max(index, from) };
+  renderPick();
+}
+
+function endPickDrag() {
+  dragKind = null;
+  window.removeEventListener('pointermove', onPickDrag);
+}
+
+$('#picklist').addEventListener('pointerdown', (event) => {
+  const marker = event.target.closest('.mk');
+  if (!marker) return;
+  event.preventDefault();
+  dragKind = marker.dataset.kind;
+  window.addEventListener('pointermove', onPickDrag);
+  window.addEventListener('pointerup', endPickDrag, { once: true });
+});
+
+/* 片段重唱：确认范围 → 3 秒倒数 → 录这段 → 替换这段分数 */
+function startRangeRetake() {
+  const range = { ...state.range };
+  $('#pickscreen').hidden = true;
+  state.range = range;
+  renderLyrics();
+  showBanner(`准备重唱第 ${range.from + 1}–${range.to + 1} 句`, 3, () => {
+    state.retaking = true;
+    renderLyrics();
+    scrollToLine(range.from);
+    showBanner(`录制中 · 只覆盖第 ${range.from + 1}–${range.to + 1} 句`, 4, () => {
+      state.retaking = false;
+      for (let index = range.from; index <= range.to; index += 1) {
+        const base = LINES[index].score ?? 70;
+        LINES[index].score = Math.min(99, base + 6);
+      }
+      state.range = null;
+      render();
+      toast(`第 ${range.from + 1}–${range.to + 1} 句已重录 · 分数已替换（总分重算）`);
+    });
+  });
+}
+
+function showBanner(text, seconds, done) {
+  document.querySelectorAll('.banner').forEach(node => node.remove());
+  const el = document.createElement('div');
+  el.className = 'banner';
+  document.body.append(el);
+  let left = seconds;
+  const paint = () => { el.innerHTML = `<b>${left}</b><span>${text}</span>`; };
+  paint();
+  const timer = setInterval(() => {
+    left -= 1;
+    if (left <= 0) { clearInterval(timer); el.remove(); done(); return; }
+    paint();
+  }, 1000);
+}
+
+function toast(text) {
+  document.querySelectorAll('.toast').forEach(node => node.remove());
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = text;
+  document.body.append(el);
+  setTimeout(() => el.remove(), 2200);
+}
+
+render();
+requestAnimationFrame(() => scrollToLine(lineAt(state.time)));
+</script>
+</body>
+</html>

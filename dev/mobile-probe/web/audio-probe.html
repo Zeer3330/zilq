@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Folia 移动端探针 · 后台播放</title>
+<style>
+    :root { color-scheme: dark; }
+    body { margin: 0; padding: 20px 18px 40px; font: 15px/1.6 system-ui, sans-serif; background: #111318; color: #e8eaf0; }
+    h1 { font-size: 18px; margin: 0 0 4px; }
+    p.hint { color: #9aa3b2; font-size: 13px; margin: 0 0 18px; }
+    button { font: inherit; padding: 12px 18px; border-radius: 12px; border: 0; background: #2f6df6; color: #fff; }
+    button.ghost { background: #23262f; color: #cfd6e4; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+    .big { font-size: 44px; font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; font-size: 13px; color: #9aa3b2; }
+    .grid b { color: #e8eaf0; font-weight: 600; font-variant-numeric: tabular-nums; }
+    pre { background: #191c23; padding: 12px; border-radius: 10px; font-size: 11px; line-height: 1.5; overflow: auto; max-height: 40vh; }
+    .verdict { margin: 14px 0; padding: 10px 12px; border-radius: 10px; background: #1d2430; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>后台播放探针</h1>
+<p class="hint">点「开始播放」→ 让声音走起来 → 按 Home 回桌面 → 锁屏 → 等 60 秒 → 回到这里读结果。<br>
+两个「秒」都要连续增长；AudioContext 停住的那一刻就是 WebView 后台被掐的点。</p>
+
+<div class="row">
+    <button id="start">开始播放</button>
+    <button id="stop" class="ghost">停止</button>
+    <button id="copy" class="ghost">复制报告</button>
+</div>
+
+<div class="big"><span id="wall">0</span><span style="font-size:16px;color:#9aa3b2">s 墙钟</span></div>
+<div class="grid">
+    <span>audio.currentTime</span><b id="media">0.000</b>
+    <span>ctx.currentTime</span><b id="ctx">0.000</b>
+    <span>队列推进</span><b id="ticks">0</b>
+    <span>可见性</span><b id="vis">visible</b>
+    <span>ctx.state</span><b id="state">-</b>
+    <span>mediaSession</span><b id="ms">-</b>
+</div>
+<div class="verdict" id="verdict">未开始</div>
+<pre id="log"></pre>
+
+<script>
+// 后台播放探针：一个真实音频元素 + 一条 Web Audio 通路（和高亮 path 一致：
+// createMediaElementSource → gain → destination），每秒采一次时钟。
+// 之所以要两个时钟：墙钟一直在走，音频时钟停了就说明 WebView 把音频线程冻住了。
+const logLines = [];
+const samples = [];
+let ctx = null, source = null, gain = null, audio = null, timer = null, startedAt = 0;
+
+const log = (line) => {
+    logLines.push(`${new Date().toISOString().slice(11, 19)} ${line}`);
+    document.getElementById('log').textContent = logLines.slice(-40).join('\n');
+};
+
+/** 生成一段 3 秒、220Hz 的 WAV，避免依赖任何外部文件。 */
+const toneUrl = () => {
+    const rate = 44100, seconds = 3, frames = rate * seconds;
+    const buffer = new ArrayBuffer(44 + frames * 2);
+    const view = new DataView(buffer);
+    const write = (offset, text) => { for (let i = 0; i < text.length; i += 1) view.setUint8(offset + i, text.charCodeAt(i)); };
+    write(0, 'RIFF'); view.setUint32(4, 36 + frames * 2, true); write(8, 'WAVEfmt ');
+    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true);
+    view.setUint16(32, 2, true); view.setUint16(34, 16, true); write(36, 'data');
+    view.setUint32(40, frames * 2, true);
+    for (let i = 0; i < frames; i += 1) {
+        view.setInt16(44 + i * 2, Math.sin((2 * Math.PI * 220 * i) / rate) * 8000, true);
+    }
+    return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+};
+
+const start = async () => {
+    if (audio) return;
+    audio = new Audio(toneUrl());
+    audio.loop = true;
+    audio.crossOrigin = 'anonymous';
+    ctx = new AudioContext({ latencyHint: 'interactive' });
+    source = ctx.createMediaElementSource(audio);
+    gain = ctx.createGain();
+    gain.gain.value = 0.25;
+    source.connect(gain).connect(ctx.destination);
+    await ctx.resume();
+    await audio.play();
+    startedAt = performance.now();
+
+    if ('mediaSession' in navigator) {
+        navigator.mediaSession.metadata = new MediaMetadata({ title: '后台播放探针', artist: 'Folia', album: 'probe' });
+        navigator.mediaSession.setActionHandler('play', () => { void audio.play(); });
+        navigator.mediaSession.setActionHandler('pause', () => audio.pause());
+        navigator.mediaSession.playbackState = 'playing';
+    }
+
+    timer = setInterval(sample, 1000);
+    log(`start ctx=${ctx.state} rate=${ctx.sampleRate} mediaSession=${'mediaSession' in navigator}`);
+    document.getElementById('verdict').textContent = '播放中，切后台观察两个时钟';
+};
+
+const sample = () => {
+    const wall = (performance.now() - startedAt) / 1000;
+    const item = {
+        wall: Number(wall.toFixed(2)),
+        media: Number((audio?.currentTime ?? 0).toFixed(3)),
+        ctx: Number((ctx?.currentTime ?? 0).toFixed(3)),
+        state: ctx?.state ?? '-',
+        hidden: document.visibilityState,
+    };
+    samples.push(item);
+    document.getElementById('wall').textContent = Math.round(wall);
+    document.getElementById('media').textContent = item.media.toFixed(3);
+    document.getElementById('ctx').textContent = item.ctx.toFixed(3);
+    document.getElementById('ticks').textContent = samples.length;
+    document.getElementById('state').textContent = item.state;
+    document.getElementById('ms').textContent = 'mediaSession' in navigator ? navigator.mediaSession.playbackState : '无';
+    if (samples.length % 10 === 0) log(`t=${item.wall}s media=${item.media} ctx=${item.ctx} ${item.state} ${item.hidden}`);
+    // 每 5 秒对比一次：两个时钟的增量应该接近 5 秒。差值超过 1.5 秒就是被掐了。
+    if (samples.length >= 5) {
+        const first = samples[samples.length - 5];
+        const dMedia = item.media - first.media;
+        const dCtx = item.ctx - first.ctx;
+        if (dMedia < 3.5 || dCtx < 3.5) {
+            document.getElementById('verdict').textContent = `时钟掉速：5 秒墙钟里 media 走了 ${dMedia.toFixed(2)}s，ctx 走了 ${dCtx.toFixed(2)}s → 后台被掐`;
+        } else {
+            document.getElementById('verdict').textContent = `正常：5 秒墙钟 media +${dMedia.toFixed(2)}s，ctx +${dCtx.toFixed(2)}s`;
+        }
+    }
+};
+
+const stop = async () => {
+    clearInterval(timer);
+    timer = null;
+    try { await audio?.pause(); } catch (error) { log(`pause 失败 ${error}`); }
+    try { await ctx?.close(); } catch (error) { log(`close 失败 ${error}`); }
+    audio = null; ctx = null; source = null; gain = null;
+    log('stopped');
+};
+
+/** 供 adb / 自动化读取的报告。 */
+window.__probeReport = () => {
+    const gaps = [];
+    for (let i = 1; i < samples.length; i += 1) {
+        const dWall = samples[i].wall - samples[i - 1].wall;
+        const dMedia = samples[i].media - samples[i - 1].media;
+        if (dWall > 1.2 && dMedia < dWall - 0.4) gaps.push({ at: samples[i].wall, dWall, dMedia });
+    }
+    return {
+        probe: 'background-audio',
+        samples: samples.length,
+        gaps,
+        verdict: gaps.length === 0 ? 'clean' : 'stalled',
+        last: samples[samples.length - 1] ?? null,
+    };
+};
+
+document.getElementById('start').addEventListener('click', () => { void start(); });
+document.getElementById('stop').addEventListener('click', () => { void stop(); });
+document.getElementById('copy').addEventListener('click', async () => {
+    const text = JSON.stringify(window.__probeReport(), null, 2);
+    try { await navigator.clipboard.writeText(text); log('报告已复制'); } catch (error) { log(`复制失败：${error}`); }
+});
+document.addEventListener('visibilitychange', () => {
+    document.getElementById('vis').textContent = document.visibilityState;
+    log(`visibility=${document.visibilityState} ctx=${ctx?.state ?? '-'}`);
+});
+</script>
+</body>
+</html>

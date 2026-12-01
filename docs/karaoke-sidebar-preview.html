@@ -1,0 +1,1517 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Folia · K歌侧栏预览</title>
+<!--
+  docs/karaoke-sidebar-preview.html
+  A self-contained mock of the "K歌" player-panel tab: the right-side glass panel of the playing
+  page, with a word-by-word karaoke body over the lyric animation. Nothing here talks to the app —
+  the singing, the pitch trail and the score are generated from the same word timeline the real
+  panel would read (`Line.words[].startTime/endTime` on the lyric clock).
+
+  Open it in any browser. Space = play/pause, K = toggle the panel, R = restart the take.
+-->
+<style>
+  :root {
+    --accent: #ff7a59;
+    --accent-soft: #ffb69a;
+    --mint: #6fe3bd;
+    --amber: #ffc46b;
+    --rose: #ff8fa8;
+    --ink: rgba(255, 255, 255, 0.94);
+    --ink-2: rgba(255, 255, 255, 0.62);
+    --ink-3: rgba(255, 255, 255, 0.34);
+    --hair: rgba(255, 255, 255, 0.1);
+    --glass: rgba(21, 20, 25, 0.66);
+    --serif: "Folia Noto Serif SC", "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", serif;
+    --sans: "Inter", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    margin: 0;
+    background: #08070c;
+    color: var(--ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  /* ---------------------------------------------------------------- background */
+
+  .app { position: relative; width: 100%; height: 100dvh; overflow: hidden; }
+
+  .bg { position: absolute; inset: 0; overflow: hidden; }
+
+  .bg-base {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(48% 42% at 68% 12%, rgba(255, 122, 89, 0.30), transparent 70%),
+      radial-gradient(52% 48% at 12% 18%, rgba(96, 74, 178, 0.34), transparent 72%),
+      radial-gradient(60% 55% at 78% 88%, rgba(20, 104, 106, 0.34), transparent 74%),
+      radial-gradient(70% 60% at 32% 92%, rgba(158, 48, 96, 0.24), transparent 76%),
+      linear-gradient(168deg, #0d0b14 0%, #08070c 55%, #0a0a10 100%);
+  }
+
+  .bg-blob {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(70px);
+    opacity: 0.5;
+    animation: drift 26s ease-in-out infinite alternate;
+  }
+
+  .bg-blob.a { width: 44vw; height: 44vw; left: 42vw; top: -14vw; background: rgba(255, 122, 89, 0.34); }
+  .bg-blob.b { width: 40vw; height: 40vw; left: -8vw; top: 24vh; background: rgba(112, 86, 214, 0.3); animation-delay: -8s; }
+  .bg-blob.c { width: 38vw; height: 38vw; left: 48vw; top: 42vh; background: rgba(28, 138, 132, 0.28); animation-delay: -15s; }
+
+  @keyframes drift {
+    from { transform: translate3d(0, 0, 0) scale(1); }
+    to { transform: translate3d(-3vw, 4vh, 0) scale(1.12); }
+  }
+
+  /* Album art, abstract, drawn with gradients so the preview needs no assets. */
+  .cover-art {
+    background:
+      conic-gradient(from 210deg at 62% 38%, #ff8b63, #b04a7a 26%, #4b3b8f 52%, #1c6f77 74%, #ff8b63 100%);
+    position: relative;
+    overflow: hidden;
+  }
+  .cover-art::after {
+    content: "";
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(60% 50% at 30% 22%, rgba(255, 255, 255, 0.5), transparent 62%),
+      radial-gradient(50% 60% at 78% 82%, rgba(0, 0, 0, 0.55), transparent 70%);
+    mix-blend-mode: soft-light;
+  }
+
+  .bg-cover {
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 120vh; height: 120vh;
+    transform: translate(-58%, -52%);
+    border-radius: 50%;
+    opacity: 0.16;
+    filter: blur(90px) saturate(1.2);
+  }
+
+  .bg-grain {
+    position: absolute; inset: 0;
+    opacity: 0.045;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/></filter><rect width='140' height='140' filter='url(%23n)'/></svg>");
+  }
+
+  .bg-vignette {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(120% 90% at 50% 50%, transparent 40%, rgba(0, 0, 0, 0.55) 100%),
+      linear-gradient(to bottom, rgba(0, 0, 0, 0.42), transparent 22%, transparent 74%, rgba(0, 0, 0, 0.5));
+  }
+
+  /* ---------------------------------------------------------------- chrome */
+
+  .chrome {
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0 26px;
+    z-index: 20;
+    -webkit-app-region: drag;
+  }
+
+  .chrome-btn {
+    width: 32px; height: 32px;
+    display: grid; place-items: center;
+    border-radius: 50%;
+    border: 1px solid var(--hair);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--ink-2);
+    cursor: pointer;
+    transition: 0.24s var(--ease);
+    -webkit-app-region: no-drag;
+  }
+  .chrome-btn:hover { color: var(--ink); background: rgba(255, 255, 255, 0.11); transform: translateX(-2px); }
+
+  .chrome-tag {
+    display: inline-flex; align-items: center; gap: 7px;
+    height: 26px;
+    padding: 0 11px 0 9px;
+    border-radius: 999px;
+    border: 1px solid var(--hair);
+    background: rgba(255, 255, 255, 0.05);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: var(--ink-2);
+    -webkit-app-region: no-drag;
+  }
+  .chrome-tag i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+
+  .chrome-hint {
+    margin-left: auto;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: rgba(255, 255, 255, 0.26);
+  }
+  .chrome-hint kbd {
+    display: inline-block;
+    min-width: 18px;
+    padding: 1px 5px;
+    margin: 0 2px;
+    border-radius: 5px;
+    border: 1px solid var(--hair);
+    background: rgba(255, 255, 255, 0.06);
+    font-family: var(--sans);
+    font-size: 10px;
+    color: var(--ink-2);
+    text-align: center;
+  }
+
+  /* ---------------------------------------------------------------- lyrics */
+
+  .stage {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    padding: 0 96px 120px 132px;
+    pointer-events: none;
+  }
+
+  .lyrics {
+    width: min(760px, 54vw);
+    transition: width 0.7s var(--ease), transform 0.7s var(--ease);
+    transform: translateY(-2vh);
+  }
+  .app.panel-open .lyrics { width: min(700px, 46vw); transform: translate(-1vw, -2vh); }
+
+  .lyric-line {
+    font-family: var(--serif);
+    font-weight: 600;
+    line-height: 1.42;
+    letter-spacing: 0.015em;
+    transition: opacity 0.55s var(--ease), filter 0.55s var(--ease), transform 0.55s var(--ease);
+    white-space: nowrap;
+  }
+
+  .lyric-line.prev,
+  .lyric-line.next {
+    font-size: clamp(18px, 1.75vw, 27px);
+    color: rgba(255, 255, 255, 0.24);
+    letter-spacing: 0.05em;
+  }
+  .lyric-line.prev { margin-bottom: 22px; opacity: 0.9; }
+  .lyric-line.next { margin-top: 26px; filter: blur(0.6px); }
+
+  .lyric-line.cur {
+    font-size: clamp(42px, 4.6vw, 74px);
+    /* unsung characters stay dim: the karaoke sweep is what lights them */
+    color: rgba(255, 255, 255, 0.44);
+    margin-left: -4px;
+    position: relative;
+  }
+
+  /* A slow bloom that sits behind the line being sung. */
+  .lyric-line.cur::before {
+    content: "";
+    position: absolute;
+    left: -6%;
+    top: -34%;
+    width: 112%;
+    height: 168%;
+    background: radial-gradient(52% 50% at 34% 54%, rgba(255, 122, 89, 0.2), transparent 72%);
+    filter: blur(26px);
+    opacity: 0.85;
+    z-index: -1;
+    animation: bloom 5.2s ease-in-out infinite;
+  }
+  @keyframes bloom {
+    0%, 100% { opacity: 0.5; transform: scale(0.97); }
+    50% { opacity: 0.92; transform: scale(1.03); }
+  }
+
+  .lyric-line.cur.enter { animation: lineIn 0.62s var(--ease); }
+  @keyframes lineIn {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* one character: a dim body, and a coloured copy revealed left to right */
+  .ch {
+    position: relative;
+    display: inline-block;
+    padding: 0 1px;
+  }
+  .lyric-line.cur .ch {
+    transition: transform 0.32s var(--ease);
+  }
+  .lyric-line.cur .ch.on { transform: translateY(-2px); }
+
+  .ch-fill {
+    position: absolute;
+    inset: 0;
+    padding: inherit;
+    color: transparent;
+    background-image: linear-gradient(96deg, #ffd0b4 0%, var(--accent) 44%, #ff9f6e 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    clip-path: inset(-8% calc((1 - var(--p, 0)) * 100% + 2%) -8% -2%);
+    filter: drop-shadow(0 0 18px rgba(255, 122, 89, 0.45));
+  }
+  .lyric-line.cur .ch.on .ch-fill { filter: drop-shadow(0 0 24px rgba(255, 122, 89, 0.75)); }
+
+  .ch-pulse {
+    position: absolute;
+    left: 50%; bottom: 0.02em;
+    width: 62%; height: 3px;
+    transform: translate(-50%, 0) scaleX(0);
+    border-radius: 3px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0;
+  }
+  .lyric-line.cur .ch.on .ch-pulse { animation: pulse 0.5s var(--ease); }
+  @keyframes pulse {
+    from { opacity: 0.9; transform: translate(-50%, 0) scaleX(0.2); }
+    to { opacity: 0; transform: translate(-50%, 0) scaleX(1.1); }
+  }
+
+  /* ---------------------------------------------------------------- player bar */
+
+  .bar {
+    position: absolute;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    width: min(1080px, calc(100vw - 56px));
+    height: 74px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 0 16px 0 12px;
+    border-radius: 22px;
+    background: rgba(18, 17, 22, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    backdrop-filter: blur(38px) saturate(1.4);
+    -webkit-backdrop-filter: blur(38px) saturate(1.4);
+    z-index: 30;
+    transition: width 0.7s var(--ease);
+  }
+  .app.panel-open .bar { width: min(1080px, calc(100vw - 56px)); }
+
+  .bar-cover {
+    width: 46px; height: 46px;
+    border-radius: 12px;
+    flex: none;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  }
+
+  .bar-meta { min-width: 132px; flex: none; }
+  .bar-title { font-size: 13.5px; font-weight: 600; letter-spacing: 0.01em; }
+  .bar-artist { margin-top: 3px; font-size: 11px; color: var(--ink-3); letter-spacing: 0.03em; }
+
+  .bar-controls { display: flex; align-items: center; gap: 6px; flex: none; }
+  .ctrl-btn {
+    width: 34px; height: 34px;
+    display: grid; place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ink-2);
+    cursor: pointer;
+    transition: 0.2s var(--ease);
+  }
+  .ctrl-btn:hover { color: var(--ink); background: rgba(255, 255, 255, 0.09); }
+  .ctrl-btn.play {
+    width: 38px; height: 38px;
+    background: rgba(255, 255, 255, 0.94);
+    color: #131218;
+  }
+  .ctrl-btn.play:hover { transform: scale(1.05); }
+
+  .bar-progress { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 120px; padding: 0 4px; }
+  .bar-track {
+    position: relative;
+    height: 3px;
+    flex: 1;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.14);
+    cursor: pointer;
+  }
+  .bar-fill {
+    position: absolute; left: 0; top: 0; bottom: 0;
+    width: 0%;
+    border-radius: 3px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.55), #fff);
+  }
+  .bar-fill::after {
+    content: "";
+    position: absolute; right: -4px; top: 50%;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: #fff;
+    transform: translateY(-50%);
+    box-shadow: 0 0 14px rgba(255, 255, 255, 0.7);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .bar-track:hover .bar-fill::after { opacity: 1; }
+
+  .bar-time {
+    font-size: 11px;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+    flex: none;
+    width: 84px;
+    text-align: right;
+  }
+  .bar-time b { color: var(--ink-2); font-weight: 500; }
+
+  .bar-tools { display: flex; align-items: center; gap: 2px; flex: none; }
+
+  /* the karaoke entry: a round pill that sits with the other controls */
+  .mic-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 38px;
+    padding: 0 15px 0 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    flex: none;
+    position: relative;
+    transition: 0.28s var(--ease);
+  }
+  .mic-btn:hover { background: rgba(255, 255, 255, 0.13); border-color: rgba(255, 255, 255, 0.2); }
+  .mic-btn.on {
+    background: linear-gradient(120deg, rgba(255, 122, 89, 0.95), rgba(255, 158, 110, 0.9));
+    border-color: rgba(255, 190, 160, 0.6);
+    color: #17100d;
+    box-shadow: 0 8px 26px rgba(255, 122, 89, 0.36);
+  }
+  .mic-btn svg { flex: none; }
+
+  /* one breathing ring until the panel has been opened once */
+  .mic-btn[data-nudge="1"]::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 122, 89, 0.55);
+    animation: nudge 2.4s ease-out infinite;
+    pointer-events: none;
+  }
+  @keyframes nudge {
+    0% { opacity: 0.7; transform: scale(0.96); }
+    70% { opacity: 0; transform: scale(1.12); }
+    100% { opacity: 0; }
+  }
+
+  /* ---------------------------------------------------------------- panel */
+
+  .panel {
+    position: absolute;
+    right: 26px;
+    bottom: 152px;
+    width: 360px;
+    max-height: calc(100dvh - 236px);
+    display: flex;
+    flex-direction: column;
+    border-radius: 20px;
+    background: var(--glass);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    backdrop-filter: blur(40px) saturate(1.35);
+    -webkit-backdrop-filter: blur(40px) saturate(1.35);
+    z-index: 40;
+    overflow: hidden;
+    transform-origin: calc(100% - 28px) calc(100% + 34px);
+    opacity: 0;
+    transform: scale(0.92) translateY(6px);
+    pointer-events: none;
+    transition: opacity 0.34s var(--ease), transform 0.44s var(--ease);
+  }
+  .app.panel-open .panel { opacity: 1; transform: scale(1) translateY(0); pointer-events: auto; }
+
+  .pn-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 14px 14px 8px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  }
+  .pn-scroll::-webkit-scrollbar { width: 4px; }
+  .pn-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 4px; }
+
+  /* song header, as the panel folds it */
+  .pn-song { display: flex; align-items: center; gap: 11px; }
+  .pn-cover { width: 42px; height: 42px; border-radius: 11px; flex: none; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); }
+  .pn-songtext { min-width: 0; flex: 1; }
+  .pn-title { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pn-sub { margin-top: 3px; font-size: 10.5px; color: var(--ink-3); letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pn-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 22px; padding: 0 9px;
+    border-radius: 999px;
+    background: rgba(255, 122, 89, 0.16);
+    border: 1px solid rgba(255, 122, 89, 0.28);
+    color: #ffc4ae;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    flex: none;
+  }
+  .pn-chip i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: blink 1.6s ease-in-out infinite; }
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+
+  .hair { height: 1px; margin: 13px 0 0; background: linear-gradient(90deg, rgba(255,255,255,0.14), rgba(255,255,255,0.02)); }
+
+  /* score */
+  .score { display: flex; align-items: flex-end; gap: 12px; padding: 14px 2px 4px; }
+  .score-num {
+    font-size: 50px;
+    font-weight: 300;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    background: linear-gradient(170deg, #fff 20%, #ffb9a2 120%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    min-width: 118px;
+  }
+  .score-num span { font-size: 20px; font-weight: 400; opacity: 0.55; }
+  .score-side { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding-bottom: 5px; }
+  .grade {
+    width: 34px; height: 34px;
+    display: grid; place-items: center;
+    border-radius: 50%;
+    font-size: 15px;
+    font-weight: 700;
+    color: #1a1207;
+    background: linear-gradient(150deg, #ffd79a, #ffab5e);
+    box-shadow: 0 4px 18px rgba(255, 171, 94, 0.35);
+    transition: 0.4s var(--ease);
+  }
+  .combo { text-align: right; line-height: 1.2; }
+  .combo b { font-size: 15px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+  .combo span { display: block; font-size: 9.5px; color: var(--ink-3); letter-spacing: 0.14em; }
+
+  .stats { display: flex; gap: 16px; padding: 8px 2px 0; }
+  .stat { flex: 1; }
+  .stat-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 9.5px; color: var(--ink-3); letter-spacing: 0.1em; }
+  .stat-top b { font-size: 11.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; font-weight: 500; letter-spacing: 0; }
+  .stat-bar { height: 2px; margin-top: 5px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+  .stat-bar i { display: block; height: 100%; width: 0%; border-radius: 2px; background: linear-gradient(90deg, var(--mint), #c8ffe9); transition: width 0.3s linear; }
+  .stat.b .stat-bar i { background: linear-gradient(90deg, var(--amber), #ffe6b8); }
+  .stat.c .stat-bar i { background: linear-gradient(90deg, #a89bff, #d8d2ff); }
+
+  /* pitch lane */
+  .lane-wrap { position: relative; margin: 14px -2px 0; border-radius: 12px; overflow: hidden; background: rgba(0, 0, 0, 0.26); border: 1px solid rgba(255, 255, 255, 0.05); }
+  #lane { display: block; width: 100%; height: 136px; }
+  .lane-legend {
+    position: absolute; left: 10px; top: 8px;
+    display: flex; gap: 10px;
+    font-size: 9px; letter-spacing: 0.09em; color: rgba(255, 255, 255, 0.4);
+    pointer-events: none;
+  }
+  .lane-legend i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 4px; vertical-align: 0; }
+  .lane-legend .hit i { background: var(--mint); box-shadow: 0 0 6px var(--mint); }
+  .lane-legend .off i { background: var(--amber); box-shadow: 0 0 6px var(--amber); }
+  .lane-note {
+    position: absolute; right: 10px; top: 8px;
+    font-size: 9px; letter-spacing: 0.06em; color: rgba(255, 255, 255, 0.28);
+    pointer-events: none;
+  }
+
+  .sec-label {
+    display: flex; align-items: center; gap: 8px;
+    margin: 14px 2px 7px;
+    font-size: 9.5px;
+    letter-spacing: 0.16em;
+    color: rgba(255, 255, 255, 0.42);
+    text-transform: uppercase;
+  }
+  .sec-label::after { content: ""; flex: 1; height: 1px; background: rgba(255, 255, 255, 0.07); }
+  .sec-label em { font-style: normal; font-size: 9px; letter-spacing: 0.04em; color: rgba(255, 255, 255, 0.24); text-transform: none; }
+
+  /* lyrics ribbon */
+  .ribbon { padding: 0 2px; }
+  .rib {
+    font-family: var(--serif);
+    line-height: 1.5;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: 0.4s var(--ease);
+  }
+  .rib.p, .rib.n { font-size: 12px; color: rgba(255, 255, 255, 0.25); height: 18px; }
+  .rib.c { font-size: 16px; font-weight: 600; color: rgba(255, 255, 255, 0.92); padding: 16px 0 5px; position: relative; }
+
+  .rib .rch { position: relative; display: inline-block; }
+  /* one reading, moved over the character being sung (eight at once would collide) */
+  .rib-reading {
+    position: absolute;
+    top: 0;
+    transform: translateX(-50%);
+    font-family: var(--sans);
+    font-size: 9px;
+    font-weight: 400;
+    letter-spacing: 0;
+    color: rgba(255, 190, 160, 0.95);
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: left 0.1s var(--ease), opacity 0.12s linear;
+  }
+  .rib.c.has-reading .rib-reading { opacity: 1; }
+  .rib.c .rch .base { color: rgba(255, 255, 255, 0.38); }
+  .rib.c .rch .fill {
+    position: absolute;
+    left: 0; top: 0;
+    color: transparent;
+    background-image: linear-gradient(96deg, #ffd0b4, var(--accent));
+    -webkit-background-clip: text;
+    background-clip: text;
+    clip-path: inset(-20% calc((1 - var(--p, 0)) * 100% + 1%) -10% 0);
+  }
+
+  /* controls */
+  .ctl { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 2px; }
+  .ctl-label { width: 42px; font-size: 10.5px; color: var(--ink-2); letter-spacing: 0.04em; flex: none; }
+  .ctl-val { width: 30px; text-align: right; font-size: 10.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; flex: none; }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: 1;
+    height: 18px;
+    background: transparent;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 3px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, rgba(255, 122, 89, 0.85) var(--v, 100%), rgba(255, 255, 255, 0.13) var(--v, 100%));
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 10px; height: 10px;
+    margin-top: -3.5px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+    transition: transform 0.15s var(--ease);
+  }
+  input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.25); }
+  input[type="range"].vocal::-webkit-slider-runnable-track {
+    background: linear-gradient(90deg, rgba(111, 227, 189, 0.85) var(--v, 0%), rgba(255, 255, 255, 0.13) var(--v, 0%));
+  }
+
+  .switches { display: flex; align-items: center; gap: 6px; padding: 4px 2px 0; }
+  .sw {
+    flex: 1;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 28px;
+    border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--ink-2);
+    font-family: var(--sans);
+    font-size: 10.5px;
+    letter-spacing: 0.03em;
+    cursor: pointer;
+    transition: 0.22s var(--ease);
+  }
+  .sw:hover { background: rgba(255, 255, 255, 0.09); color: var(--ink); }
+  .sw.on {
+    background: rgba(111, 227, 189, 0.15);
+    border-color: rgba(111, 227, 189, 0.32);
+    color: #b9ffe8;
+  }
+  .sw.rec.on { background: rgba(255, 90, 110, 0.16); border-color: rgba(255, 90, 110, 0.34); color: #ffc2cb; }
+  .sw i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: 0.8; }
+  .sw.rec.on i { animation: blink 1.1s ease-in-out infinite; }
+
+  .latency { display: flex; align-items: center; gap: 6px; padding: 6px 2px 0; font-size: 10px; color: var(--ink-3); }
+  .latency .step {
+    width: 20px; height: 20px;
+    display: grid; place-items: center;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--ink-2);
+    font-size: 11px;
+    cursor: pointer;
+    transition: 0.18s;
+  }
+  .latency .step:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+  .latency b { font-weight: 500; color: var(--ink-2); font-variant-numeric: tabular-nums; min-width: 40px; text-align: center; }
+  .latency .hint { margin-left: auto; color: rgba(255, 255, 255, 0.22); letter-spacing: 0.02em; }
+
+  /* dock */
+  .dock {
+    flex: none;
+    height: 46px;
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    background: rgba(10, 9, 13, 0.34);
+  }
+  .dock-tab {
+    flex: 1;
+    height: 32px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.34);
+    font-family: var(--sans);
+    font-size: 10.5px;
+    letter-spacing: 0.03em;
+    cursor: pointer;
+    transition: 0.2s var(--ease);
+  }
+  .dock-tab:hover { color: rgba(255, 255, 255, 0.7); }
+  .dock-tab.on { background: rgba(255, 255, 255, 0.1); color: #fff; }
+
+  /* the round handle, under the panel's right edge */
+  .handle {
+    position: absolute;
+    right: 30px;
+    bottom: 104px;
+    width: 40px; height: 40px;
+    display: grid; place-items: center;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(28, 27, 33, 0.86);
+    color: rgba(255, 255, 255, 0.66);
+    cursor: pointer;
+    z-index: 41;
+    backdrop-filter: blur(20px);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+    transition: 0.26s var(--ease);
+  }
+  .handle:hover { color: #fff; background: rgba(46, 44, 52, 0.92); }
+  .app.panel-open .handle { right: 26px; }
+
+  .toast {
+    position: absolute;
+    left: 50%; bottom: 118px;
+    transform: translate(-50%, 10px);
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: rgba(22, 21, 26, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 11.5px;
+    color: var(--ink-2);
+    letter-spacing: 0.03em;
+    opacity: 0;
+    pointer-events: none;
+    transition: 0.3s var(--ease);
+    z-index: 50;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  .footnote {
+    position: absolute;
+    left: 26px; bottom: 26px;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    color: rgba(255, 255, 255, 0.2);
+    z-index: 20;
+  }
+  .footnote b { color: rgba(255, 255, 255, 0.4); font-weight: 500; }
+</style>
+</head>
+<body>
+<div class="app panel-open" id="app">
+
+  <div class="bg">
+    <div class="bg-base"></div>
+    <div class="bg-blob a"></div>
+    <div class="bg-blob b"></div>
+    <div class="bg-blob c"></div>
+    <div class="bg-cover cover-art"></div>
+    <div class="bg-grain"></div>
+    <div class="bg-vignette"></div>
+  </div>
+
+  <header class="chrome">
+    <button class="chrome-btn" title="返回">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+    </button>
+    <span class="chrome-tag"><i></i>歌词动画 · 逐字</span>
+    <span class="chrome-hint"><kbd>空格</kbd>播放 <kbd>K</kbd>侧栏 <kbd>R</kbd>重来</span>
+  </header>
+
+  <section class="stage">
+    <div class="lyrics">
+      <div class="lyric-line prev" id="lyPrev"></div>
+      <div class="lyric-line cur" id="lyCur"></div>
+      <div class="lyric-line next" id="lyNext"></div>
+    </div>
+  </section>
+
+  <div class="bar">
+    <div class="bar-cover cover-art"></div>
+    <div class="bar-meta">
+      <div class="bar-title">晚风告白</div>
+      <div class="bar-artist">星野 · 夜航班</div>
+    </div>
+    <div class="bar-controls">
+      <button class="ctrl-btn" title="上一首">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14l-11-7z"/></svg>
+      </button>
+      <button class="ctrl-btn play" id="playBtn" title="播放 / 暂停">
+        <svg id="playIcon" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+      </button>
+      <button class="ctrl-btn" title="下一首">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>
+      </button>
+    </div>
+    <div class="bar-progress">
+      <div class="bar-track" id="barTrack"><div class="bar-fill" id="barFill"></div></div>
+      <div class="bar-time"><b id="tNow">0:00</b> / <span id="tAll">0:00</span></div>
+    </div>
+    <div class="bar-tools">
+      <button class="ctrl-btn" title="播放队列">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 6h12M3 12h12M3 18h8"/><path d="m17 14 4 3-4 3z" fill="currentColor" stroke="none"/></svg>
+      </button>
+      <button class="ctrl-btn" title="音量">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M19 6a8 8 0 0 1 0 12"/></svg>
+      </button>
+    </div>
+    <button class="mic-btn" id="micBtn" data-nudge="0">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>
+      K歌
+    </button>
+  </div>
+
+  <aside class="panel" id="panel">
+    <div class="pn-scroll">
+      <div class="pn-song">
+        <div class="pn-cover cover-art"></div>
+        <div class="pn-songtext">
+          <div class="pn-title">晚风告白</div>
+          <div class="pn-sub">星野 · 逐字对齐 · C#m 84BPM</div>
+        </div>
+        <span class="pn-chip"><i></i>K歌中</span>
+      </div>
+
+      <div class="hair"></div>
+
+      <div class="score">
+        <div class="score-num" id="scoreNum">0<span>.0</span></div>
+        <div class="score-side">
+          <div class="combo"><b id="comboNum">0</b> 连击<span>COMBO</span></div>
+          <div class="grade" id="grade">–</div>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat a">
+          <div class="stat-top"><span>音准</span><b id="sPitch">—</b></div>
+          <div class="stat-bar"><i id="bPitch"></i></div>
+        </div>
+        <div class="stat b">
+          <div class="stat-top"><span>节奏</span><b id="sRhythm">—</b></div>
+          <div class="stat-bar"><i id="bRhythm"></i></div>
+        </div>
+        <div class="stat c">
+          <div class="stat-top"><span>完整度</span><b id="sCover">—</b></div>
+          <div class="stat-bar"><i id="bCover"></i></div>
+        </div>
+      </div>
+
+      <div class="lane-wrap">
+        <canvas id="lane" width="660" height="244"></canvas>
+        <div class="lane-legend">
+          <span class="hit"><i></i>命中</span>
+          <span class="off"><i></i>偏离</span>
+        </div>
+        <div class="lane-note">引导音准 · 实时</div>
+      </div>
+
+      <div class="sec-label">逐字歌词 <em>单字拼音 · 实时</em></div>
+      <div class="ribbon">
+        <div class="rib p" id="ribPrev"></div>
+        <div class="rib c" id="ribCur"></div>
+        <div class="rib n" id="ribNext"></div>
+      </div>
+
+      <div class="sec-label">音轨 <em>本机分轨 · 就绪 2.8s</em></div>
+      <div class="ctl">
+        <span class="ctl-label">伴奏</span>
+        <input type="range" id="instVol" min="0" max="100" value="100" />
+        <span class="ctl-val" id="instVal">100</span>
+      </div>
+      <div class="ctl">
+        <span class="ctl-label">原唱</span>
+        <input type="range" class="vocal" id="vocalVol" min="0" max="100" value="12" />
+        <span class="ctl-val" id="vocalVal">12</span>
+      </div>
+
+      <div class="switches">
+        <button class="sw" id="swMonitor" title="耳机监听（外放会啸叫）">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z"/></svg>
+          监听
+        </button>
+        <button class="sw on" id="swReverb">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12h3l2-7 3 14 3-11 2 4h5"/></svg>
+          混响
+        </button>
+        <button class="sw rec" id="swRec"><i></i>录制</button>
+      </div>
+
+      <div class="latency">
+        <span>延迟校准</span>
+        <button class="step" data-step="-1">−</button>
+        <b id="latVal">0 ms</b>
+        <button class="step" data-step="1">+</button>
+        <span class="hint">戴耳机时通常 30–80ms</span>
+      </div>
+    </div>
+
+    <nav class="dock">
+      <button class="dock-tab" data-tab="cover">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+        封面
+      </button>
+      <button class="dock-tab" data-tab="controls">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3"/><path d="M1 14h6M9 8h6M17 16h6"/></svg>
+        控制
+      </button>
+      <button class="dock-tab" data-tab="queue">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6h12M3 12h12M3 18h8"/><path d="m17 14 5 3-5 3z" fill="currentColor" stroke="none"/></svg>
+        队列
+      </button>
+      <button class="dock-tab on" data-tab="karaoke">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>
+        K歌
+      </button>
+    </nav>
+  </aside>
+
+  <button class="handle" id="handle" title="收起 / 展开 K歌侧栏">
+    <svg id="handleIcon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>
+  </button>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="footnote">K歌侧栏预览 · <b>音准与评分为模拟数据</b>，歌词时间轴与真实面板同源</div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  // ------------------------------------------------------------------ song
+
+  // Eight lines of an invented song. `p` is the reading the aligner would hand over
+  // (Nightingale's `transcript.json` carries one per word), `m` the melody in semitones
+  // over the line's base — what the guide lane draws.
+  const RAW = [
+    { t: "晚风穿过整座城市", p: ["wǎn","fēng","chuān","guò","zhěng","zuò","chéng","shì"], base: 62, m: [0,2,2,0,-1,0,2,0] },
+    { t: "把灯都吹成了海", p: ["bǎ","dēng","dōu","chuī","chéng","le","hǎi"], base: 60, m: [0,0,2,4,4,2,0] },
+    { t: "我在天台数着星子", p: ["wǒ","zài","tiān","tái","shǔ","zhe","xīng","zǐ"], base: 64, m: [0,-1,0,2,4,4,2,0] },
+    { t: "等一句迟来的告白", p: ["děng","yī","jù","chí","lái","de","gào","bái"], base: 65, m: [0,0,-2,0,2,4,4,2] },
+    { t: "你说喜欢是无声的", p: ["nǐ","shuō","xǐ","huān","shì","wú","shēng","de"], base: 62, m: [2,4,5,4,2,0,0,-1] },
+    { t: "像雨落在旧窗台", p: ["xiàng","yǔ","luò","zài","jiù","chuāng","tái"], base: 60, m: [0,2,2,0,-1,-1,0] },
+    { t: "那就让我唱给你听", p: ["nà","jiù","ràng","wǒ","chàng","gěi","nǐ","tīng"], base: 64, m: [4,4,2,2,0,2,4,4] },
+    { t: "趁夜色还没走开", p: ["chèn","yè","sè","hái","méi","zǒu","kāi"], base: 62, m: [2,0,-1,0,2,2,0] }
+  ];
+
+  const chars = [];
+  const lines = [];
+  let cursor = 5.2;
+
+  RAW.forEach((raw, li) => {
+    const row = [];
+    let t = cursor;
+    [...raw.t].forEach((ch, ci) => {
+      const dur = 0.38 + ((ci * 7 + li * 3) % 5) * 0.035;
+      const item = {
+        c: ch,
+        py: raw.p[ci] || "",
+        start: t,
+        end: t + dur,
+        midi: raw.base + raw.m[ci],
+        index: chars.length,
+        line: li,
+        // deterministic "is this one sung off" so the score reads the same every run
+        miss: (chars.length * 37) % 11 < 2
+      };
+      row.push(item);
+      chars.push(item);
+      t += dur;
+    });
+    lines.push({ chars: row, start: cursor, end: t + 0.4, index: li });
+    cursor = t + 0.55;
+  });
+
+  const SONG_END = cursor + 2;
+  // The mock starts a little in so the panel opens on a full picture.
+  const START = lines[3].start + 0.9;
+
+  const midis = chars.map(c => c.midi);
+  const MIDI_MIN = Math.min(...midis) - 3;
+  const MIDI_MAX = Math.max(...midis) + 3;
+
+  // ------------------------------------------------------------------ state
+
+  const state = {
+    time: START,
+    playing: true,
+    panelOpen: true,
+    lineIdx: -1,
+    scored: 0,          // how many chars have been judged
+    hits: 0,
+    combo: 0,
+    best: 0,
+    pitch: 0,
+    rhythm: 0,
+    cover: 0,
+    score: 0,
+    samples: [],
+    latency: 0,
+    lastFrame: performance.now()
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const app = $("app");
+  const elPrev = $("lyPrev"), elCur = $("lyCur"), elNext = $("lyNext");
+  const ribPrev = $("ribPrev"), ribCur = $("ribCur"), ribNext = $("ribNext");
+  const scoreNum = $("scoreNum"), comboNum = $("comboNum"), gradeEl = $("grade");
+
+  // ------------------------------------------------------------------ lyric rendering
+
+  const makeChar = (item, withFill) => {
+    const span = document.createElement("span");
+    span.className = "ch";
+    span.textContent = item.c;
+    if (withFill) {
+      const fill = document.createElement("span");
+      fill.className = "ch-fill";
+      fill.textContent = item.c;
+      fill.style.setProperty("--p", "0");
+      const pulse = document.createElement("span");
+      pulse.className = "ch-pulse";
+      span.append(fill, pulse);
+      item.fillEl = fill;
+      item.spanEl = span;
+    }
+    return span;
+  };
+
+  const lineText = (line) => line.chars.map(c => c.c).join("");
+
+  const paintBig = (idx) => {
+    const prev = lines[idx - 1], cur = lines[idx], next = lines[idx + 1];
+    elPrev.textContent = prev ? lineText(prev) : "";
+    elNext.textContent = next ? lineText(next) : "";
+    elCur.innerHTML = "";
+    elCur.classList.remove("enter");
+    void elCur.offsetWidth;
+    elCur.classList.add("enter");
+    if (!cur) return;
+    cur.chars.forEach(item => elCur.appendChild(makeChar(item, true)));
+  };
+
+  const paintRibbon = (idx) => {
+    const prev = lines[idx - 1], cur = lines[idx], next = lines[idx + 1];
+    ribPrev.textContent = prev ? lineText(prev) : "";
+    ribNext.textContent = next ? lineText(next) : "";
+    ribCur.innerHTML = "";
+    if (!cur) return;
+    cur.chars.forEach(item => {
+      const span = document.createElement("span");
+      span.className = "rch";
+      const base = document.createElement("span");
+      base.className = "base";
+      base.textContent = item.c;
+      const fill = document.createElement("span");
+      fill.className = "fill";
+      fill.textContent = item.c;
+      fill.style.setProperty("--p", "0");
+      span.append(base, fill);
+      item.ribEl = span;
+      item.ribFill = fill;
+      ribCur.appendChild(span);
+    });
+    const reading = document.createElement("span");
+    reading.className = "rib-reading";
+    ribCur.appendChild(reading);
+    ribCur._reading = reading;
+    ribCur.classList.remove("has-reading");
+  };
+
+  // ------------------------------------------------------------------ judging
+
+  const judge = (item) => {
+    const hit = !item.miss;
+    state.scored += 1;
+    if (hit) {
+      state.hits += 1;
+      state.combo += 1;
+      state.best = Math.max(state.best, state.combo);
+    } else {
+      state.combo = 0;
+    }
+    const rhythmOffset = (((item.index * 13) % 7) - 3) * 0.012; // seconds
+    const rhythmHit = Math.abs(rhythmOffset) < 0.05;
+    state._rhythmHits = (state._rhythmHits || 0) + (rhythmHit ? 1 : 0);
+
+    state.pitch = (state.hits / state.scored) * 100;
+    state.rhythm = (state._rhythmHits / state.scored) * 100;
+    state.cover = 100;
+    state.score = state.pitch * 0.55 + state.rhythm * 0.3 + state.cover * 0.15;
+  };
+
+  const gradeOf = (score) => (score >= 90 ? "S" : score >= 80 ? "A" : score >= 70 ? "B" : score >= 60 ? "C" : "D");
+  const gradeColor = (g) => ({
+    S: "linear-gradient(150deg,#ffd79a,#ffab5e)",
+    A: "linear-gradient(150deg,#c9f0ff,#7fc9f0)",
+    B: "linear-gradient(150deg,#d7d0ff,#a79bff)",
+    C: "linear-gradient(150deg,#ffe0b8,#e0b077)",
+    D: "linear-gradient(150deg,#e8e8ea,#b0b0b6)"
+  }[g]);
+
+  // ------------------------------------------------------------------ fake voice
+
+  const voiceAt = (t) => {
+    // the character being sung, or null in a gap
+    for (let i = 0; i < chars.length; i++) {
+      const c = chars[i];
+      if (t >= c.start && t <= c.end) {
+        const p = (t - c.start) / (c.end - c.start);
+        const glide = Math.min(1, p * 4);                 // onset slides up to the note
+        const vib = Math.sin((t - c.start) * 9.4) * 14;     // cents of vibrato
+        const detune = c.miss ? 78 : 6;                     // a missed word sits sharp
+        const cents = (1 - glide) * -60 + vib + detune * Math.sin(t * 2.1);
+        return { char: c, midi: c.midi + cents / 100, hit: Math.abs(cents) < 45 };
+      }
+    }
+    return null;
+  };
+
+  // ------------------------------------------------------------------ pitch lane
+
+  const lane = $("lane");
+  const ctx = lane.getContext("2d");
+  const LANE_W = () => lane.width / (window.devicePixelRatio || 1);
+  const LANE_H = () => lane.height / (window.devicePixelRatio || 1);
+
+  const resizeLane = () => {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const rect = lane.getBoundingClientRect();
+    lane.width = Math.round(rect.width * dpr);
+    lane.height = Math.round(rect.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+
+  const WINDOW_PAST = 2.2, WINDOW_FUTURE = 3.9;
+
+  const timeToX = (t, w) => ((t - (state.time - WINDOW_PAST)) / (WINDOW_PAST + WINDOW_FUTURE)) * w;
+  const midiToY = (m, h) => {
+    const pad = 16;
+    const span = MIDI_MAX - MIDI_MIN;
+    return h - pad - ((m - MIDI_MIN) / span) * (h - pad * 2);
+  };
+
+  const drawLane = () => {
+    const w = LANE_W(), h = LANE_H();
+    ctx.clearRect(0, 0, w, h);
+
+    // octave rules
+    ctx.strokeStyle = "rgba(255,255,255,0.05)";
+    ctx.lineWidth = 1;
+    for (let m = MIDI_MIN; m <= MIDI_MAX; m += 2) {
+      const y = Math.round(midiToY(m, h)) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+
+    // second grid
+    const first = Math.ceil(state.time - WINDOW_PAST);
+    for (let s = first; s < state.time + WINDOW_FUTURE; s++) {
+      const x = Math.round(timeToX(s, w)) + 0.5;
+      ctx.strokeStyle = "rgba(255,255,255,0.055)";
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+
+    // guide notes
+    const barH = 9;
+    chars.forEach(c => {
+      const x1 = timeToX(c.start, w);
+      const x2 = timeToX(c.end, w);
+      if (x2 < -20 || x1 > w + 20) return;
+      const y = midiToY(c.midi, h) - barH / 2;
+      const radius = Math.min(barH / 2, Math.max(2, (x2 - x1) / 2));
+      const width = Math.max(3, x2 - x1 - 1.5);
+
+      // the whole phrase, dim
+      ctx.fillStyle = "rgba(255,255,255,0.13)";
+      ctx.beginPath();
+      ctx.roundRect(x1, y, width, barH, radius);
+      ctx.fill();
+
+      // the part already sung, in the accent
+      if (c.end <= state.time) {
+        ctx.fillStyle = c.miss ? "rgba(255,196,107,0.55)" : "rgba(255,122,89,0.75)";
+        ctx.beginPath();
+        ctx.roundRect(x1, y, width, barH, radius);
+        ctx.fill();
+      } else if (c.start < state.time) {
+        const cut = timeToX(state.time, w);
+        ctx.fillStyle = "rgba(255,122,89,0.8)";
+        ctx.beginPath();
+        ctx.roundRect(x1, y, Math.max(2, cut - x1), barH, radius);
+        ctx.fill();
+      }
+    });
+
+    // the singer's trail
+    const pts = state.samples.filter(s => s.t > state.time - WINDOW_PAST - 0.2);
+    if (pts.length > 1) {
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i];
+        if (b.t - a.t > 0.25) continue; // a gap in the singing
+        ctx.beginPath();
+        ctx.moveTo(timeToX(a.t, w), midiToY(a.midi, h));
+        ctx.lineTo(timeToX(b.t, w), midiToY(b.midi, h));
+        ctx.strokeStyle = b.hit ? "rgba(111,227,189,0.95)" : "rgba(255,196,107,0.9)";
+        ctx.lineWidth = 2.4;
+        ctx.shadowColor = b.hit ? "rgba(111,227,189,0.65)" : "rgba(255,196,107,0.55)";
+        ctx.shadowBlur = 10;
+        ctx.stroke();
+      }
+      ctx.shadowBlur = 0;
+
+      const last = pts[pts.length - 1];
+      if (state.time - last.t < 0.2) {
+        ctx.beginPath();
+        ctx.arc(timeToX(last.t, w), midiToY(last.midi, h), 3.4, 0, Math.PI * 2);
+        ctx.fillStyle = last.hit ? "#a9ffe0" : "#ffd79a";
+        ctx.shadowColor = last.hit ? "rgba(111,227,189,0.9)" : "rgba(255,196,107,0.9)";
+        ctx.shadowBlur = 14;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+    }
+
+    // playhead
+    const nowX = timeToX(state.time, w);
+    const grad = ctx.createLinearGradient(nowX, 0, nowX, h);
+    grad.addColorStop(0, "rgba(255,255,255,0)");
+    grad.addColorStop(0.5, "rgba(255,255,255,0.34)");
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(nowX + 0.5, 0);
+    ctx.lineTo(nowX + 0.5, h);
+    ctx.stroke();
+  };
+
+  // ------------------------------------------------------------------ panel numbers
+
+  const fmt = (n) => (Math.round(n * 10) / 10).toFixed(1);
+
+  const paintNumbers = () => {
+    const g = gradeOf(state.score);
+    scoreNum.innerHTML = state.score.toFixed(1).replace(/\.(\d)$/, "<span>.$1</span>");
+    comboNum.textContent = state.combo > 0 ? state.combo : state.best;
+    if (state.combo === 0 && state.best > 0) comboNum.style.opacity = "0.4";
+    else comboNum.style.opacity = "1";
+    if (gradeEl.textContent !== g) {
+      gradeEl.textContent = g;
+      gradeEl.style.background = gradeColor(g);
+    }
+    $("sPitch").textContent = state.scored ? Math.round(state.pitch) + "%" : "—";
+    $("sRhythm").textContent = state.scored ? Math.round(state.rhythm) + "%" : "—";
+    $("sCover").textContent = state.scored ? Math.round(state.cover) + "%" : "—";
+    $("bPitch").style.width = state.pitch + "%";
+    $("bRhythm").style.width = state.rhythm + "%";
+    $("bCover").style.width = state.cover + "%";
+  };
+
+  // ------------------------------------------------------------------ clock
+
+  const restart = () => {
+    state.time = START;
+    state.scored = 0; state.hits = 0; state.combo = 0; state.best = 0;
+    state._rhythmHits = 0;
+    state.pitch = state.rhythm = 0; state.score = 0; state.cover = 0;
+    state.samples = [];
+    state.lineIdx = -1;
+    chars.forEach(c => { c.judged = false; });
+    seedSamples();
+    paintNumbers();
+    toast("重来一遍");
+  };
+
+  // Samples for the seconds before START, so the lane is not empty on the first frame.
+  const seedSamples = () => {
+    state.samples = [];
+    for (let t = state.time - WINDOW_PAST; t <= state.time; t += 0.028) {
+      const v = voiceAt(t);
+      if (v) state.samples.push({ t, midi: v.midi, hit: v.hit });
+    }
+  };
+
+  // Walk the timeline up to `START` so the first picture already carries a score.
+  const seedScore = () => {
+    chars.forEach(c => {
+      if (c.end < START) {
+        c.judged = true;
+        const hit = !c.miss;
+        state.scored += 1;
+        if (hit) { state.hits += 1; state.combo += 1; state.best = Math.max(state.best, state.combo); }
+        else state.combo = 0;
+        const rhythmOffset = (((c.index * 13) % 7) - 3) * 0.012;
+        state._rhythmHits = (state._rhythmHits || 0) + (Math.abs(rhythmOffset) < 0.05 ? 1 : 0);
+      }
+    });
+    state.pitch = (state.hits / state.scored) * 100;
+    state.rhythm = (state._rhythmHits / state.scored) * 100;
+    state.cover = 100;
+    state.score = state.pitch * 0.55 + state.rhythm * 0.3 + state.cover * 0.15;
+  };
+
+  const advance = (dt) => {
+    if (!state.playing) return;
+    state.time += dt;
+    if (state.time > SONG_END) { restart(); state.time = START; return; }
+
+    // judge anything that finished
+    chars.forEach(c => {
+      if (!c.judged && state.time >= c.end) {
+        c.judged = true;
+        judge(c);
+      }
+    });
+
+    const v = voiceAt(state.time);
+    if (v) {
+      state.samples.push({ t: state.time, midi: v.midi, hit: v.hit });
+    }
+    const keepFrom = state.time - WINDOW_PAST - 1;
+    if (state.samples.length && state.samples[0].t < keepFrom) {
+      state.samples = state.samples.filter(s => s.t >= keepFrom);
+    }
+  };
+
+  // ------------------------------------------------------------------ frame
+
+  let lastPaint = 0;
+
+  const frame = (now) => {
+    const dt = Math.min(0.1, (now - state.lastFrame) / 1000);
+    state.lastFrame = now;
+
+    advance(dt);
+
+    // the line the clock is on: stay on the last line through its tail
+    let idx = -1;
+    for (let i = 0; i < lines.length; i++) {
+      if (state.time >= lines[i].start - 0.25) idx = i;
+      if (state.time < lines[i].start) break;
+    }
+    if (idx !== state.lineIdx) {
+      state.lineIdx = idx;
+      if (idx >= 0) { paintBig(idx); paintRibbon(idx); }
+    }
+
+    // per-character reveal
+    const cur = lines[idx];
+    if (cur) {
+      // exactly one character of the ribbon shows its reading, the one being sung
+      let singing = -1;
+      cur.chars.forEach((item, i) => {
+        if (state.time >= item.start && state.time < item.end) singing = i;
+      });
+      cur.chars.forEach((item, i) => {
+        const p = Math.max(0, Math.min(1, (state.time - item.start) / (item.end - item.start)));
+        if (item.fillEl) item.fillEl.style.setProperty("--p", p.toFixed(3));
+        if (item.ribFill) item.ribFill.style.setProperty("--p", p.toFixed(3));
+        if (item.spanEl) item.spanEl.classList.toggle("on", p > 0);
+      });
+
+      // the reading rides above the character being sung
+      const reading = ribCur._reading;
+      if (reading) {
+        const active = singing >= 0 ? cur.chars[singing] : null;
+        if (active && active.ribEl && active.py) {
+          if (reading._for !== active) {
+            reading._for = active;
+            reading.textContent = active.py;
+          }
+          reading.style.left = (active.ribEl.offsetLeft + active.ribEl.offsetWidth / 2) + "px";
+          ribCur.classList.add("has-reading");
+        } else {
+          reading._for = null;
+          ribCur.classList.remove("has-reading");
+        }
+      }
+    }
+
+    drawLane();
+
+    // text at ~12fps
+    if (now - lastPaint > 80) {
+      lastPaint = now;
+      paintNumbers();
+      const total = SONG_END;
+      $("barFill").style.width = ((state.time / total) * 100).toFixed(2) + "%";
+      $("tNow").textContent = clockText(state.time);
+      $("tAll").textContent = clockText(total);
+    }
+
+    requestAnimationFrame(frame);
+  };
+
+  const clockText = (s) => {
+    const m = Math.floor(s / 60);
+    const ss = Math.floor(s % 60);
+    return m + ":" + String(ss).padStart(2, "0");
+  };
+
+  // ------------------------------------------------------------------ ui wiring
+
+  let toastTimer = 0;
+  const toast = (msg) => {
+    const el = $("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 1800);
+  };
+
+  const setPanel = (open) => {
+    state.panelOpen = open;
+    app.classList.toggle("panel-open", open);
+    $("micBtn").classList.toggle("on", open);
+    $("micBtn").dataset.nudge = "0";
+    $("handleIcon").innerHTML = open
+      ? '<path d="M18 6 6 18M6 6l12 12"/>'
+      : '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>';
+    if (open) {
+      setTimeout(() => { paintBig(state.lineIdx); paintRibbon(state.lineIdx); }, 60);
+    }
+  };
+
+  const setPlaying = (playing) => {
+    state.playing = playing;
+    $("playIcon").innerHTML = playing
+      ? '<path d="M8 5h3v14H8zM13 5h3v14h-3z"/>'
+      : '<path d="M8 5v14l11-7z"/>';
+  };
+
+  $("micBtn").addEventListener("click", () => {
+    if (!state.panelOpen) { setPanel(true); toast("K歌侧栏 · 麦克风已就绪"); }
+    else { setPlaying(!state.playing); }
+  });
+  $("handle").addEventListener("click", () => setPanel(!state.panelOpen));
+  $("playBtn").addEventListener("click", () => setPlaying(!state.playing));
+  $("barTrack").addEventListener("click", (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const ratio = (e.clientX - r.left) / r.width;
+    state.time = Math.max(1, ratio * SONG_END);
+    chars.forEach(c => { c.judged = c.end < state.time; });
+    state.lineIdx = -1;
+    seedSamples();
+    toast("已跳转");
+  });
+
+  document.querySelectorAll(".dock-tab").forEach(tab => {
+    tab.addEventListener("click", () => {
+      if (tab.dataset.tab === "karaoke") return;
+      toast("预览只演示 K歌 页签");
+    });
+  });
+
+  const bindRange = (input, out, onTrack) => {
+    const sync = () => {
+      input.style.setProperty("--v", input.value + "%");
+      out.textContent = input.value;
+    };
+    input.addEventListener("input", sync);
+    sync();
+  };
+  bindRange($("instVol"), $("instVal"));
+  bindRange($("vocalVol"), $("vocalVal"));
+
+  $("swMonitor").addEventListener("click", (e) => {
+    const b = e.currentTarget;
+    b.classList.toggle("on");
+    if (b.classList.contains("on")) toast("监听已开 · 请戴耳机，外放会啸叫");
+  });
+  $("swReverb").addEventListener("click", (e) => e.currentTarget.classList.toggle("on"));
+  $("swRec").addEventListener("click", (e) => {
+    const b = e.currentTarget;
+    b.classList.toggle("on");
+    toast(b.classList.contains("on") ? "开始录音（麦克风 + 伴奏）" : "录音已停止，可在回放里试听");
+  });
+
+  document.querySelectorAll(".latency .step").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.latency = Math.max(-200, Math.min(300, state.latency + Number(btn.dataset.step) * 10));
+      $("latVal").textContent = (state.latency > 0 ? "+" : "") + state.latency + " ms";
+    });
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "Space") { e.preventDefault(); setPlaying(!state.playing); }
+    else if (e.key === "k" || e.key === "K") setPanel(!state.panelOpen);
+    else if (e.key === "r" || e.key === "R") restart();
+  });
+
+  window.addEventListener("resize", () => { resizeLane(); paintBig(state.lineIdx); paintRibbon(state.lineIdx); });
+
+  // ------------------------------------------------------------------ boot
+
+  resizeLane();
+  seedScore();
+  seedSamples();
+  paintBig(state.lineIdx);
+  paintRibbon(state.lineIdx);
+  paintNumbers();
+  setPlaying(true);
+
+  // The entry button breathes once the page has settled, so the eye finds it.
+  setTimeout(() => {
+    if (!state.panelOpen) $("micBtn").dataset.nudge = "1";
+  }, 1200);
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

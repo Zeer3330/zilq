@@ -1,0 +1,78 @@
+// dev/mobile-probe/android/app/src/main/java/top/izuna/foliaprobe/MainActivity.kt
+// 探针入口：两个需要在真机上跑的实验（后台播放、洛雪沙箱）+ 前台服务的起停。
+// 实验一（Node 能力）不在这个壳里跑，跑法见 dev/mobile-probe/README.md。
+package top.izuna.foliaprobe
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.view.Gravity
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+
+class MainActivity : AppCompatActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 72, 48, 48)
+        }
+
+        root.addView(TextView(this).apply {
+            text = "Folia 移动端探针"
+            textSize = 22f
+        })
+        root.addView(TextView(this).apply {
+            text = "实验二：后台播放（前台服务 + WebView 音频）\n实验三：洛雪沙箱（隐藏 WebView + 原生拦截）"
+            textSize = 13f
+            setPadding(0, 16, 0, 32)
+        })
+
+        root.addButton("① 后台播放探针") {
+            startActivity(ProbeWebViewActivity.intent(this, "audio-probe.html", intercept = false))
+        }
+        root.addButton("② 洛雪沙箱（原生拦截）") {
+            startActivity(ProbeWebViewActivity.intent(this, "sandbox-probe.html?intercept=1", intercept = true))
+        }
+        root.addButton("② 洛雪沙箱（本地字节）") {
+            startActivity(ProbeWebViewActivity.intent(this, "sandbox-probe.html", intercept = false))
+        }
+        root.addButton("启动前台服务（媒体播放类型）") {
+            ContextCompat.startForegroundService(this, Intent(this, PlaybackService::class.java))
+        }
+        root.addButton("停止前台服务") {
+            stopService(Intent(this, PlaybackService::class.java))
+        }
+        root.addView(TextView(this).apply {
+            text = "步骤见 dev/mobile-probe/README.md。读取报告：\nadb logcat -s FoliaProbe"
+            textSize = 12f
+            setPadding(0, 32, 0, 0)
+            gravity = Gravity.START
+        })
+
+        setContentView(ScrollView(this).apply { addView(root) })
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
+    }
+
+    private fun LinearLayout.addButton(label: String, action: () -> Unit) {
+        addView(Button(this@MainActivity).apply {
+            text = label
+            textSize = 15f
+            setOnClickListener { action() }
+        })
+    }
+}

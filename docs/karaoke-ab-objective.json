@@ -1,0 +1,47 @@
+{
+  "generatedAt": "2026-11-30T04:42:14.076Z",
+  "note": "降噪 A/B 的客观量化；好听与否仍需人耳判断（README §2）",
+  "denoiseAb": {
+    "a": {
+      "file": "ab-denoise-off.wav",
+      "seconds": 12,
+      "channels": 1,
+      "peakDb": -2.79,
+      "meanDb": -20.39,
+      "floorDb": -27.4,
+      "p95Db": -11.15,
+      "highBandRatio": 0.0093
+    },
+    "b": {
+      "file": "ab-denoise-on.wav",
+      "seconds": 12,
+      "channels": 1,
+      "peakDb": -2.78,
+      "meanDb": -20.39,
+      "floorDb": -27.42,
+      "p95Db": -11.15,
+      "highBandRatio": 0.0093
+    },
+    "delta": {
+      "meanDb": 0,
+      "floorDb": -0.02,
+      "highBandRatio": 0
+    },
+    "difference": {
+      "rmsDb": -63.74,
+      "relativeDb": -46.6,
+      "maxDb": -28.22,
+      "correlation": 0.999965
+    }
+  },
+  "removedContent": {
+    "file": "removed-by-denoise.wav",
+    "seconds": 38.66,
+    "channels": 1,
+    "peakDb": -8.97,
+    "meanDb": -41.05,
+    "floorDb": -71.67,
+    "p95Db": -64.27,
+    "highBandRatio": 0.0325
+  }
+}

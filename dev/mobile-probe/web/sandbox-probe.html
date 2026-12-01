@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Folia 移动端探针 · 洛雪沙箱</title>
+<style>
+    :root { color-scheme: dark; }
+    body { margin: 0; padding: 20px 18px 40px; font: 15px/1.6 system-ui, sans-serif; background: #111318; color: #e8eaf0; }
+    h1 { font-size: 18px; margin: 0 0 4px; }
+    p.hint { color: #9aa3b2; font-size: 13px; margin: 0 0 16px; }
+    button { font: inherit; padding: 12px 18px; border-radius: 12px; border: 0; background: #2f6df6; color: #fff; margin: 0 8px 12px 0; }
+    button.ghost { background: #23262f; color: #cfd6e4; }
+    .item { display: flex; gap: 10px; padding: 9px 0; border-bottom: 1px solid #22262f; font-size: 14px; }
+    .item .name { flex: 1; color: #cfd6e4; }
+    .ok { color: #3ddc97; }
+    .bad { color: #ff6b6b; }
+    pre { background: #191c23; padding: 12px; border-radius: 10px; font-size: 11px; line-height: 1.5; overflow: auto; max-height: 34vh; }
+    iframe { position: fixed; left: -9999px; width: 2px; height: 2px; border: 0; }
+</style>
+</head>
+<body>
+<h1>洛雪沙箱探针</h1>
+<p class="hint">用 srcdoc 造一个「隐藏沙箱页」：CSP 只放行内联脚本与 eval、只放行一个出口；
+脚本在里面走 <code>eval</code>（混淆脚本要用）→ 取一次响应 → <code>DecompressionStream</code> 解 gzip。</p>
+
+<button id="run">跑一遍</button>
+<button id="mode" class="ghost">切换出口模式</button>
+<div id="list"></div>
+<pre id="log"></pre>
+<iframe id="sandbox" sandbox="allow-scripts allow-same-origin"></iframe>
+
+<script>
+// 沙箱探针：把 sources/lxmusic/main/sandboxHost.ts 的隔离条件在 WebView 里复现一遍。
+// 1 CSP 只放行内联脚本与 eval  2 页里没有 window.electron  3 只有一个出口  4 脚本可以 eval（混淆脚本要用）
+// 出口两种模式：blob（不依赖原生，测 eval+解压）/ intercept（https://lx-probe.local，交给 shouldInterceptRequest）。
+const params = new URLSearchParams(location.search);
+const USE_INTERCEPT = params.get('intercept') === '1';
+const TARGET = USE_INTERCEPT ? 'https://lx-probe.local/music/url' : null;
+const results = [];
+const logs = [];
+
+const log = (line) => {
+    logs.push(line);
+    document.getElementById('log').textContent = logs.slice(-30).join('\n');
+};
+
+const record = (name, ok, detail) => {
+    results.push({ name, ok, detail: String(detail).slice(0, 300) });
+    const row = document.createElement('div');
+    row.className = 'item';
+    row.innerHTML = `<span class="name">${name}</span><span class="${ok ? 'ok' : 'bad'}">${ok ? 'PASS' : 'FAIL'}</span>`;
+    document.getElementById('list').appendChild(row);
+    log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ` — ${String(detail).slice(0, 160)}`}`);
+};
+
+/** 不依赖原生拦截时，用 blob 造一份 gzip 过的 JSON，测的是 eval + 解压这两段。 */
+const makeBlobTarget = async () => {
+    const json = { url: 'https://example.invalid/song.mp3', source: 'blob-fallback' };
+    const gz = await new Response(new Blob([JSON.stringify(json)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+    return URL.createObjectURL(new Blob([gz], { type: 'application/octet-stream' }));
+};
+
+/** 沙箱页 HTML：CSP + 最小 lx 环境 + 一段"混淆脚本"。target 在构建时才替换，所以 base64 也在这里算。 */
+// 生成 HTML 时不能直接写结束标签，否则父页面的脚本块会被提前闭合；拼出来再用。
+const CLOSE = '</' + 'script>';
+const buildSandboxHtml = (target) => {
+    const inner = `(function () { return lx.request('get', ${JSON.stringify(target)}, {}); })`;
+    const encoded = btoa(inner);
+    const connectSrc = /^https:/.test(target) ? target : 'blob:';
+    return `<!doctype html><html><head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; connect-src ${connectSrc}">
+</head><body><script>
+const listeners = new Map();
+globalThis.lx = {
+    version: '2.0.0',
+    env: 'desktop',
+    EVENT_NAMES: { request: 'request', inited: 'inited', updateAlert: 'updateAlert' },
+    on(name, handler) { listeners.set(name, handler); },
+    send(name, data) { const handler = listeners.get(name); if (handler) return handler(data); },
+    // 洛雪的签名是 (method, url, options[, callback])，和浏览器的 fetch 不一样，这里必须照它的来。
+    request(method, url, options) {
+        return fetch(url, { method: String(method || 'get').toUpperCase(), headers: (options && options.headers) || {} })
+            .then((response) => response.arrayBuffer().then((buffer) => ({ statusCode: response.status, body: buffer })));
+    },
+    utils: {
+        zlib: {
+            inflate(bytes) { return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); },
+            deflate(text) { return new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer(); }
+        }
+    }
+};
+${CLOSE}<script>
+(function () {
+    let run;
+    try { run = eval(atob('${encoded}')); }
+    catch (error) { parent.postMessage({ type: 'lx-result', ok: false, stage: 'eval', error: String(error) }, '*'); return; }
+    Promise.resolve(run()).then((response) => {
+        const bytes = response.body;
+        return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')))
+            .json()
+            .then((json) => ({ kind: 'gzip', json }))
+            .catch(() => ({ kind: 'plain', json: { statusCode: response.status, size: bytes.byteLength } }));
+    }).then((result) => {
+        parent.postMessage({ type: 'lx-result', ok: true, ...result, checks: {
+            electronBridge: typeof window.electron,
+            cookies: document.cookie,
+            hasFetch: typeof fetch,
+        } }, '*');
+    }).catch((error) => {
+        parent.postMessage({ type: 'lx-result', ok: false, stage: 'request', error: String((error && error.message) || error) }, '*');
+    });
+})();
+${CLOSE}</body></html>`;
+};
+
+window.addEventListener('message', (event) => {
+    if (event.data?.type !== 'lx-result') return;
+    record('脚本 eval + 取数', event.data.ok === true, event.data.error ?? JSON.stringify(event.data.json ?? null));
+    if (!event.data.ok) return;
+    const checks = event.data.checks ?? {};
+    record('沙箱内没有 window.electron', checks.electronBridge === 'undefined', checks.electronBridge);
+    record('沙箱内没有宿主 cookie', !checks.cookies, checks.cookies);
+    record('能解 gzip（DecompressionStream）', event.data.kind === 'gzip', `kind=${event.data.kind}`);
+});
+
+document.getElementById('run').addEventListener('click', async () => {
+    results.length = 0;
+    document.getElementById('list').innerHTML = '';
+    document.getElementById('log').textContent = '';
+    const target = TARGET ?? await makeBlobTarget();
+    document.getElementById('sandbox').srcdoc = buildSandboxHtml(target);
+    log(`模式：${USE_INTERCEPT ? `原生拦截 ${target}` : '本地 blob'}；CSP 与 sandbox 属性已生效`);
+    setTimeout(() => {
+        if (results.length === 0) record('脚本 eval + 取数', false, '8 秒无回音：拦截没接住或 CSP 挡了请求');
+    }, 8000);
+});
+
+document.getElementById('mode').addEventListener('click', () => {
+    const url = new URL(location.href);
+    url.searchParams.set('intercept', USE_INTERCEPT ? '0' : '1');
+    location.href = url.toString();
+});
+
+window.__probeReport = () => ({ probe: 'lx-sandbox', mode: USE_INTERCEPT ? 'intercept' : 'blob', results });
+</script>
+</body>
+</html>

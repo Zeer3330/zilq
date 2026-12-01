@@ -1,0 +1,141 @@
+{
+  "generatedAt": "2026-11-30T04:42:13.917Z",
+  "weights": {
+    "pitch": 0.45,
+    "rhythm": 0.25,
+    "completeness": 0.1,
+    "breath": 0.1,
+    "technique": 0.1
+  },
+  "fixtures": 24,
+  "maxScoreWithBreathAndTechniqueZero": 80,
+  "leveragePerPoint": {
+    "pitch": 45,
+    "rhythm": 25,
+    "completeness": 10,
+    "breath": 10,
+    "technique": 10
+  },
+  "rows": [
+    {
+      "dim": "pitch",
+      "delta": 0.05,
+      "weightAfter": 0.5,
+      "meanScoreDelta": 0.26,
+      "maxAbsScoreDelta": 2.03,
+      "gradeFlips": "10/24"
+    },
+    {
+      "dim": "pitch",
+      "delta": -0.05,
+      "weightAfter": 0.4,
+      "meanScoreDelta": -0.26,
+      "maxAbsScoreDelta": 2.03,
+      "gradeFlips": "3/24"
+    },
+    {
+      "dim": "pitch",
+      "delta": 0.1,
+      "weightAfter": 0.55,
+      "meanScoreDelta": 0.52,
+      "maxAbsScoreDelta": 4.07,
+      "gradeFlips": "15/24"
+    },
+    {
+      "dim": "rhythm",
+      "delta": 0.05,
+      "weightAfter": 0.3,
+      "meanScoreDelta": 0.53,
+      "maxAbsScoreDelta": 2.15,
+      "gradeFlips": "4/24"
+    },
+    {
+      "dim": "rhythm",
+      "delta": -0.05,
+      "weightAfter": 0.2,
+      "meanScoreDelta": -0.53,
+      "maxAbsScoreDelta": 2.15,
+      "gradeFlips": "3/24"
+    },
+    {
+      "dim": "rhythm",
+      "delta": 0.1,
+      "weightAfter": 0.35,
+      "meanScoreDelta": 1.06,
+      "maxAbsScoreDelta": 4.3,
+      "gradeFlips": "12/24"
+    },
+    {
+      "dim": "completeness",
+      "delta": 0.05,
+      "weightAfter": 0.15,
+      "meanScoreDelta": 1.3,
+      "maxAbsScoreDelta": 2.34,
+      "gradeFlips": "4/24"
+    },
+    {
+      "dim": "completeness",
+      "delta": -0.05,
+      "weightAfter": 0.05,
+      "meanScoreDelta": -1.3,
+      "maxAbsScoreDelta": 2.34,
+      "gradeFlips": "3/24"
+    },
+    {
+      "dim": "completeness",
+      "delta": 0.1,
+      "weightAfter": 0.2,
+      "meanScoreDelta": 2.59,
+      "maxAbsScoreDelta": 4.69,
+      "gradeFlips": "12/24"
+    },
+    {
+      "dim": "breath",
+      "delta": 0.05,
+      "weightAfter": 0.15,
+      "meanScoreDelta": -0.09,
+      "maxAbsScoreDelta": 4.38,
+      "gradeFlips": "3/24"
+    },
+    {
+      "dim": "breath",
+      "delta": -0.05,
+      "weightAfter": 0.05,
+      "meanScoreDelta": 0.09,
+      "maxAbsScoreDelta": 4.38,
+      "gradeFlips": "6/24"
+    },
+    {
+      "dim": "breath",
+      "delta": 0.1,
+      "weightAfter": 0.2,
+      "meanScoreDelta": -0.18,
+      "maxAbsScoreDelta": 8.76,
+      "gradeFlips": "9/24"
+    },
+    {
+      "dim": "technique",
+      "delta": 0.05,
+      "weightAfter": 0.15,
+      "meanScoreDelta": -3.03,
+      "maxAbsScoreDelta": 4.95,
+      "gradeFlips": "3/24"
+    },
+    {
+      "dim": "technique",
+      "delta": -0.05,
+      "weightAfter": 0.05,
+      "meanScoreDelta": 3.03,
+      "maxAbsScoreDelta": 4.95,
+      "gradeFlips": "15/24"
+    },
+    {
+      "dim": "technique",
+      "delta": 0.1,
+      "weightAfter": 0.2,
+      "meanScoreDelta": -6.06,
+      "maxAbsScoreDelta": 9.9,
+      "gradeFlips": "9/24"
+    }
+  ]
+}

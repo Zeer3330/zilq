@@ -1,0 +1,836 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Folia · 耳返面板预览</title>
+<!--
+  docs/karaoke-monitor-preview.html
+  K歌侧窗「耳返」新面板的设计预览。尺寸、颜色、间距照 src/karaoke/karaokeStage.css 的
+  --ks-* token 与真实组件画，卡片宽 400px，和运行时一致。设备名是照着用户机器上的
+  「声音 → 音量合成器」抄的（MCHOSE V9 Turbo+ / 3-DSS AMD），不是枚举出来的真设备。
+
+  能点的：耳返开关（状态行会跟着出现「监听中」）、输入/输出下拉、音量、延迟补偿的自动/手动、
+  右上角夜间/日间切换。除了这些之外都是静态的视觉稿：电平与音准曲线是画出来的。
+-->
+<style>
+    :root {
+        --ks-ink: rgba(255, 255, 255, 0.94);
+        --ks-ink-2: rgba(255, 255, 255, 0.62);
+        --ks-ink-3: rgba(255, 255, 255, 0.34);
+        --ks-hair: rgba(255, 255, 255, 0.09);
+        --ks-accent: #ff8a65;
+        --ks-mint: #6fe3bd;
+        --ks-amber: #ffc46b;
+        --ks-ice: #8fd0e8;
+        --ks-serif: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'SimSun', serif;
+        --ks-sans: 'Inter', 'HarmonyOS Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+        --glass: rgba(21, 20, 25, 0.66);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+
+    body {
+        background: #08070c;
+        color: var(--ks-ink);
+        font-family: var(--ks-sans);
+        -webkit-font-smoothing: antialiased;
+        overflow: hidden;
+    }
+
+    .app { position: relative; width: 100%; height: 100dvh; overflow: hidden; }
+
+    /* 背景：截图里那种深蓝紫底 + 左上角糊掉的封面 */
+    .bg { position: absolute; inset: 0; }
+    .bg::before {
+        content: '';
+        position: absolute; inset: 0;
+        background:
+            radial-gradient(46% 40% at 78% 8%, rgba(120, 108, 200, 0.22), transparent 70%),
+            radial-gradient(50% 46% at 12% 4%, rgba(46, 74, 128, 0.42), transparent 72%),
+            radial-gradient(58% 52% at 16% 86%, rgba(28, 48, 96, 0.34), transparent 74%),
+            linear-gradient(168deg, #101828 0%, #0b1120 52%, #0a0e18 100%);
+    }
+    .bg::after {
+        content: '';
+        position: absolute; left: -6%; top: -14%; width: 46%; height: 62%;
+        background:
+            radial-gradient(38% 34% at 42% 40%, rgba(232, 176, 128, 0.34), transparent 68%),
+            radial-gradient(34% 32% at 68% 62%, rgba(96, 148, 190, 0.34), transparent 70%),
+            radial-gradient(40% 40% at 30% 72%, rgba(140, 70, 110, 0.28), transparent 72%);
+        filter: blur(52px) saturate(1.2);
+        opacity: 0.75;
+    }
+
+    /* 日间：播放页本身也是浅色，玻璃后面不能还是那块深底，否则整块面板发灰 */
+    .app.day .bg::before {
+        background:
+            radial-gradient(46% 40% at 78% 8%, rgba(214, 198, 176, 0.35), transparent 70%),
+            radial-gradient(50% 46% at 12% 4%, rgba(196, 208, 224, 0.5), transparent 72%),
+            radial-gradient(58% 52% at 16% 86%, rgba(226, 214, 198, 0.4), transparent 74%),
+            linear-gradient(168deg, #f7f3ed 0%, #efe9e2 52%, #e9e2d9 100%);
+    }
+    .app.day .bg::after { opacity: 0.45; }
+
+    /* 页面右上角：夜间 / 日间 */
+    .modes {
+        position: fixed; right: 22px; top: 18px; z-index: 10;
+        display: flex; gap: 4px; padding: 3px; border-radius: 9px;
+        background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1);
+        backdrop-filter: blur(12px);
+    }
+    .modes button {
+        height: 24px; padding: 0 11px; border: 0; border-radius: 6px; cursor: pointer;
+        background: transparent; color: rgba(255, 255, 255, 0.42);
+        font-family: inherit; font-size: 10.5px; letter-spacing: 0.04em;
+    }
+    .modes button.on { background: rgba(255, 255, 255, 0.14); color: #fff; }
+    .app.day .modes { background: rgba(20, 18, 26, 0.06); border-color: rgba(20, 18, 26, 0.1); }
+    .app.day .modes button { color: rgba(20, 18, 26, 0.42); }
+    .app.day .modes button.on { background: rgba(20, 18, 26, 0.12); color: #1c1a22; }
+    .app.day .footnote { color: rgba(20, 18, 26, 0.3); }
+    .app.day .footnote b { color: rgba(20, 18, 26, 0.5); }
+
+    /* ------------------------------------------------------------------ 侧窗 */
+
+    .panel {
+        position: fixed; right: 56px; top: 50%; transform: translateY(-50%);
+        width: 400px; max-height: calc(100dvh - 96px); padding: 16px;
+        border-radius: 22px; color: var(--ks-ink);
+        background: var(--glass);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        backdrop-filter: blur(24px) saturate(1.35);
+        box-shadow: 0 34px 90px rgba(0, 0, 0, 0.62), 0 2px 0 rgba(255, 255, 255, 0.05) inset;
+        overflow-y: auto; scrollbar-width: none;
+        transition: background 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease;
+    }
+    .panel::-webkit-scrollbar { display: none; }
+
+    .panel.day {
+        --ks-ink: rgba(24, 22, 28, 0.94);
+        --ks-ink-2: rgba(24, 22, 28, 0.66);
+        --ks-ink-3: rgba(24, 22, 28, 0.4);
+        --ks-hair: rgba(24, 22, 28, 0.1);
+        --ks-accent: #c9502c;
+        background: rgba(250, 248, 246, 0.74);
+        box-shadow: 0 34px 90px rgba(20, 18, 26, 0.22), 0 2px 0 rgba(255, 255, 255, 0.5) inset;
+        border-color: rgba(24, 22, 28, 0.08);
+    }
+
+    /* 头：封面 / 标题 / 状态 / 退出 / 图标 / 收回 */
+    .head { display: flex; align-items: center; gap: 10px; }
+    .cover {
+        width: 42px; height: 42px; flex: none; border-radius: 10px;
+        background: linear-gradient(145deg, #3a3550, #1b1a24 45%, #2b3d4a);
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.06) inset;
+        position: relative; overflow: hidden;
+    }
+    .cover::after {
+        content: '';
+        position: absolute; inset: 0;
+        background:
+            radial-gradient(60% 50% at 30% 25%, rgba(240, 200, 160, 0.35), transparent 70%),
+            radial-gradient(50% 60% at 78% 78%, rgba(90, 150, 190, 0.3), transparent 72%);
+    }
+    .meta { flex: 1; min-width: 0; }
+    .title { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sub { font-size: 11px; color: var(--ks-ink-3); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .live {
+        flex: none; display: inline-flex; align-items: center; gap: 5px;
+        height: 22px; padding: 0 9px; border-radius: 99px; font-size: 10px;
+        color: var(--ks-accent);
+        background: rgba(255, 122, 89, 0.13);
+        border: 1px solid rgba(255, 122, 89, 0.26);
+    }
+    .live i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: pulse 1.8s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.28; } }
+
+    .exit {
+        flex: none; height: 22px; padding: 0 8px; border-radius: 7px;
+        font-size: 10px; font-family: inherit;
+        color: rgba(255, 170, 162, 0.9);
+        background: rgba(224, 139, 132, 0.09);
+        border: 1px solid rgba(224, 139, 132, 0.28);
+        cursor: pointer;
+    }
+    .panel.day .exit { color: #b4503f; background: rgba(201, 80, 44, 0.07); border-color: rgba(201, 80, 44, 0.22); }
+    .icon-btn {
+        width: 26px; height: 26px; flex: none; display: grid; place-items: center;
+        border: 0; border-radius: 8px; background: transparent; color: var(--ks-ink-3); cursor: pointer;
+    }
+    .icon-btn:hover { color: var(--ks-ink); background: rgba(255, 255, 255, 0.08); }
+
+    /* 分数块 */
+    .score { display: flex; align-items: flex-end; justify-content: space-between; margin-top: 12px; }
+    .score-label {
+        display: flex; align-items: center; gap: 6px;
+        font-size: 9.5px; letter-spacing: 0.14em; color: var(--ks-ink-3); margin-bottom: 3px;
+    }
+    .chip {
+        display: inline-flex; align-items: center; gap: 4px;
+        height: 15px; padding: 0 6px; border-radius: 99px;
+        font-size: 9px; letter-spacing: 0.04em;
+    }
+    .chip.rec { color: #ff9c93; background: rgba(255, 140, 132, 0.12); border: 1px solid rgba(255, 140, 132, 0.24); }
+    .chip.mon {
+        color: #8cf3cf; background: rgba(111, 227, 189, 0.13); border: 1px solid rgba(111, 227, 189, 0.28);
+    }
+    .chip.mon i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: pulse 1.8s infinite; }
+    .chip.hide { display: none; }
+    .panel.day .chip.rec { color: #b4503f; background: rgba(201, 80, 44, 0.08); border-color: rgba(201, 80, 44, 0.2); }
+    .panel.day .chip.mon { color: #1f8a68; background: rgba(31, 138, 104, 0.09); border-color: rgba(31, 138, 104, 0.22); }
+
+    .num { font-size: 62px; line-height: 0.92; font-weight: 300; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+    .num span { font-size: 24px; color: var(--ks-ink-3); margin-left: 1px; }
+    .score-side { display: flex; align-items: flex-end; gap: 12px; padding-bottom: 4px; }
+    .combo { text-align: right; }
+    .combo b { font-size: 15px; border-bottom: 1.5px solid var(--ks-ink-3); font-variant-numeric: tabular-nums; }
+    .combo span { display: block; font-size: 9px; letter-spacing: 0.14em; color: var(--ks-ink-3); margin-top: 3px; }
+    .grade {
+        width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
+        font-size: 16px; font-weight: 600; color: var(--ks-ice);
+        background: rgba(143, 208, 232, 0.16); border: 1px solid rgba(143, 208, 232, 0.34);
+    }
+
+    .meters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+    .meter-top { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--ks-ink-3); }
+    .meter-top b { color: var(--ks-ink-2); font-weight: 500; font-variant-numeric: tabular-nums; }
+    .meter-track { height: 3px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); margin-top: 6px; overflow: hidden; }
+    .panel.day .meter-track { background: rgba(24, 22, 28, 0.1); }
+    .meter-fill { height: 100%; border-radius: 99px; width: 0; }
+
+    .pitch { position: relative; margin-top: 14px; }
+    .legend {
+        position: absolute; left: 10px; right: 10px; top: 7px; display: flex;
+        justify-content: space-between; font-size: 9px; color: var(--ks-ink-3); pointer-events: none;
+    }
+    .legend .on { color: var(--ks-mint); }
+    canvas { display: block; width: 100%; height: 132px; border-radius: 12px; }
+    #lane { background: rgba(255, 255, 255, 0.028); border: 1px solid rgba(255, 255, 255, 0.055); }
+    .panel.day #lane { background: rgba(20, 18, 26, 0.03); border-color: rgba(20, 18, 26, 0.06); }
+
+    .band { position: relative; margin-top: 8px; min-height: 78px; padding-top: 10px; overflow: hidden; }
+    .line { font-family: var(--ks-serif); }
+    .prev { font-size: 12px; color: var(--ks-ink-3); opacity: 0.5; }
+    .cur { font-size: 20px; line-height: 1.62; margin: 6px 0 5px; display: flex; flex-wrap: wrap; }
+    .next { font-size: 13px; color: var(--ks-ink-3); }
+    .ch { position: relative; display: inline-block; white-space: pre; color: var(--ks-ink-3); opacity: 0.55; }
+    .ch .fill { position: absolute; inset: 0; color: var(--ks-accent); opacity: 1; clip-path: inset(0 calc((1 - var(--kp, 0)) * 100%) 0 0); }
+
+    /* 功能行 */
+    .fn { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 12px; }
+    .fn button {
+        height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+        border-radius: 10px; border: 1px solid var(--ks-hair); background: rgba(255, 255, 255, 0.045);
+        color: var(--ks-ink-3); font-size: 9px; font-family: inherit; cursor: pointer;
+        transition: color 0.18s, background 0.18s, border-color 0.18s;
+    }
+    .panel.day .fn button { background: rgba(20, 18, 26, 0.03); }
+    .fn button:hover { color: var(--ks-ink); background: rgba(255, 255, 255, 0.1); }
+    .fn button.on { color: var(--ks-accent); border-color: rgba(255, 122, 89, 0.32); background: rgba(255, 122, 89, 0.14); }
+    .fn button.done { color: var(--ks-mint); border-color: rgba(111, 227, 189, 0.26); background: rgba(111, 227, 189, 0.08); }
+    .fn button.done:hover { background: rgba(111, 227, 189, 0.16); }
+    .fn button small { font-size: 9px; opacity: 0.85; }
+
+    /* ------------------------------------------------------------ 耳返抽屉 */
+
+    .drawer {
+        margin-top: 8px; padding: 9px 10px 12px; border-radius: 10px;
+        border: 1px solid var(--ks-hair); background: rgba(255, 255, 255, 0.035);
+    }
+    .panel.day .drawer { background: rgba(20, 18, 26, 0.03); }
+    .drawer-head { display: flex; justify-content: space-between; font-size: 9.5px; color: var(--ks-ink-3); margin-bottom: 8px; }
+
+    /* 开关卡：整行点得动，状态写在标题下面 */
+    .mon-card {
+        display: flex; align-items: center; gap: 9px;
+        padding: 8px 9px; border-radius: 9px;
+        border: 1px solid var(--ks-hair); background: rgba(255, 255, 255, 0.03);
+        transition: background 0.2s, border-color 0.2s;
+    }
+    .panel.day .mon-card { background: rgba(255, 255, 255, 0.5); }
+    .mon-card.on { border-color: rgba(111, 227, 189, 0.26); background: rgba(111, 227, 189, 0.08); }
+    .panel.day .mon-card.on { background: rgba(31, 138, 104, 0.07); }
+    .mon-ic {
+        width: 26px; height: 26px; flex: none; display: grid; place-items: center;
+        border-radius: 8px; color: var(--ks-ink-3); background: rgba(255, 255, 255, 0.05);
+    }
+    .mon-card.on .mon-ic { color: var(--ks-mint); background: rgba(111, 227, 189, 0.14); }
+    .mon-text { flex: 1; min-width: 0; }
+    .mon-text b { display: block; font-size: 11px; font-weight: 500; color: var(--ks-ink-2); }
+    .mon-card.on .mon-text b { color: #d9fff2; }
+    .panel.day .mon-card.on .mon-text b { color: #146b51; }
+    .mon-text span { display: flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 9px; color: var(--ks-ink-3); }
+    .mon-text span i { width: 4px; height: 4px; border-radius: 50%; background: var(--ks-mint); animation: pulse 1.8s infinite; }
+    .mon-card:not(.on) .mon-text span i { background: var(--ks-ink-3); animation: none; }
+
+    .switch {
+        position: relative; width: 34px; height: 20px; flex: none; padding: 0;
+        border: 0; border-radius: 99px; cursor: pointer;
+        background: rgba(255, 255, 255, 0.14); transition: background 0.16s ease;
+    }
+    .switch.on { background: var(--ks-mint); }
+    .panel.day .switch { background: rgba(24, 22, 28, 0.18); }
+    .panel.day .switch.on { background: #2aa37e; }
+    .switch i {
+        position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+        border-radius: 99px; background: #fff; transition: transform 0.16s ease;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    }
+    .switch.on i { transform: translateX(14px); }
+
+    /* 设备行 */
+    .dev-row { display: flex; align-items: center; gap: 8px; margin-top: 9px; }
+    .dev-k { width: 40px; flex: none; font-size: 10px; color: var(--ks-ink-3); }
+    .sel {
+        flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px;
+        height: 26px; padding: 0 7px; border-radius: 7px; cursor: pointer;
+        border: 1px solid var(--ks-hair); background: rgba(255, 255, 255, 0.05);
+        color: var(--ks-ink-2); font-family: inherit; font-size: 10px; text-align: left;
+    }
+    .sel:hover { background: rgba(255, 255, 255, 0.09); color: var(--ks-ink); }
+    .panel.day .sel { background: rgba(255, 255, 255, 0.6); }
+    .sel span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .sel svg { flex: none; opacity: 0.5; }
+    .sel.warned { border-color: rgba(255, 196, 107, 0.34); }
+    .mini {
+        flex: none; height: 26px; padding: 0 7px; border-radius: 7px; cursor: pointer;
+        border: 1px solid var(--ks-hair); background: transparent;
+        color: var(--ks-ink-3); font-family: inherit; font-size: 9px;
+    }
+    .mini:hover { color: var(--ks-ink); background: rgba(255, 255, 255, 0.08); }
+    .mini.on { color: var(--ks-accent); border-color: rgba(255, 122, 89, 0.3); background: rgba(255, 122, 89, 0.12); }
+
+    /* 输入电平：确认选中的是嘴边那只麦克风 */
+    .level { width: 34px; flex: none; height: 4px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+    .panel.day .level { background: rgba(24, 22, 28, 0.12); }
+    .level i { display: block; height: 100%; width: 0; border-radius: 99px; background: var(--ks-mint); }
+
+    .vol-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 10px; color: var(--ks-ink-3); }
+    .vol-row .k { width: 40px; flex: none; }
+    .vol-row b { width: 22px; flex: none; text-align: right; font-size: 10px; font-weight: 500; color: var(--ks-ink-2); font-variant-numeric: tabular-nums; }
+    .vol-row.off { opacity: 0.4; }
+
+    /* 和真实面板一致：原生 range + accent-color，不另画一套 */
+    input[type='range'] {
+        flex: 1; height: 4px; accent-color: var(--ks-accent); cursor: pointer;
+    }
+    .vol-row.off input[type='range'] { pointer-events: none; }
+
+    /* 延迟补偿 */
+    .lat { margin-top: 11px; }
+    .lat-top { display: flex; align-items: center; justify-content: space-between; font-size: 10px; color: var(--ks-ink-3); }
+    .measure { font-variant-numeric: tabular-nums; }
+    .measure b { color: var(--ks-ink-2); font-weight: 500; }
+    .measure.bad b { color: var(--ks-amber); }
+    .lat-line { display: flex; align-items: center; gap: 8px; margin-top: 7px; }
+    .seg { display: flex; gap: 2px; padding: 2px; border-radius: 7px; background: rgba(255, 255, 255, 0.06); flex: 1; }
+    .panel.day .seg { background: rgba(24, 22, 28, 0.05); }
+    .seg button {
+        flex: 1; height: 20px; border: 0; border-radius: 5px; background: transparent;
+        color: var(--ks-ink-3); font-family: inherit; font-size: 9.5px; cursor: pointer;
+    }
+    .seg button.on { color: var(--ks-mint); background: rgba(111, 227, 189, 0.16); }
+    .panel.day .seg button.on { color: #1f8a68; background: rgba(31, 138, 104, 0.12); }
+    .stepper { display: inline-flex; align-items: center; gap: 2px; border-radius: 7px; background: rgba(255, 255, 255, 0.06); padding: 2px; }
+    .panel.day .stepper { background: rgba(24, 22, 28, 0.05); }
+    .stepper button {
+        width: 18px; height: 18px; border: 0; border-radius: 5px; background: transparent;
+        color: var(--ks-ink-3); cursor: pointer; font-family: inherit; font-size: 11px; line-height: 1;
+    }
+    .stepper button:hover { color: var(--ks-ink); background: rgba(255, 255, 255, 0.1); }
+    .stepper b { width: 40px; text-align: center; font-size: 10px; font-weight: 500; color: var(--ks-ink-2); font-variant-numeric: tabular-nums; }
+    .stepper.locked button { opacity: 0.3; cursor: default; }
+    .stepper.locked b { color: var(--ks-ink-3); }
+
+    .warn {
+        display: flex; gap: 6px; align-items: flex-start; margin-top: 9px;
+        padding: 6px 8px; border-radius: 7px; font-size: 9px; line-height: 1.5;
+        color: rgba(255, 214, 160, 0.92);
+        background: rgba(255, 196, 107, 0.1); border: 1px solid rgba(255, 196, 107, 0.24);
+    }
+    .panel.day .warn { color: #8a5a12; background: rgba(255, 196, 107, 0.16); border-color: rgba(180, 122, 30, 0.24); }
+    .warn svg { flex: none; margin-top: 1px; }
+    .warn.hide { display: none; }
+
+    /* 下拉浮层：抽屉在滚动容器里，浮层用 fixed 才不会被裁 */
+    .pop {
+        position: fixed; z-index: 40; min-width: 220px; padding: 4px; border-radius: 9px;
+        background: rgba(30, 29, 36, 0.97); border: 1px solid rgba(255, 255, 255, 0.12);
+        box-shadow: 0 18px 46px rgba(0, 0, 0, 0.6); backdrop-filter: blur(18px);
+        display: none;
+    }
+    .pop.show { display: block; animation: popIn 0.14s ease; }
+    @keyframes popIn { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+    .pop button {
+        display: flex; align-items: center; gap: 7px; width: 100%; height: 27px; padding: 0 8px;
+        border: 0; border-radius: 6px; background: transparent; cursor: pointer;
+        color: rgba(255, 255, 255, 0.7); font-family: inherit; font-size: 10px; text-align: left;
+    }
+    .pop button:hover { background: rgba(255, 255, 255, 0.09); color: #fff; }
+    .pop button.on { color: var(--ks-mint); }
+    .pop button span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .pop button em { font-style: normal; font-size: 9px; color: rgba(255, 255, 255, 0.32); }
+
+    .footnote {
+        position: fixed; left: 24px; bottom: 18px; font-size: 10px; color: rgba(255, 255, 255, 0.24);
+        letter-spacing: 0.03em;
+    }
+    .footnote b { color: rgba(255, 255, 255, 0.42); font-weight: 500; }
+</style>
+</head>
+<body>
+
+<div class="app">
+    <div class="bg"></div>
+
+    <div class="modes">
+        <button class="on" data-mode="dark">夜间</button>
+        <button data-mode="day">日间</button>
+    </div>
+
+    <aside class="panel" id="panel">
+        <header class="head">
+            <div class="cover"></div>
+            <div class="meta">
+                <div class="title">悬溯 (0.8X版)</div>
+                <div class="sub">葛东琪 · 逐字对齐</div>
+            </div>
+            <span class="live"><i></i>K歌中</span>
+            <button class="exit">退出K歌</button>
+            <button class="icon-btn" title="钉住">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 17v5M9 3h6l-1 6 4 4H6l4-4z"/></svg>
+            </button>
+            <button class="icon-btn" title="收回">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+        </header>
+
+        <div class="score">
+            <div>
+                <div class="score-label">
+                    本段 · 实时评分
+                    <span class="chip rec">● 录制中</span>
+                    <span class="chip mon" id="chipMon"><i></i>监听中</span>
+                </div>
+                <div class="num">0<span>.0</span></div>
+            </div>
+            <div class="score-side">
+                <div class="combo"><b>0</b><span>COMBO</span></div>
+                <div class="grade">–</div>
+            </div>
+        </div>
+
+        <div class="meters">
+            <div>
+                <div class="meter-top"><span>音准</span><b>0%</b></div>
+                <div class="meter-track"><div class="meter-fill" style="width:0;background:var(--ks-accent)"></div></div>
+            </div>
+            <div>
+                <div class="meter-top"><span>节奏</span><b>0%</b></div>
+                <div class="meter-track"><div class="meter-fill" style="width:0;background:#6fe3bd"></div></div>
+            </div>
+            <div>
+                <div class="meter-top"><span>完整度</span><b>0%</b></div>
+                <div class="meter-track"><div class="meter-fill" style="width:0;background:#ffc46b"></div></div>
+            </div>
+        </div>
+
+        <div class="pitch">
+            <div class="legend">
+                <span class="on">● 麦克风已接入</span>
+                <span>引导音准 · 人声反推</span>
+            </div>
+            <canvas id="lane"></canvas>
+        </div>
+
+        <div class="band">
+            <div class="line prev">我沿着风的方向 一直走</div>
+            <div class="line cur" id="curLine"></div>
+            <div class="line next">把没说出口的话 唱成一场雨</div>
+        </div>
+
+        <div class="fn">
+            <button>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>
+                <span>原唱 关</span>
+            </button>
+            <button class="on" id="fnMonitor">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z"/></svg>
+                <span>耳返</span>
+            </button>
+            <button>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3"/><path d="M1 14h6M9 8h6M17 16h6"/></svg>
+                <span>调音台</span>
+            </button>
+            <button>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+                <span>重唱</span>
+            </button>
+            <button>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 15l5-5 4 4 3-3 6 6"/></svg>
+                <span>MV 背景</span>
+            </button>
+            <button class="done">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m4 12 5 5L20 6"/></svg>
+                <span>完成本曲</span>
+            </button>
+        </div>
+
+        <!-- 新的耳返抽屉 -->
+        <div class="drawer">
+            <div class="drawer-head"><span>耳返</span><span id="drawerHint">建议戴耳机 · 30–80 ms</span></div>
+
+            <div class="mon-card on" id="monCard">
+                <span class="mon-ic">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z"/></svg>
+                </span>
+                <div class="mon-text">
+                    <b>耳机监听</b>
+                    <span id="monState"><i></i>监听中</span>
+                </div>
+                <button class="switch on" id="swMonitor" aria-label="耳返开关"><i></i></button>
+            </div>
+
+            <div class="dev-row">
+                <span class="dev-k">输入</span>
+                <button class="sel" id="selIn">
+                    <span id="labelIn">麦克风 (MCHOSE V9 Turbo+)</span>
+                    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="level"><i id="levelFill"></i></div>
+            </div>
+
+            <div class="dev-row">
+                <span class="dev-k">输出</span>
+                <button class="sel warned" id="selOut">
+                    <span id="labelOut">扬声器 (MCHOSE V9 Turbo+)</span>
+                    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <button class="mini on" id="followBtn" title="与播放输出设备保持一致">跟随</button>
+            </div>
+
+            <div class="vol-row" id="volRow">
+                <span class="k">耳返音量</span>
+                <input type="range" id="vol" min="0" max="100" value="70" />
+                <b id="volVal">70</b>
+            </div>
+
+            <div class="lat">
+                <div class="lat-top">
+                    <span>延迟补偿</span>
+                    <span class="measure" id="measure">实测 ≈ <b>32</b> ms</span>
+                </div>
+                <div class="lat-line">
+                    <div class="seg" id="latSeg">
+                        <button class="on" data-auto="1">自动对齐</button>
+                        <button data-auto="0">手动</button>
+                    </div>
+                    <div class="stepper locked" id="latStep">
+                        <button data-d="-1">−</button>
+                        <b id="latVal">32 ms</b>
+                        <button data-d="1">+</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="warn" id="warn">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 9v5M12 18h.01"/><path d="M10.3 3.9 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+                <span>当前输出是扬声器，开耳返会啸叫。接上耳机再开。</span>
+            </div>
+        </div>
+    </aside>
+
+    <div class="pop" id="pop"></div>
+
+    <div class="footnote">耳返面板预览 · <b>设备与延迟为示意值</b>，布局与真实侧窗同尺寸</div>
+</div>
+
+<script>
+(() => {
+    // ---------------------------------------------------------------- 设备表
+    // 名字照用户机器上的「声音 → 音量合成器」抄的；latency 是这类设备的典型值。
+    const INPUTS = [
+        { id: 'mic-mchose', label: '麦克风 (MCHOSE V9 Turbo+)', kind: 'usb', latency: 9 },
+        { id: 'mic-amd', label: '麦克风阵列 (AMD High Definition Audio)', kind: 'builtin', latency: 14 },
+        { id: 'mic-mix', label: '立体声混音 (Realtek(R) Audio)', kind: 'loop', latency: 22 },
+    ];
+    const OUTPUTS = [
+        { id: 'out-mchose', label: '扬声器 (MCHOSE V9 Turbo+)', kind: 'headset', latency: 18 },
+        { id: 'out-amd', label: '3-DSS (AMD High Definition Audio Device)', kind: 'speaker', latency: 26 },
+        { id: 'out-bt', label: '耳机 (WH-1000XM5 · 蓝牙)', kind: 'bt', latency: 168 },
+        { id: 'out-default', label: '系统默认输出', kind: 'speaker', latency: 26 },
+    ];
+    // kind: headset=有线/头戴  bt=蓝牙  speaker=外放  loop=回环
+    const isOpen = (out) => out.kind === 'speaker' || out.kind === 'loop';
+
+    const state = {
+        on: true,
+        auto: true,
+        input: INPUTS[0],
+        output: OUTPUTS[0],
+        volume: 70,
+        trim: 0,      // 手动补偿，只在 auto=false 时生效
+    };
+
+    // 实测延迟 = 输入侧采集 + 浏览器缓冲 + 设备输出。真实实现读
+    // AudioContext.baseLatency + outputLatency + track.getSettings().latency。
+    const measured = () => Math.round(state.input.latency + 5 + state.output.latency);
+    const applied = () => (state.auto ? measured() : state.trim);
+
+    const $ = (id) => document.getElementById(id);
+    const chipMon = $('chipMon');
+    const monCard = $('monCard');
+    const swMonitor = $('swMonitor');
+    const monState = $('monState');
+    const fnMonitor = $('fnMonitor');
+    const volRow = $('volRow');
+    const warn = $('warn');
+    const selOut = $('selOut');
+    const measure = $('measure');
+    const latStep = $('latStep');
+    const latVal = $('latVal');
+    const drawerHint = $('drawerHint');
+    const labelOut = $('labelOut');
+
+    // ---------------------------------------------------------------- 渲染
+    const render = () => {
+        chipMon.classList.toggle('hide', !state.on);
+        monCard.classList.toggle('on', state.on);
+        swMonitor.classList.toggle('on', state.on);
+        fnMonitor.classList.toggle('on', state.on);
+        volRow.classList.toggle('off', !state.on);
+        monState.innerHTML = state.on
+            ? '<i></i>监听中'
+            : '<i></i>已关闭 · 听不到自己';
+
+        const open = isOpen(state.output);
+        warn.classList.toggle('hide', !(open && state.on));
+        selOut.classList.toggle('warned', open);
+
+        const ms = measured();
+        measure.innerHTML = `实测 ≈ <b>${ms}</b> ms`;
+        measure.classList.toggle('bad', ms > 80);
+
+        latVal.textContent = `${applied()} ms`;
+        latStep.classList.toggle('locked', state.auto);
+        document.querySelectorAll('#latSeg button').forEach((b) => {
+            b.classList.toggle('on', (b.dataset.auto === '1') === state.auto);
+        });
+
+        drawerHint.textContent = state.output.kind === 'bt'
+            ? '蓝牙会有 150 ms 以上回音'
+            : open ? '外放不建议开耳返' : '建议戴耳机 · 30–80 ms';
+    };
+
+    // ---------------------------------------------------------------- 交互
+    const toggleMonitor = () => { state.on = !state.on; render(); };
+    swMonitor.addEventListener('click', toggleMonitor);
+    monCard.addEventListener('click', (e) => {
+        // 点在开关上时它自己已经处理过，别跟着再翻一次（灯泡 <i> 也是开关的一部分）
+        if (e.target.closest('#swMonitor')) return;
+        toggleMonitor();
+    });
+
+    $('vol').addEventListener('input', (e) => {
+        state.volume = Number(e.target.value);
+        $('volVal').textContent = String(state.volume);
+    });
+
+    document.querySelectorAll('#latSeg button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            state.auto = btn.dataset.auto === '1';
+            if (!state.auto) state.trim = measured();
+            render();
+        });
+    });
+
+    latStep.querySelectorAll('button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            if (state.auto) return;
+            state.trim = Math.max(-100, Math.min(200, state.trim + Number(btn.dataset.d) * 5));
+            render();
+        });
+    });
+
+    // 下拉：按钮下方弹出，fixed 定位避免被抽屉裁掉
+    const pop = $('pop');
+    let closePop = () => {};
+
+    const openPop = (anchor, items, current, onPick) => {
+        const rect = anchor.getBoundingClientRect();
+        pop.innerHTML = items.map((item) => `
+            <button data-id="${item.id}" class="${item.id === current.id ? 'on' : ''}">
+                <span>${item.label}</span>
+                ${item.id === current.id ? '<em>当前</em>' : ''}
+            </button>`).join('');
+        pop.style.left = `${rect.left}px`;
+        pop.style.width = `${Math.max(rect.width, 240)}px`;
+        pop.classList.add('show');
+        // 下方空间不够就翻到上面
+        const h = pop.offsetHeight;
+        pop.style.top = rect.bottom + 6 + h > window.innerHeight
+            ? `${rect.top - h - 6}px`
+            : `${rect.bottom + 6}px`;
+        pop.querySelectorAll('button').forEach((b) => {
+            b.addEventListener('click', () => {
+                onPick(items.find((item) => item.id === b.dataset.id));
+                closePop();
+            });
+        });
+        closePop = () => {
+            pop.classList.remove('show');
+            document.removeEventListener('pointerdown', outside, true);
+            closePop = () => {};
+        };
+        setTimeout(() => document.addEventListener('pointerdown', outside, true), 0);
+    };
+
+    const outside = (e) => {
+        if (!pop.contains(e.target)) closePop();
+    };
+
+    $('selIn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openPop($('selIn'), INPUTS, state.input, (item) => {
+            state.input = item;
+            $('labelIn').textContent = item.label;
+            render();
+        });
+    });
+
+    selOut.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openPop(selOut, OUTPUTS, state.output, (item) => {
+            state.output = item;
+            labelOut.textContent = item.label;
+            $('followBtn').classList.remove('on');
+            render();
+        });
+    });
+
+    $('followBtn').addEventListener('click', () => {
+        $('followBtn').classList.add('on');
+        state.output = OUTPUTS[0];
+        labelOut.textContent = state.output.label;
+        render();
+    });
+
+    // 夜间 / 日间
+    document.querySelectorAll('.modes button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.modes button').forEach((b) => b.classList.remove('on'));
+            btn.classList.add('on');
+            const day = btn.dataset.mode === 'day';
+            $('panel').classList.toggle('day', day);
+            document.querySelector('.app').classList.toggle('day', day);
+        });
+    });
+
+    // ---------------------------------------------------------------- 逐字填充
+    const LINE = '我把整片海 折成一句晚安';
+    const chars = [...LINE];
+    const curLine = $('curLine');
+    curLine.innerHTML = chars.map((c) => (
+        c === ' ' ? '<span class="ch"> </span>'
+            : `<span class="ch"><span class="fill">${c}</span>${c}</span>`
+    )).join('');
+    const fills = [...curLine.querySelectorAll('.ch')];
+
+    let t0 = performance.now();
+    const singLoop = (now) => {
+        const k = ((now - t0) % 5200) / 3600;   // 3.6 秒唱完，停 1.6 秒
+        fills.forEach((el, i) => {
+            const p = Math.max(0, Math.min(1, (k - i / fills.length) * 4));
+            el.style.setProperty('--kp', p.toFixed(3));
+        });
+        requestAnimationFrame(singLoop);
+    };
+    requestAnimationFrame(singLoop);
+
+    // ---------------------------------------------------------------- 音准板
+    const lane = $('lane');
+    const ratio = window.devicePixelRatio || 1;
+    const W = 334, H = 132;
+    lane.width = W * ratio;
+    lane.height = H * ratio;
+    const ctx = lane.getContext('2d');
+    ctx.scale(ratio, ratio);
+
+    const midnight = () => $('panel').classList.contains('day');
+    const trail = [];
+
+    const drawLane = (now) => {
+        const day = midnight();
+        ctx.clearRect(0, 0, W, H);
+
+        // 网格
+        ctx.strokeStyle = day ? 'rgba(24,22,28,.05)' : 'rgba(255,255,255,.045)';
+        ctx.lineWidth = 1;
+        for (let i = 1; i < 4; i += 1) {
+            const y = 26 + i * 24;
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+        }
+
+        // 引导音高带（原唱人声）
+        ctx.beginPath();
+        for (let x = 0; x <= W; x += 4) {
+            const y = 74 + Math.sin(x / 26) * 15 + Math.sin(x / 9) * 3;
+            x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        }
+        ctx.lineWidth = 7; ctx.lineCap = 'round';
+        ctx.strokeStyle = day ? 'rgba(201,80,44,.13)' : 'rgba(255,138,101,.16)';
+        ctx.stroke();
+        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = day ? 'rgba(201,80,44,.5)' : 'rgba(255,138,101,.55)';
+        ctx.stroke();
+
+        // 实时轨迹：跟着引导带抖，最后一段渐隐
+        const t = now / 1000;
+        trail.length = 0;
+        for (let x = 0; x <= W; x += 3) {
+            const base = 74 + Math.sin((x + t * 44) / 26) * 15 + Math.sin(x / 9) * 3;
+            const wobble = Math.sin(x / 17 + t * 2.1) * 4 + Math.sin(x / 5.3 + t * 3.4) * 1.6;
+            trail.push({ x, y: base + wobble });
+        }
+        ctx.beginPath();
+        trail.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+        const grad = ctx.createLinearGradient(0, 0, W, 0);
+        grad.addColorStop(0, day ? 'rgba(31,138,104,0)' : 'rgba(111,227,189,0)');
+        grad.addColorStop(0.55, day ? 'rgba(31,138,104,.75)' : 'rgba(111,227,189,.75)');
+        grad.addColorStop(1, day ? 'rgba(31,138,104,1)' : 'rgba(111,227,189,1)');
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        // 右侧播头
+        const head = trail[trail.length - 1];
+        ctx.beginPath();
+        ctx.arc(head.x - 2, head.y, 3, 0, Math.PI * 2);
+        ctx.fillStyle = day ? '#1f8a68' : '#6fe3bd';
+        ctx.fill();
+
+        requestAnimationFrame(drawLane);
+    };
+    requestAnimationFrame(drawLane);
+
+    // ---------------------------------------------------------------- 输入电平
+    let levelPhase = 0;
+    const levelFill = $('levelFill');
+    const levelLoop = () => {
+        levelPhase += 0.045;
+        if (state.on && !$('panel').classList.contains('day')) {
+            const amp = 0.42 + Math.sin(levelPhase) * 0.2 + Math.sin(levelPhase * 3.1) * 0.07;
+            levelFill.style.width = `${Math.max(4, Math.min(100, amp * 100 / 0.72))}%`;
+        }
+        requestAnimationFrame(levelLoop);
+    };
+    requestAnimationFrame(levelLoop);
+
+    render();
+})();
+</script>
+</body>
+</html>

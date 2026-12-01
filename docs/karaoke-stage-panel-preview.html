@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Folia · 播放页 K 歌面板优化预览（现状 / 优化后）</title>
+<style>
+/* ===== 舞台世界视觉基线（与 src/karaoke/karaokeStage.css 同源） =====
+   侧窗宽度 400；面板 rgba(20,19,24,.92) + white/9 描边 + blur；accent #ff8a65，
+   mint #6fe3bd（完成/正向），amber #ffc46b（分数）；字号 9–15 与实机一致。
+   本预览把「现状」与「优化后」并排可切换，改动项都标 新增 / 调整 / 已有。 */
+:root{
+  --ks-ink:rgba(255,255,255,.94); --ks-ink-2:rgba(255,255,255,.62); --ks-ink-3:rgba(255,255,255,.36);
+  --ks-hair:rgba(255,255,255,.09); --acc:#ff8a65; --mint:#6fe3bd; --amber:#ffc46b; --red:#e08b84;
+  --panel:rgba(20,19,24,.92); --shadow:0 28px 90px rgba(0,0,0,.6);
+  --font:ui-sans-serif,system-ui,"Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:#121014;color:var(--ks-ink);font-family:var(--font);font-size:16px;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+[hidden]{display:none!important}
+::-webkit-scrollbar{width:7px}
+::-webkit-scrollbar-track{background:#18181b}
+::-webkit-scrollbar-thumb{background:#3f3f46;border-radius:4px}
+
+/* ===== 播放页背景（只作侧窗的落点参照） ===== */
+.stage{position:fixed;inset:0;z-index:0;overflow:hidden;
+  background:
+   radial-gradient(46% 40% at 26% 22%, rgba(255,138,101,.20), transparent 70%),
+   radial-gradient(40% 36% at 72% 68%, rgba(120,92,200,.28), transparent 72%),
+   linear-gradient(165deg,#1a1418,#120e16 60%,#0d0b10)}
+.stage::after{content:"";position:absolute;inset:0;background:rgba(8,6,10,.42)}
+.stage-cover{position:absolute;left:8%;top:16%;width:300px;height:300px;border-radius:22px;
+  background:linear-gradient(135deg,#d98b6a,#8b5a7a 55%,#3d3358);filter:blur(.3px);
+  box-shadow:0 30px 90px rgba(0,0,0,.55);opacity:.9}
+.stage-lyric{position:absolute;left:8%;top:62%;max-width:44%;font-size:30px;font-weight:700;line-height:1.4;
+  color:rgba(255,255,255,.9)}
+.stage-lyric small{display:block;margin-top:10px;font-size:16px;font-weight:500;color:rgba(255,255,255,.4)}
+.stage-bar{position:absolute;left:0;right:0;bottom:0;height:76px;display:flex;align-items:center;gap:14px;
+  padding:0 26px;background:linear-gradient(180deg,transparent,rgba(8,6,10,.86));font-size:12px;color:rgba(255,255,255,.5)}
+.stage-bar .prog{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.16);position:relative}
+.stage-bar .prog::after{content:"";position:absolute;left:0;top:0;bottom:0;width:38%;background:#fff;border-radius:2px}
+.stage-hint{position:absolute;left:8%;bottom:96px;font-size:12px;color:rgba(255,255,255,.34)}
+
+/* ===== 顶部切换（预览用，实机无） ===== */
+.pvbar{position:fixed;right:430px;top:16px;z-index:60;display:flex;gap:6px;align-items:center}
+.pvbar .lab{font-size:11px;color:rgba(255,255,255,.42)}
+.pvbar button{font-size:12px;padding:7px 14px;border-radius:999px;border:1px solid var(--ks-hair);
+  background:rgba(0,0,0,.45);color:var(--ks-ink-2);backdrop-filter:blur(12px)}
+.pvbar button.on{background:#fff;color:#0b0a0e;font-weight:700;border-color:#fff}
+.pvbar a{font-size:12px;padding:7px 14px;border-radius:999px;border:1px solid var(--ks-hair);
+  background:rgba(0,0,0,.45);color:var(--ks-ink-2);backdrop-filter:blur(12px);text-decoration:none}
+.pvbar a:hover{color:#fff}
+
+/* ===== K 歌侧窗 ===== */
+.panel{position:fixed;right:16px;top:16px;bottom:92px;width:400px;z-index:40;display:flex;flex-direction:column;
+  border-radius:20px;border:1px solid var(--ks-hair);background:var(--panel);
+  box-shadow:var(--shadow);backdrop-filter:blur(18px);padding:14px 14px 12px;overflow-y:auto;
+  bottom:auto;max-height:calc(100vh - 108px)}
+.panel.old{background:rgba(22,20,26,.94)}
+
+/* 头部 */
+.p-head{display:flex;align-items:flex-start;gap:10px}
+.p-cover{width:42px;height:42px;border-radius:9px;flex:none;
+  background:linear-gradient(135deg,#d98b6a,#8b5a7a 55%,#3d3358);display:grid;place-items:center;
+  font-size:12px;font-weight:800;color:rgba(255,255,255,.85)}
+.p-meta{min-width:0;flex:1}
+.p-title{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p-sub{font-size:10.5px;color:var(--ks-ink-3);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p-chip{display:inline-flex;align-items:center;gap:4px;font-size:9.5px;border-radius:999px;padding:2px 8px;
+  border:1px solid var(--ks-hair);color:var(--ks-ink-3);margin-left:4px}
+.p-chip.mint{color:var(--mint);border-color:rgba(111,227,189,.32)}
+.p-chip.live{color:#ff9c93;border-color:rgba(255,156,147,.3)}
+.p-chip i{width:5px;height:5px;border-radius:50%;background:currentColor;display:inline-block}
+.p-icon{width:26px;height:26px;flex:none;border-radius:50%;border:1px solid var(--ks-hair);color:var(--ks-ink-3);
+  display:grid;place-items:center;font-size:11px}
+.p-icon:hover{color:var(--ks-ink);background:rgba(255,255,255,.07)}
+.p-exit{height:26px;padding:0 10px;border-radius:999px;border:1px solid rgba(255,156,147,.3);
+  background:rgba(255,138,101,.12);color:#ffb9a4;font-size:10px;flex:none}
+
+/* 头部第二行：调 / 段落 / 收音（本次新增） */
+.p-pills{display:flex;align-items:center;gap:6px;margin-top:10px;flex-wrap:wrap}
+.keypill{display:flex;align-items:center;gap:2px;border:1px solid var(--ks-hair);border-radius:999px;
+  padding:2px 4px;background:rgba(255,255,255,.04)}
+.keypill span{font-size:9px;color:var(--ks-ink-3);padding:0 4px}
+.keypill button{width:18px;height:18px;border-radius:50%;font-size:11px;line-height:1;color:var(--ks-ink-2)}
+.keypill button:hover{background:rgba(255,255,255,.12);color:#fff}
+.keypill b{font-size:10px;min-width:22px;text-align:center;font-variant-numeric:tabular-nums}
+.pinfo{display:flex;align-items:center;gap:4px;font-size:9.5px;color:var(--ks-ink-3);
+  border:1px solid var(--ks-hair);border-radius:999px;padding:3px 9px;background:rgba(255,255,255,.03)}
+.pinfo b{color:var(--ks-ink-2);font-weight:600}
+
+/* 分数 */
+.p-score{position:relative;display:flex;align-items:flex-end;justify-content:space-between;margin-top:14px;gap:10px}
+.p-score .main{display:flex;align-items:flex-end;gap:8px}
+.p-score .num{font-size:44px;font-weight:300;line-height:.9;font-variant-numeric:tabular-nums;letter-spacing:-1px}
+.p-score .lab{font-size:9px;letter-spacing:.16em;color:var(--ks-ink-3);padding-bottom:3px}
+.p-grade{font-size:11px;font-weight:800;border-radius:6px;padding:2px 6px;margin-bottom:5px;
+  color:var(--amber);border:1px solid rgba(255,196,107,.4);background:rgba(255,196,107,.1)}
+.p-side{display:flex;gap:14px;text-align:right}
+.p-side .cell b{display:block;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.p-side .cell span{font-size:8.5px;letter-spacing:.12em;color:var(--ks-ink-3)}
+.p-pop{position:absolute;right:6px;top:-8px;font-size:19px;font-weight:700;color:var(--mint);
+  text-shadow:0 0 18px rgba(111,227,189,.45);pointer-events:none;animation:p-pop 3.6s cubic-bezier(.22,1,.36,1) infinite}
+@keyframes p-pop{0%,58%{opacity:0;transform:translateY(8px) scale(.92)}68%{opacity:1;transform:translateY(0) scale(1.05)}
+  88%{opacity:.9;transform:translateY(-12px)}100%{opacity:0;transform:translateY(-26px)}}
+.p-rec{display:flex;align-items:center;gap:5px;font-size:9px;color:#ff9c93;margin-top:4px}
+.p-rec i{width:5px;height:5px;border-radius:50%;background:#ff6b6b;animation:blink 1.4s infinite}
+@keyframes blink{50%{opacity:.25}}
+
+/* 三根 meter */
+.p-meters{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.p-meter .top{display:flex;justify-content:space-between;font-size:9px;color:var(--ks-ink-3);margin-bottom:4px}
+.p-meter .top b{font-weight:600;color:var(--ks-ink-2);font-variant-numeric:tabular-nums}
+.p-meter .track{height:3px;border-radius:2px;background:rgba(255,255,255,.1);overflow:hidden}
+.p-meter .fill{height:100%;border-radius:2px;transition:width .3s}
+
+/* 进度（本次新增） */
+.p-progress{display:flex;align-items:center;gap:8px;margin-top:11px;font-size:9px;color:var(--ks-ink-3);
+  font-variant-numeric:tabular-nums}
+.p-progress .bar{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.1);position:relative;overflow:hidden}
+.p-progress .bar i{position:absolute;left:0;top:0;bottom:0;width:38%;background:var(--acc);border-radius:2px}
+
+/* 音准板 */
+.p-pitch{margin-top:12px;border:1px solid var(--ks-hair);border-radius:10px;background:rgba(0,0,0,.22);
+  position:relative;overflow:hidden}
+.p-legend{display:flex;justify-content:space-between;font-size:9px;color:var(--ks-ink-3);padding:7px 10px 0}
+.p-canvas{display:block;width:100%;height:128px}
+.p-ghost{position:absolute;right:10px;top:26px;font-size:9px;color:var(--mint);border:1px solid rgba(111,227,189,.3);
+  background:rgba(111,227,189,.1);border-radius:999px;padding:2px 8px;display:none}
+.p-ghost.on{display:block}
+
+/* 歌词带 */
+.p-band{margin-top:10px;min-height:126px;display:flex;flex-direction:column;justify-content:center;
+  align-items:center;gap:8px;text-align:center;position:relative;padding:8px 26px}
+.p-band .prev,.p-band .next{font-size:11px;color:var(--ks-ink-3);white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;max-width:100%}
+.p-band .prev.far{font-size:10px;opacity:.35}
+.p-band .next.far2{font-size:10.5px;opacity:.42}
+.p-band .next.far3{font-size:10px;opacity:.26}
+.p-band .cur{font-size:19px;font-weight:700;letter-spacing:.5px}
+.p-band .cur .done{color:rgba(255,255,255,.55)}
+.p-band .cur .now{color:var(--acc);text-shadow:0 0 18px rgba(255,138,101,.4)}
+.p-band .cur .todo{color:rgba(255,255,255,.85)}
+.p-nav{position:absolute;top:50%;transform:translateY(-50%);width:24px;height:24px;border-radius:50%;
+  border:1px solid var(--ks-hair);color:var(--ks-ink-3);display:grid;place-items:center;font-size:11px;
+  background:rgba(0,0,0,.25)}
+.p-nav:hover{color:#fff;background:rgba(255,255,255,.1)}
+.p-nav.l{left:0} .p-nav.r{right:0}
+.p-cue{font-size:9px;color:var(--ks-ink-3);border:1px solid rgba(255,138,101,.28);
+  background:rgba(255,138,101,.12);border-radius:999px;padding:1px 9px;align-self:center}
+
+/* 功能栏 */
+.p-fn{margin-top:auto;padding-top:12px}
+.p-fn .row{display:grid;gap:6px;margin-bottom:6px}
+.p-fn .row.four{grid-template-columns:repeat(4,1fr)}
+.p-fn .row.act{grid-template-columns:1fr 2.2fr}
+.p-fn button{height:44px;border-radius:10px;border:1px solid var(--ks-hair);background:rgba(255,255,255,.045);
+  color:var(--ks-ink-3);font-size:9px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.p-fn button:hover{color:var(--ks-ink);background:rgba(255,255,255,.09)}
+.p-fn button.on{color:var(--acc);border-color:rgba(255,138,101,.34);background:rgba(255,138,101,.13)}
+.p-fn button.smart.on{color:var(--mint);border-color:rgba(111,227,189,.32);background:rgba(111,227,189,.12)}
+.p-fn button.primary{flex-direction:row;gap:6px;font-size:11px;font-weight:700;color:#2a1712;
+  background:var(--acc);border-color:transparent}
+.p-fn button.ghost{flex-direction:row;gap:6px;font-size:10.5px}
+.p-fn .ico{font-size:14px;line-height:1}
+
+/* 抽屉 */
+.p-drawer{margin-top:8px;border:1px solid var(--ks-hair);border-radius:10px;background:rgba(255,255,255,.035);
+  padding:10px 11px 11px}
+.p-drawer .dhead{display:flex;justify-content:space-between;font-size:9.5px;color:var(--ks-ink-3);margin-bottom:8px}
+.p-row{display:flex;align-items:center;gap:8px;font-size:10.5px;color:var(--ks-ink-2);margin-top:9px}
+.p-row:first-of-type{margin-top:0}
+.p-row > span:first-child{width:62px;flex:none;font-size:9.5px;color:var(--ks-ink-3)}
+.p-row b{font-size:10px;font-variant-numeric:tabular-nums}
+input[type=range]{flex:1;accent-color:var(--acc);height:3px}
+.p-seg{display:flex;flex:1;gap:2px;padding:2px;border-radius:8px;background:rgba(255,255,255,.06)}
+.p-seg button{flex:1;height:22px;border-radius:6px;font-size:9.5px;color:var(--ks-ink-3)}
+.p-seg button.on{color:var(--acc);background:rgba(255,138,101,.15)}
+.p-chips{display:flex;gap:4px;flex-wrap:wrap;flex:1}
+.p-chips button{height:22px;padding:0 9px;border-radius:999px;border:1px solid var(--ks-hair);
+  font-size:9.5px;color:var(--ks-ink-3)}
+.p-chips button.on{background:#fff;border-color:#fff;color:#0b0a0e;font-weight:700}
+.p-note{margin-top:8px;font-size:9px;line-height:1.5;color:var(--ks-ink-3)}
+
+/* 改动说明 */
+.p-tags{position:fixed;left:20px;top:20px;z-index:50;width:330px;border-radius:16px;border:1px solid var(--ks-hair);
+  background:rgba(14,12,16,.86);backdrop-filter:blur(14px);padding:14px 16px;box-shadow:var(--shadow)}
+.p-tags h2{font-size:12px;font-weight:800;letter-spacing:.04em}
+.p-tags p{font-size:10.5px;line-height:1.6;color:var(--ks-ink-3);margin-top:6px}
+.p-tags ul{list-style:none;margin-top:10px;display:flex;flex-direction:column;gap:7px}
+.p-tags li{font-size:10.5px;line-height:1.5;color:var(--ks-ink-2);display:flex;gap:7px;align-items:flex-start}
+.badge{flex:none;font-size:8.5px;border-radius:999px;padding:1px 6px;margin-top:1px;border:1px solid var(--ks-hair);
+  color:var(--ks-ink-3)}
+.badge.new{color:var(--mint);border-color:rgba(111,227,189,.35);background:rgba(111,227,189,.08)}
+.badge.adj{color:var(--amber);border-color:rgba(255,196,107,.35);background:rgba(255,196,107,.08)}
+.badge.old{color:var(--ks-ink-3)}
+.p-tags .foot{margin-top:12px;font-size:9.5px;color:var(--ks-ink-3);border-top:1px solid var(--ks-hair);padding-top:9px}
+@media (max-width:1180px){ .p-tags{display:none} .pvbar{right:430px} }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="stage-cover"></div>
+  <div class="stage-lyric">故事的小黄花<small>从出生那年就飘着</small></div>
+  <div class="stage-hint">播放页（背景仅示意侧窗落点，不参与本预览）</div>
+  <div class="stage-bar"><span>♦</span><span>01:42</span><span class="prog"></span><span>04:29</span><span>🔉</span></div>
+</div>
+
+<div class="p-tags">
+  <h2>播放页 K 歌面板 · 优化点</h2>
+  <p>左边是面板里的真实控件顺序；右侧切「优化后」看改法。每一项都标了改动性质，落地按 §A 的分批来。</p>
+  <ul id="taglist"></ul>
+  <div class="foot">对照：<code>src/karaoke/KaraokeStage.tsx</code> · <code>karaokeStage.css</code><br>全 mock 数据，不连音频链。</div>
+</div>
+
+<div class="pvbar">
+  <span class="lab">视图</span>
+  <button id="v-old">现状</button>
+  <button id="v-new" class="on">优化后</button>
+  <a href="karaoke-settle-preview.html">完成面板预览 ↗</a>
+</div>
+
+<aside class="panel" id="panel"></aside>
+
+<script>
+/* ===== mock 状态 ===== */
+const state = {
+  variant: 'new',
+  guideMode: 'off',   // 原唱三态：on（原唱开）/ smart（智能伴唱）/ off（原唱关）
+  drawer: null,       // null | 'mixer' | 'monitor'
+  key: 0,
+  line: 2,
+  lines: ['故事的小黄花', '从出生那年就飘着', '童年的荡秋千', '随记忆一直晃到现在', 'Re So So Si Do Si La', 'So La Si Si Si La So'],
+  score: 87.3, segment: 91.2, combo: 6, grade: 'A',
+  pitch: 0.86, rhythm: 0.92, completeness: 0.97,
+  section: 3, sections: 7, now: 102, total: 269,
+};
+
+const CHANGES = [
+  ['新增', '头部第二行：升降调 −/+、段落 3/7、收音状态', '原来只有调音台抽屉里能改调；段落/进度完全没有。'],
+  ['新增', '分数区下方一条进度：01:42 / 04:29', '唱到哪儿只能靠歌词猜。'],
+  ['新增', '歌词带左右跳句（复用 jumpToLyric）', '现在只能滚轮进预览再确认，两步。'],
+  ['调整', '原唱 / 智能伴唱合成一个三态开关：原唱开 → 智能伴唱 → 原唱关', '两档互斥；智能档用绿色区分，点一下循环（悬停有说明）。'],
+  ['调整', '功能栏保留 MV 背景，改两行：原唱 / 调音台 / 耳返 / MV 背景 + 重唱 / 完成本曲', '完成本曲仍是实心主按钮，MV 背景不丢。'],
+  ['调整', '智能档时音准板标「原唱渐入 12%」', '策略在跑，界面上原本没有任何反馈。'],
+  ['调整', '引导音准条加粗成圆角短条（命中转绿）', '原来是 3px 虚线，远看像噪点。'],
+  ['调整', '歌词带居中，前 2 + 当前 + 后 3', '原来左对齐、只有前后各一行；长间奏后容易不知道唱到哪。'],
+  ['调整', '每句唱完弹「+80」本段分', '整首唱完才看到分，中间没有反馈。'],
+  ['待接', '调音台加 5 档音效 preset', '耳返链目前是固定参数，接之前档位听着没差别（先按禁用态）。'],
+];
+
+const guideLabel = () => state.guideMode === 'smart'
+  ? '智能伴唱'
+  : `原唱${state.guideMode === 'on' ? '开' : '关'}`;
+
+const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+/* ===== 面板渲染 ===== */
+function renderTags() {
+  document.getElementById('taglist').innerHTML = CHANGES.map(([kind, title, why]) => {
+    const cls = kind === '新增' ? 'new' : kind === '调整' ? 'adj' : 'old';
+    return `<li><span class="badge ${cls}">${kind}</span><span>${title}<br><span style="color:rgba(255,255,255,.32)">${why}</span></span></li>`;
+  }).join('');
+}
+
+function meters() {
+  const items = [['音准', state.pitch, 'var(--acc)'], ['节奏', state.rhythm, 'var(--mint)'], ['完整度', state.completeness, 'var(--amber)']];
+  return `<div class="p-meters">${items.map(([label, value, color]) => `
+    <div class="p-meter">
+      <div class="top"><span>${label}</span><b>${Math.round(value * 100)}%</b></div>
+      <div class="track"><div class="fill" style="width:${value * 100}%;background:${color}"></div></div>
+    </div>`).join('')}</div>`;
+}
+
+function canvasMock() {
+  // 引导带：几条水平短块；实时曲线：一条折线，够看出「唱得比引导低一点」即可
+  const notes = [[10, 74], [34, 71], [58, 67], [86, 74], [112, 69], [140, 63], [168, 71], [196, 66], [224, 74], [252, 70], [280, 64], [308, 73], [336, 68]];
+  const bands = notes.map(([x, y]) => `<rect x="${x}" y="${y}" width="22" height="7" rx="3" fill="rgba(255,255,255,.24)"/>`).join('');
+  const pts = [[0, 96], [18, 92], [36, 88], [54, 86], [72, 78], [90, 82], [108, 76], [126, 72], [144, 70], [162, 74], [180, 66], [198, 70], [216, 62], [234, 68], [252, 60], [270, 66], [288, 58], [306, 64], [324, 56], [342, 62], [360, 58]]
+    .map(([x, y]) => `${x},${y}`).join(' ');
+  return `<svg class="p-canvas" viewBox="0 0 368 128" preserveAspectRatio="none">
+    <g stroke="rgba(255,255,255,.06)" stroke-width="1">
+      <line x1="0" y1="32" x2="368" y2="32"/><line x1="0" y1="64" x2="368" y2="64"/><line x1="0" y1="96" x2="368" y2="96"/>
+    </g>
+    ${bands}
+    <polyline points="${pts}" fill="none" stroke="var(--acc)" stroke-width="2" stroke-linejoin="round"/>
+    <line x1="110" y1="0" x2="110" y2="128" stroke="rgba(255,255,255,.5)" stroke-width="1" stroke-dasharray="3 3"/>
+    <polygon points="106,0 114,0 110,6" fill="rgba(255,255,255,.7)"/>
+  </svg>`;
+}
+
+function band() {
+  const i = state.line;
+  const cur = state.lines[i] ?? '';
+  const half = Math.round(cur.length * 0.55);
+  return `<div class="p-band">
+    ${state.variant === 'new' ? '<button class="p-nav l" data-nav="-1">‹</button><button class="p-nav r" data-nav="1">›</button>' : ''}
+    <div class="prev far">${state.lines[i - 2] ?? ''}</div>
+    <div class="prev">${state.lines[i - 1] ?? ''}</div>
+    <div class="p-cue">${state.variant === 'new' ? '第 ' + state.section + ' 段 · 准备起唱 3' : '准备起唱 3'}</div>
+    <div class="cur"><span class="done">${cur.slice(0, half)}</span><span class="now">${cur.slice(half, half + 1)}</span><span class="todo">${cur.slice(half + 1)}</span></div>
+    <div class="next">${state.lines[i + 1] ?? ''}</div>
+    <div class="next far2">${state.lines[i + 2] ?? ''}</div>
+    <div class="next far3">${state.lines[i + 3] ?? ''}</div>
+  </div>`;
+}
+
+function fnOld() {
+  return `<div class="p-fn">
+    <div class="row" style="grid-template-columns:repeat(6,1fr)">
+      <button class="${state.guideMode !== 'off' ? 'on' : ''}" data-act="guide"><span class="ico">◉</span><span>${guideLabel()}</span></button>
+      <button data-act="monitor"><span class="ico">◑</span><span>耳返</span></button>
+      <button data-act="mixer"><span class="ico">≡</span><span>调音台</span></button>
+      <button data-act="again"><span class="ico">↺</span><span>重唱</span></button>
+      <button class="on"><span class="ico">▦</span><span>MV 背景</span></button>
+      <button class="done" style="color:var(--mint);border-color:rgba(111,227,189,.26);background:rgba(111,227,189,.08)"><span class="ico">✓</span><span>完成本曲</span></button>
+    </div>
+  </div>`;
+}
+
+function fnNew() {
+  return `<div class="p-fn">
+    <div class="row four">
+      <button class="${state.guideMode !== 'off' ? 'on' : ''}${state.guideMode === 'smart' ? ' smart' : ''}" data-act="guide" title="点一下切换：原唱开 → 智能伴唱 → 原唱关"><span class="ico">${state.guideMode === 'smart' ? '✳' : '◉'}</span><span>${guideLabel()}</span></button>
+      <button class="${state.drawer === 'mixer' ? 'on' : ''}" data-act="mixer"><span class="ico">≡</span><span>调音台</span></button>
+      <button class="${state.drawer === 'monitor' ? 'on' : ''}" data-act="monitor"><span class="ico">◑</span><span>耳返</span></button>
+      <button class="on"><span class="ico">▦</span><span>MV 背景</span></button>
+    </div>
+    <div class="row act">
+      <button class="ghost" data-act="again"><span class="ico">↺</span><span>重唱</span></button>
+      <button class="primary"><span class="ico">✓</span><span>完成本曲</span></button>
+    </div>
+  </div>`;
+}
+
+function drawer() {
+  if (state.drawer === 'mixer') {
+    return `<div class="p-drawer">
+      <div class="dhead"><span>调音台</span><span>与分轨调音台同值</span></div>
+      <div class="p-row"><span>伴奏</span><input type="range" min="0" max="100" value="72"><b>72</b></div>
+      <div class="p-row"><span>原唱</span><input type="range" min="0" max="100" value="${state.guideMode === 'on' ? 24 : 0}"><b>${state.guideMode === 'on' ? 24 : 0}</b></div>
+      <div class="p-row"><span>开启音量</span><input type="range" min="0" max="100" value="12"><b>12</b></div>
+      <div class="p-row"><span>智能伴唱</span><div class="p-seg"><button class="${state.guideMode === 'smart' ? 'on' : ''}" data-act="smart">${state.guideMode === 'smart' ? '开' : '关'}</button></div><b>${state.guideMode === 'smart' ? 'A' : '–'}</b></div>
+      <div class="p-row"><span>升降调</span><div class="p-seg"><button data-key="-1">−</button><button class="on">${state.key > 0 ? '+' + state.key : state.key}</button><button data-key="1">+</button></div></div>
+      <div class="p-row"><span>混响</span><div class="p-seg"><button>关</button><button class="on">录音棚</button><button>大厅</button></div></div>
+      <div class="p-row"><span>音效</span><div class="p-chips">
+        <button class="on">录音棚</button><button disabled title="耳返链待接">剧院</button><button disabled>楼梯间</button><button disabled>复古</button><button disabled>电音</button>
+      </div></div>
+      <div class="p-note">音效只作用于成品人声链；耳返是固定参数，所以这里先按禁用态，等耳返链接上 preset 再开（§A 待接项）。</div>
+    </div>`;
+  }
+  if (state.drawer === 'monitor') {
+    return `<div class="p-drawer">
+      <div class="dhead"><span>耳返与延迟校准</span><span>建议有线耳机 · 30 ms 内</span></div>
+      <div class="p-row"><span>输入</span><div class="p-seg"><button class="on">跟随系统</button><button>选设备</button></div></div>
+      <div class="p-row"><span>耳返音量</span><input type="range" min="0" max="100" value="58"><b>58</b></div>
+      <div class="p-row"><span>延迟补偿</span><div class="p-seg"><button class="on">自动 42 ms</button><button>手动</button></div></div>
+      <div class="p-row"><span>校准</span><button style="height:22px;padding:0 10px;border-radius:999px;border:1px solid var(--ks-hair);font-size:9.5px;color:var(--ks-ink-2)">播放测试音并校准</button></div>
+      <div class="p-note">已校准 2026-11-30 21:12 · 实测往返 38 ms。校准值参与评分与自动对齐。</div>
+    </div>`;
+  }
+  return '';
+}
+
+function render() {
+  const isNew = state.variant === 'new';
+  const panel = document.getElementById('panel');
+  panel.className = 'panel' + (isNew ? '' : ' old');
+  panel.innerHTML = `
+    <div class="p-head">
+      <div class="p-cover">晴</div>
+      <div class="p-meta">
+        <div class="p-title">晴天</div>
+        <div class="p-sub">周杰伦 · 逐字对齐
+          ${isNew ? `<span class="p-chip mint"><i></i>收音正常</span>` : ''}
+          <span class="p-chip live"><i></i>K歌中</span>
+        </div>
+      </div>
+      ${isNew ? '' : '<button class="p-exit">退出K歌</button>'}
+      <button class="p-icon" title="钉住">⌖</button>
+      <button class="p-icon" title="收起">›</button>
+    </div>
+
+    ${isNew ? `<div class="p-pills">
+      <div class="keypill"><span>调</span><button data-key="-1">−</button><b>${state.key > 0 ? '+' + state.key : state.key}</b><button data-key="1">+</button></div>
+      <span class="pinfo">段落 <b>${state.section}/${state.sections}</b></span>
+      <span class="pinfo">原唱 <b>${state.guideMode === 'smart' ? '智能' : state.guideMode === 'on' ? '开' : '关'}</b></span>
+      <button class="p-exit" style="margin-left:auto">退出K歌</button>
+    </div>` : ''}
+
+    <div class="p-score">
+      <div class="main">
+        <div>
+          <div class="p-rec"><i></i>录制中 · 监听中</div>
+          <div class="num">${state.score.toFixed(1)}</div>
+        </div>
+        <div class="lab">总分</div>
+        <div class="p-grade">${state.grade}</div>
+      </div>
+      <div class="p-side">
+        <div class="cell"><b>${state.segment.toFixed(1)}</b><span>本段</span></div>
+        <div class="cell"><b>${state.combo}</b><span>COMBO</span></div>
+      </div>
+      ${isNew ? '<span class="p-pop">+80</span>' : ''}
+    </div>
+
+    ${meters()}
+    ${isNew ? `<div class="p-progress"><span>${fmt(state.now)}</span><span class="bar"><i style="width:${(state.now / state.total * 100).toFixed(0)}%"></i></span><span>${fmt(state.total)}</span></div>` : ''}
+
+    <div class="p-pitch">
+      <div class="p-legend"><span>● 麦克风已接入</span><span>引导音准 · 人声反推</span></div>
+      ${canvasMock()}
+      ${isNew ? `<span class="p-ghost${state.guideMode === 'smart' ? ' on' : ''}">原唱渐入 12%</span>` : ''}
+    </div>
+
+    ${band()}
+    ${isNew ? fnNew() : fnOld()}
+    ${isNew ? drawer() : (state.drawer === 'mixer' ? drawer() : '')}
+  `;
+  renderTags();
+  document.getElementById('v-old').classList.toggle('on', !isNew);
+  document.getElementById('v-new').classList.toggle('on', isNew);
+}
+
+/* ===== 交互 ===== */
+document.getElementById('panel').addEventListener('click', (event) => {
+  const act = event.target.closest('[data-act]')?.dataset.act;
+  if (act === 'guide') {
+    state.guideMode = state.guideMode === 'on' ? 'smart' : state.guideMode === 'smart' ? 'off' : 'on';
+    render();
+    return;
+  }
+  if (act === 'smart') { state.guideMode = state.guideMode === 'smart' ? 'off' : 'smart'; render(); return; }
+  if (act === 'mixer' || act === 'monitor') {
+    state.drawer = state.drawer === act ? null : act;
+    render();
+    return;
+  }
+  if (act === 'again') { state.line = 0; state.score = 0; state.segment = 0; state.combo = 0; render(); return; }
+  const nav = event.target.closest('[data-nav]')?.dataset.nav;
+  if (nav) {
+    state.line = Math.max(0, Math.min(state.lines.length - 1, state.line + Number(nav)));
+    render();
+    return;
+  }
+  const key = event.target.closest('[data-key]')?.dataset.key;
+  if (key) { state.key = Math.max(-5, Math.min(5, state.key + Number(key))); render(); }
+});
+
+/* 旧版也能开调音台/耳返：把功能栏的点击接上 */
+document.getElementById('v-old').addEventListener('click', () => { state.variant = 'old'; render(); });
+document.getElementById('v-new').addEventListener('click', () => { state.variant = 'new'; render(); });
+
+render();
+</script>
+</body>
+</html>

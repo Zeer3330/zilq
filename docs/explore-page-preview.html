@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>探索页改造方案 · Folia fork</title>
+<style>
+/* ========================================================================
+   探索页改造方案 —— 设计定调
+   --------------------------------------------------------------------
+   调性：工业实用（Industrial）。仪表盘密度、发丝边框、等宽数字、暖黑底。
+   主色：暖黑 #121014 / 石墨面 #1c1922 / 羊皮纸文本 #efe9df。
+   强调：单一琥珀金 #e8b04b，只用于「当前选中 / 关键动作」。
+   平台色只出现在平台标识上（网易云红 / 酷狗蓝 / QQ 绿 / YTM 红），不参与排版。
+   字体：中文黑体加重 + 等宽数字（Cascadia/JetBrains/Consolas 回退），
+        不引外部 webfont —— 方案文档要能离线打开。
+   记忆点：左边是「活的」Folia 窗口原型，右边是方案；原型可点、可切、可开抽屉。
+   ======================================================================== */
+:root {
+    --bg: #121014;
+    --bg-2: #17141b;
+    --surface: #1c1922;
+    --surface-2: #221e2a;
+    --line: rgba(239, 233, 223, 0.10);
+    --line-2: rgba(239, 233, 223, 0.18);
+    --text: #efe9df;
+    --text-2: rgba(239, 233, 223, 0.62);
+    --text-3: rgba(239, 233, 223, 0.38);
+    --accent: #e8b04b;
+    --accent-ink: #1a1206;
+    --ok: #6fc48f;
+    --warn: #d97f5f;
+    --netease: #e45757;
+    --kugou: #5b78e0;
+    --qq: #3aa564;
+    --ytm: #ff0033;
+    --mono: "Cascadia Code", "JetBrains Mono", Consolas, ui-monospace, monospace;
+    --sans: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    --r-s: 8px; --r-m: 12px; --r-l: 18px;
+    --shadow-1: 0 2px 6px rgba(0,0,0,.35);
+    --shadow-2: 0 8px 24px rgba(0,0,0,.45);
+    --shadow-3: 0 24px 64px rgba(0,0,0,.55);
+    --dur-1: 160ms; --dur-2: 320ms; --ease: cubic-bezier(.16,1,.3,1);
+}
+/* 日间主题：纸感暖白 */
+:root[data-theme="day"] {
+    --bg: #f4f0e8;
+    --bg-2: #efe9df;
+    --surface: #fbf8f2;
+    --surface-2: #ffffff;
+    --line: rgba(26, 22, 16, 0.12);
+    --line-2: rgba(26, 22, 16, 0.22);
+    --text: #201c15;
+    --text-2: rgba(32, 28, 21, 0.66);
+    --text-3: rgba(32, 28, 21, 0.40);
+    --accent: #b07c1e;
+    --accent-ink: #fff8ec;
+    --shadow-2: 0 8px 24px rgba(64, 52, 30, .14);
+    --shadow-3: 0 24px 64px rgba(64, 52, 30, .20);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: var(--sans); font-size: 15px; line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+}
+/* 背景细网格：工业感的底纹 */
+body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 56px 56px; opacity: .35;
+}
+.wrap { position: relative; z-index: 1; max-width: 1180px; margin: 0 auto; padding: 0 28px 96px; }
+
+/* ---------------------------- 顶栏 ---------------------------- */
+.topbar {
+    position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 16px;
+    padding: 14px 28px; border-bottom: 1px solid var(--line);
+    background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: blur(10px);
+}
+.topbar .brand { font-family: var(--mono); font-size: 11px; letter-spacing: .18em; color: var(--text-3); text-transform: uppercase; }
+.topbar nav { display: flex; gap: 4px; flex-wrap: wrap; }
+.topbar nav a {
+    color: var(--text-2); text-decoration: none; font-size: 12.5px; padding: 5px 11px; border-radius: 999px;
+    transition: color var(--dur-1), background var(--dur-1);
+}
+.topbar nav a:hover, .topbar nav a:focus-visible { color: var(--text); background: var(--surface-2); outline: none; }
+.theme-btn {
+    margin-left: auto; font-family: var(--mono); font-size: 11px; letter-spacing: .1em;
+    background: none; border: 1px solid var(--line-2); color: var(--text-2);
+    border-radius: 999px; padding: 6px 14px; cursor: pointer; transition: all var(--dur-1);
+}
+.theme-btn:hover, .theme-btn:focus-visible { color: var(--text); border-color: var(--accent); outline: none; }
+
+/* ---------------------------- 头部 ---------------------------- */
+.hero { padding: 72px 0 40px; }
+.eyebrow { font-family: var(--mono); font-size: 11.5px; letter-spacing: .22em; color: var(--accent); text-transform: uppercase; }
+h1 { font-size: 46px; line-height: 1.12; font-weight: 800; letter-spacing: -.02em; margin: 14px 0 12px; }
+.hero p.lede { max-width: 62ch; color: var(--text-2); margin: 0; }
+.hero .meta { display: flex; gap: 22px; margin-top: 22px; font-family: var(--mono); font-size: 11.5px; color: var(--text-3); flex-wrap: wrap; }
+.hero .meta b { color: var(--text-2); font-weight: 500; }
+
+/* ---------------------------- 章节 ---------------------------- */
+section { padding: 56px 0 8px; scroll-margin-top: 72px; }
+h2 { font-size: 24px; font-weight: 750; letter-spacing: -.01em; margin: 0 0 6px; display: flex; align-items: baseline; gap: 12px; }
+h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent); font-weight: 400; }
+.sec-lede { color: var(--text-2); max-width: 66ch; margin: 0 0 26px; }
+
+/* 卡片通用 */
+.card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-m);
+    padding: 20px 22px; box-shadow: var(--shadow-1);
+}
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+
+/* before / after */
+.ba { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: stretch; }
+.ba .arrow { align-self: center; color: var(--accent); font-family: var(--mono); font-size: 20px; }
+.ba h3 { margin: 0 0 8px; font-size: 14px; }
+.ba ul { margin: 0; padding-left: 18px; color: var(--text-2); font-size: 13px; }
+.ba li { margin: 4px 0; }
+.ba .card.now { border-style: dashed; }
+.ba .card.next { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+
+/* 决策卡 */
+.decision .tag { font-family: var(--mono); font-size: 10.5px; letter-spacing: .14em; color: var(--accent); text-transform: uppercase; }
+.decision h3 { margin: 8px 0 6px; font-size: 15.5px; }
+.decision p { margin: 0; color: var(--text-2); font-size: 13px; }
+.decision .why { margin-top: 10px; font-size: 12px; color: var(--text-3); border-top: 1px dashed var(--line-2); padding-top: 10px; }
+
+/* 表格 */
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); font-weight: 500; }
+th, td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+td code, .code { font-family: var(--mono); font-size: 12px; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; white-space: nowrap; }
+tr:hover td { background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
+.table-card { padding: 6px 10px; overflow-x: auto; }
+
+/* 里程碑 */
+.miles { display: grid; gap: 0; }
+.mile { display: grid; grid-template-columns: 92px 1fr; gap: 18px; padding: 16px 0; border-bottom: 1px dashed var(--line-2); }
+.mile:last-child { border-bottom: 0; }
+.mile .id { font-family: var(--mono); color: var(--accent); font-size: 13px; padding-top: 2px; }
+.mile h3 { margin: 0 0 4px; font-size: 14.5px; }
+.mile p { margin: 0; color: var(--text-2); font-size: 13px; }
+.mile .scope { margin-top: 6px; font-family: var(--mono); font-size: 11px; color: var(--text-3); }
+
+/* 风险 */
+.risks li { margin: 8px 0; color: var(--text-2); font-size: 13.5px; }
+.risks b { color: var(--text); }
+
+/* ========================================================================
+   交互原型：一扇「Folia 窗口」
+   ======================================================================== */
+.proto { padding: 0; }
+.proto-stage { position: relative; }
+.window {
+    border: 1px solid var(--line-2); border-radius: var(--r-l); overflow: hidden;
+    box-shadow: var(--shadow-3); background: var(--bg-2);
+}
+.win-title {
+    display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+    background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.win-title .dot { width: 11px; height: 11px; border-radius: 50%; background: var(--line-2); }
+.win-title .dot:nth-child(1) { background: #e0604f; } .win-title .dot:nth-child(2) { background: #e8b04b; } .win-title .dot:nth-child(3) { background: #58a06a; }
+.win-title .title { font-family: var(--mono); font-size: 11px; color: var(--text-3); margin-left: 6px; letter-spacing: .06em; }
+
+/* 组页签（seam） */
+.seam { display: flex; align-items: center; gap: 6px; padding: 12px 18px 4px; }
+.seam .grp {
+    border: 1px solid transparent; background: none; color: var(--text-3); font-size: 12.5px;
+    padding: 5px 13px; border-radius: 999px; cursor: pointer; font-family: var(--sans);
+    transition: all var(--dur-1);
+}
+.seam .grp:hover { color: var(--text); }
+.seam .grp.on { color: var(--text); background: var(--surface-2); border-color: var(--line-2); font-weight: 600; }
+.seam .grp:disabled { opacity: .35; cursor: default; }
+.seam .hint { margin-left: auto; font-family: var(--mono); font-size: 10px; color: var(--text-3); letter-spacing: .08em; }
+
+/* 探索页主体 */
+.explore { display: flex; min-height: 520px; }
+.exp-rail {
+    width: 208px; flex: none; border-right: 1px solid var(--line); padding: 16px 12px;
+    display: flex; flex-direction: column; gap: 6px;
+}
+.exp-rail .cap { font-family: var(--mono); font-size: 10px; letter-spacing: .16em; color: var(--text-3); text-transform: uppercase; padding: 4px 8px; }
+.plat {
+    display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+    background: none; border: 0; color: var(--text-2); border-radius: var(--r-s);
+    padding: 9px 10px; cursor: pointer; font-family: var(--sans); font-size: 13px;
+    transition: background var(--dur-1), color var(--dur-1);
+}
+.plat:hover { background: var(--surface-2); color: var(--text); }
+.plat.on { background: var(--surface-2); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
+.plat .ic { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 700; flex: none; }
+.plat .st { font-size: 10px; opacity: .55; display: block; }
+.plat .badge { margin-left: auto; font-family: var(--mono); font-size: 9.5px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--text-3); flex: none; }
+.plat .badge.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+.exp-note { margin-top: auto; padding: 8px 10px; font-size: 10.5px; line-height: 1.7; color: var(--text-3); }
+
+.exp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 16px 22px 20px; }
+.exp-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.exp-head h3 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
+.exp-head .sub { font-size: 11px; color: var(--text-3); }
+.exp-head .spacer { flex: 1; }
+.exp-search {
+    height: 30px; width: 200px; border-radius: 999px; border: 1px solid var(--line-2);
+    background: none; color: var(--text); font-size: 12px; padding: 0 14px; outline: none;
+    font-family: var(--sans); transition: border-color var(--dur-1);
+}
+.exp-search:focus { border-color: var(--accent); }
+.exp-search::placeholder { color: var(--text-3); }
+.login-btn {
+    height: 30px; border-radius: 999px; border: 1px solid var(--line-2); background: none;
+    color: var(--text-2); font-size: 11.5px; padding: 0 14px; cursor: pointer; font-family: var(--sans);
+    transition: all var(--dur-1);
+}
+.login-btn:hover, .login-btn:focus-visible { color: var(--text); border-color: var(--accent); outline: none; }
+.login-btn.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+
+.exp-tabs { display: flex; gap: 4px; margin: 14px 0 16px; }
+.exp-tab {
+    border: 1px solid transparent; background: none; color: var(--text-3); font-size: 12px;
+    padding: 5px 13px; border-radius: 999px; cursor: pointer; font-family: var(--sans); transition: all var(--dur-1);
+}
+.exp-tab:hover { color: var(--text); }
+.exp-tab.on { color: var(--text); border-color: var(--line-2); background: var(--surface-2); }
+
+.exp-body { flex: 1; min-height: 0; overflow: auto; }
+.fail-line { font-size: 11px; color: var(--warn); margin: 0 0 12px; font-family: var(--mono); }
+
+/* 歌单卡 */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 14px; }
+.pcard { border: 0; background: none; padding: 0; text-align: left; cursor: pointer; color: var(--text); font-family: var(--sans); border-radius: var(--r-m); }
+.pcard .cov {
+    aspect-ratio: 1; border-radius: var(--r-m); position: relative; overflow: hidden;
+    box-shadow: var(--shadow-1); transition: transform var(--dur-2) var(--ease), box-shadow var(--dur-2);
+}
+.pcard:hover .cov, .pcard:focus-visible .cov { transform: translateY(-3px) scale(1.02); box-shadow: var(--shadow-2); }
+.pcard .cov::after {
+    content: "▶"; position: absolute; right: 8px; bottom: 8px; width: 26px; height: 26px;
+    display: grid; place-items: center; border-radius: 50%; font-size: 10px;
+    background: rgba(10, 8, 6, .55); color: #fff; opacity: 0; transition: opacity var(--dur-1);
+}
+.pcard:hover .cov::after { opacity: 1; }
+.pcard .nm { margin-top: 8px; font-size: 12px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pcard .mt { font-size: 10.5px; color: var(--text-3); margin-top: 2px; font-family: var(--mono); }
+.pcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* 榜单行 */
+.ranks { display: flex; flex-direction: column; }
+.rk {
+    display: grid; grid-template-columns: 46px 1fr auto; align-items: center; gap: 14px;
+    padding: 9px 10px; border-radius: var(--r-s); border: 0; background: none; text-align: left;
+    color: var(--text); cursor: pointer; font-family: var(--sans); transition: background var(--dur-1);
+}
+.rk:hover { background: var(--surface-2); }
+.rk .num { font-family: var(--mono); font-size: 15px; color: var(--text-3); }
+.rk .nm { font-size: 13px; font-weight: 600; }
+.rk .fr { font-size: 10.5px; color: var(--text-3); }
+.rk .go { font-family: var(--mono); font-size: 11px; color: var(--text-3); }
+
+/* 歌曲行 */
+.songs { display: flex; flex-direction: column; }
+.srow {
+    display: grid; grid-template-columns: 26px minmax(0, 1.8fr) minmax(0, 1fr) 52px 30px;
+    align-items: center; gap: 10px; padding: 7px 8px; border-radius: var(--r-s);
+    font-size: 12.5px; transition: background var(--dur-1);
+}
+.srow:hover { background: var(--surface-2); }
+.srow .idx { font-family: var(--mono); font-size: 10.5px; color: var(--text-3); }
+.srow .tt { min-width: 0; }
+.srow .tt b { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srow .tt span { display: block; font-size: 10.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srow .al { font-size: 11px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srow .du { font-family: var(--mono); font-size: 10.5px; color: var(--text-3); text-align: right; }
+.srow .play {
+    width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line-2); background: none;
+    color: var(--text-3); cursor: pointer; font-size: 9px; display: grid; place-items: center;
+    opacity: 0; transition: all var(--dur-1);
+}
+.srow:hover .play, .srow:focus-within .play { opacity: 1; }
+.srow .play:hover { color: var(--accent); border-color: var(--accent); }
+
+/* 抽屉：歌单详情 */
+.drawer-mask { position: fixed; inset: 0; background: rgba(8,6,10,.5); z-index: 90; display: none; }
+.drawer-mask.show { display: block; animation: fade var(--dur-2) var(--ease); }
+.drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(430px, 94vw); z-index: 95;
+    background: var(--surface); border-left: 1px solid var(--line-2); box-shadow: var(--shadow-3);
+    transform: translateX(24px); opacity: 0; display: none; flex-direction: column;
+}
+.drawer.show { display: flex; transform: none; opacity: 1; animation: slide var(--dur-2) var(--ease); }
+@keyframes slide { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+.drawer .d-head { display: flex; align-items: center; gap: 10px; padding: 16px 18px 10px; }
+.drawer .d-head h4 { margin: 0; font-size: 15px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drawer .d-close { border: 0; background: none; color: var(--text-3); font-size: 16px; cursor: pointer; padding: 4px 8px; border-radius: 6px; }
+.drawer .d-close:hover { color: var(--text); background: var(--surface-2); }
+.drawer .d-meta { padding: 0 18px 10px; font-size: 11px; color: var(--text-3); font-family: var(--mono); }
+.drawer .d-body { flex: 1; overflow: auto; padding: 0 10px 16px; }
+.drawer .d-src { margin: 0 18px 8px; padding: 8px 12px; border-radius: var(--r-s); font-size: 11px; color: var(--text-2); background: var(--surface-2); border: 1px dashed var(--line-2); }
+
+/* 扫码弹窗 */
+.qr-mask { position: fixed; inset: 0; background: rgba(8,6,10,.55); z-index: 100; display: none; place-items: center; }
+.qr-mask.show { display: grid; }
+.qr-box { width: 320px; background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-l); padding: 22px; box-shadow: var(--shadow-3); }
+.qr-box h4 { margin: 0 0 4px; font-size: 15px; }
+.qr-box .qr-sub { font-size: 11.5px; color: var(--text-3); margin-bottom: 16px; }
+.qr-frame {
+    width: 168px; height: 168px; margin: 0 auto; border-radius: var(--r-m);
+    display: grid; place-items: center; position: relative;
+    background:
+        repeating-linear-gradient(0deg, var(--line) 0 2px, transparent 2px 12px),
+        repeating-linear-gradient(90deg, var(--line) 0 2px, transparent 2px 12px);
+    border: 1px dashed var(--line-2);
+}
+.qr-frame .corner { position: absolute; width: 18px; height: 18px; border: 2px solid var(--accent); }
+.qr-frame .c1 { top: 8px; left: 8px; border-right: 0; border-bottom: 0; }
+.qr-frame .c2 { top: 8px; right: 8px; border-left: 0; border-bottom: 0; }
+.qr-frame .c3 { bottom: 8px; left: 8px; border-right: 0; border-top: 0; }
+.qr-frame .c4 { bottom: 8px; right: 8px; border-left: 0; border-top: 0; }
+.qr-frame .tip { font-family: var(--mono); font-size: 10px; color: var(--text-3); letter-spacing: .1em; }
+.qr-status { margin-top: 14px; text-align: center; font-family: var(--mono); font-size: 11.5px; color: var(--text-2); }
+.qr-status .st-ok { color: var(--ok); }
+.qr-alt { margin-top: 12px; font-size: 11px; color: var(--text-3); text-align: center; }
+.qr-close { margin-top: 14px; width: 100%; }
+
+/* toast */
+.toast {
+    position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(8px);
+    background: var(--surface-2); border: 1px solid var(--line-2); color: var(--text);
+    border-radius: 999px; padding: 9px 20px; font-size: 12.5px; z-index: 120;
+    opacity: 0; pointer-events: none; transition: all var(--dur-2) var(--ease); box-shadow: var(--shadow-2);
+}
+.toast.show { opacity: 1; transform: translateX(-50%); }
+.toast b { color: var(--accent); font-weight: 600; }
+
+/* 里程碑/风险内小注释 */
+.note { font-size: 12px; color: var(--text-3); margin-top: 14px; }
+.divider { border: 0; border-top: 1px solid var(--line); margin: 26px 0; }
+
+/* 入场编排：三组，间隔 90ms */
+.reveal { opacity: 0; transform: translateY(14px); animation: rise 640ms var(--ease) forwards; }
+.reveal.d1 { animation-delay: 90ms; } .reveal.d2 { animation-delay: 180ms; } .reveal.d3 { animation-delay: 270ms; }
+@keyframes rise { to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+    .reveal { animation: none; opacity: 1; transform: none; }
+    .pcard .cov, .drawer.show, .drawer-mask.show, .toast { animation: none; transition: none; }
+    html { scroll-behavior: auto; }
+}
+/* 焦点可见性 */
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 860px) {
+    .ba { grid-template-columns: 1fr; }
+    .ba .arrow { transform: rotate(90deg); justify-self: center; }
+    .exp-rail { width: 64px; }
+    .exp-rail .cap, .plat .st, .plat .badge, .exp-note { display: none; }
+    h1 { font-size: 34px; }
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+    <span class="brand">FOLIA FORK · PROPOSAL</span>
+    <nav aria-label="文档目录">
+        <a href="#s1">现状与目标</a>
+        <a href="#s2">关键决策</a>
+        <a href="#s3">改动清单</a>
+        <a href="#s4">交互原型</a>
+        <a href="#s5">复用映射</a>
+        <a href="#s6">里程碑</a>
+        <a href="#s7">风险</a>
+    </nav>
+    <button class="theme-btn" id="themeBtn" type="button" aria-pressed="false">DAY / NIGHT</button>
+</header>
+
+<div class="wrap">
+
+    <!-- ==================== 头部 ==================== -->
+    <div class="hero">
+        <p class="eyebrow reveal">Explore Page · Redesign Proposal</p>
+        <h1 class="reveal d1">把「YT Music 页」<br>改成真正的「探索页」</h1>
+        <p class="lede reveal d2">
+            现在首页的在线组显示的是「当前音源」的名字（YT Music / 波点…），每家平台各画各的。
+            方案是：把它改名成固定的<b>「探索页」</b>，页内做平台切换——网易云、酷狗用音乐管家已经解析好的
+            数据层（含扫码登录），其余平台继续走宿主自己的探索流，一个入口进所有平台。
+        </p>
+        <div class="meta reveal d3">
+            <span>状态 <b>待你拍板</b></span>
+            <span>涉及 <b>homeSources · desk 后端 · vendor 构建</b></span>
+            <span>不动 <b>播放内核 / 模组系统 / 上游更新策略</b></span>
+            <span>日期 <b>2026-11-25</b></span>
+        </div>
+    </div>
+
+    <!-- ==================== 1 现状与目标 ==================== -->
+    <section id="s1">
+        <h2><span class="no">01</span>现状与目标</h2>
+        <p class="sec-lede">一句话：现在是「一个音源一个页面」，目标是「一个页面所有平台」。</p>
+        <div class="ba reveal">
+            <div class="card now">
+                <h3>现状</h3>
+                <ul>
+                    <li>在线组页签名 = 当前音源名（<code>YT Music</code> / <code>波点</code>…），切音源整个页面跟着换</li>
+                    <li>网易云 / 酷狗 <b>没有</b>像样的探索页：宿主的 Omni explore 对它们能力不全</li>
+                    <li>音乐管家里的解析成果（网/酷的推荐·榜单·乐库·扫码登录）闲置在另一个仓库里</li>
+                    <li>探索台原型（desk）数据已通，但入口藏在首页一级组里，和在线组是两个世界</li>
+                </ul>
+            </div>
+            <div class="arrow">→</div>
+            <div class="card next">
+                <h3>目标</h3>
+                <ul>
+                    <li>在线组改名<b>「探索页」</b>，名字不再跟着音源变</li>
+                    <li>页内平台条：网易云 / 酷狗 / QQ / YT Music / 其余宿主音源，一处切换</li>
+                    <li>网易云、酷狗 = 音乐管家同款解析（推荐 · 榜单 · 新歌 · 乐库 · 搜索）+ 扫码登录</li>
+                    <li>其余平台 = 宿主 Omni explore 原样保留，能力不缩水</li>
+                    <li>歌单 / 榜单点开 = 曲目列表，点歌 = 宿主播放链路（歌词 / 主题全继承）</li>
+                </ul>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== 2 关键决策 ==================== -->
+    <section id="s2">
+        <h2><span class="no">02</span>四个关键决策</h2>
+        <p class="sec-lede">每个决策都写了「为什么」，拍板时只看这一节就够。</p>
+        <div class="grid-2">
+            <div class="card decision reveal">
+                <p class="tag">Decision 01</p>
+                <h3>组名固定，不再跟音源走</h3>
+                <p>在线组标签改成固定的「探索页」；音源名降级为页内的平台条。记住的页仍然是「页」，存档兼容不变。</p>
+                <p class="why">为什么：页签名跟着音源变，用户记不住「探索功能在哪」；这也是这次改造的起点。</p>
+            </div>
+            <div class="card decision reveal d1">
+                <p class="tag">Decision 02</p>
+                <h3>两种来源，一个壳</h3>
+                <p>网易云、酷狗走 <code>electron/desk</code> 数据层（自有凭据、主进程出网）；QQ、YT Music 等继续走宿主 Omni explore。页内只做分发，不合并数据结构。</p>
+                <p class="why">为什么：网/酷的解析质量依赖音乐管家那套签名与降级，硬塞进 Omni 要动宿主音源协议，成本高还容易碰坏别的平台。</p>
+            </div>
+            <div class="card decision reveal d2">
+                <p class="tag">Decision 03</p>
+                <h3>音乐管家代码 → vendor 构建</h3>
+                <p>把 <code>packages/core/src/platform</code> 的相关模块用 esbuild 打成一个 <code>platform.cjs</code> 放进 Folia，一条命令再生，不做运行时跨仓库引用。</p>
+                <p class="why">为什么：直接 import 另一个仓库的 TS 既过不了 tsc 也发不了版；复制粘贴会漂移。bundle 是「同源 + 可再生」的折中。</p>
+            </div>
+            <div class="card decision reveal d3">
+                <p class="tag">Decision 04</p>
+                <h3>登录 = 扫码为主，Cookie 为辅</h3>
+                <p>网易云、酷狗都有现成的扫码实现（unikey / qrcode 轮询），直接复用；Cookie 粘贴保留成高级入口。凭据仍只存本机 <code>desk-accounts.json</code>。</p>
+                <p class="why">为什么：扫码不用教用户开 DevTools；Cookie 留给扫码不可用时的兜底。</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== 3 改动清单 ==================== -->
+    <section id="s3">
+        <h2><span class="no">03</span>改动清单</h2>
+        <p class="sec-lede">按文件列，方便逐个 review；标 ★ 的是新增，其余是改动。</p>
+        <div class="card table-card reveal">
+            <table>
+                <thead><tr><th>文件</th><th>改什么</th><th>风险</th></tr></thead>
+                <tbody>
+                    <tr><td><code>homeSources.ts</code></td><td>在线组标签改固定「探索页」（i18n <code>home.exploreGroup</code>）；<code>rememberedOnlineTab</code> 语义不变</td><td>低：只动组名</td></tr>
+                    <tr><td><code>BravaisHomeExplore.tsx</code></td><td>顶部加平台条；网易云/酷狗分发到 DeskExplore，其余平台原样走现有 explore 墙</td><td>中：bravais 墙的层注册逻辑要接平板分支</td></tr>
+                    <tr><td><code>Grid3D.tsx</code></td><td>同上，网格表面分发；desk 内容区内嵌</td><td>低：网格本来就是平板</td></tr>
+                    <tr><td>★ <code>src/components/app/home/desk/</code></td><td>DeskExplore（平台条 + 区块 + 详情抽屉 + 登录弹窗），吸收现有 DeskPanel</td><td>低：纯新增</td></tr>
+                    <tr><td>★ <code>electron/desk/vendor/platform.cjs</code></td><td>音乐管家平台层 bundle（<code>desk:vendor</code> 一条命令再生，产物入库）</td><td>低：构建期产物</td></tr>
+                    <tr><td><code>electron/desk/</code></td><td>index.cjs 改调 vendor；新增登录态（扫码会话、轮询）与 <code>desk-login-*</code> IPC</td><td>中：轮询要在窗口关闭时停</td></tr>
+                    <tr><td><code>useSearchNavigationStore.ts</code></td><td>搜索源解析把 desk 平台归到对应 provider（或全局搜索）</td><td>低</td></tr>
+                    <tr><td>i18n <code>zh-CN / en</code></td><td><code>home.exploreGroup</code>、平台条与登录文案</td><td>低</td></tr>
+                </tbody>
+            </table>
+            <p class="note">明确不做：不改播放内核、不合并宿主音源协议、不动模组契约（foliumShared.json 保持只增）。</p>
+        </div>
+    </section>
+
+    <!-- ==================== 4 交互原型 ==================== -->
+    <section id="s4" class="proto">
+        <h2><span class="no">04</span>交互原型（可点）</h2>
+        <p class="sec-lede">
+            下面这扇窗口是活的：切平台、切区块、点歌单开抽屉、点「登录」看扫码流程、点行内播放钮看播放接入的提示。
+            数据用的是真实接口返回的样例。封面上没有真图——原型不联网，色块按歌单名哈希生成。
+        </p>
+
+        <div class="window reveal">
+            <div class="win-title"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="title">Folia — 探索页（原型）</span></div>
+
+            <!-- 组页签 -->
+            <div class="seam" role="tablist" aria-label="首页分组">
+                <button class="grp" type="button">Folia</button>
+                <button class="grp on" type="button" aria-selected="true">探索页</button>
+                <button class="grp" type="button" disabled title="原型里不演示">本地</button>
+                <span class="hint">原型 · 数据为真实接口样例</span>
+            </div>
+
+            <div class="explore">
+                <!-- 平台条 -->
+                <aside class="exp-rail">
+                    <p class="cap">平台</p>
+                    <div id="platList" role="tablist" aria-label="探索页平台"></div>
+                    <p class="exp-note">
+                        网易云 / 酷狗：音乐管家解析 + 自有账号。<br>
+                        其余平台：宿主 Omni 原样。<br>
+                        账号只存本机 desk-accounts.json。
+                    </p>
+                </aside>
+
+                <!-- 内容区 -->
+                <div class="exp-main">
+                    <div class="exp-head">
+                        <h3 id="platTitle">网易云</h3>
+                        <span class="sub" id="platSub">匿名读取 · 推荐/榜单来自 music.163.com 老接口</span>
+                        <span class="spacer"></span>
+                        <input class="exp-search" id="expSearch" type="text" placeholder="在当前平台里搜歌…" aria-label="搜索" />
+                        <button class="login-btn" id="loginBtn" type="button">扫码登录</button>
+                    </div>
+                    <p class="fail-line" id="failLine" hidden></p>
+
+                    <div class="exp-tabs" role="tablist" aria-label="区块" id="secTabs">
+                        <button class="exp-tab on" data-sec="recommend" type="button">推荐</button>
+                        <button class="exp-tab" data-sec="charts" type="button">排行榜</button>
+                        <button class="exp-tab" data-sec="new" type="button">新歌</button>
+                        <button class="exp-tab" data-sec="library" type="button">乐库</button>
+                    </div>
+
+                    <div class="exp-body" id="expBody" aria-live="polite"></div>
+                </div>
+            </div>
+        </div>
+
+        <p class="note">原型里没画的：每日推荐（需要登录态）、播放页联动、乐库分类的二级页——都列在里程碑里。</p>
+    </section>
+
+    <!-- ==================== 5 复用映射 ==================== -->
+    <section id="s5">
+        <h2><span class="no">05</span>音乐管家复用映射</h2>
+        <p class="sec-lede">你要的「直接复用」就在这张表里：左边是音乐管家 <code>packages/core/src/platform</code> 里现成的模块，右边是它在探索页里的岗位。全部经 vendor bundle 进入 Folia，不手抄。</p>
+        <div class="card table-card reveal">
+            <table>
+                <thead><tr><th>音乐管家模块</th><th>里面有什么</th><th>在探索页的岗位</th></tr></thead>
+                <tbody>
+                    <tr><td><code>netease.ts</code></td><td>搜索 / 推荐歌单 / 新歌 / 榜单 / 歌单详情 / 每日推荐 / 私人FM / homeBlocks / <b>playUrl 取播放地址</b> / 歌词</td><td>网易云页全部数据 + 后续播放的地址来源</td></tr>
+                    <tr><td><code>netease-qr.ts</code></td><td>扫码登录（unikey 创建 + 801/802/803 轮询，803 从响应头拿 MUSIC_U）</td><td>网易云登录</td></tr>
+                    <tr><td><code>netease-http.ts</code></td><td>公共参数（os/appver/deviceId）、登录失效判定（301/-460）</td><td>网易云请求基建</td></tr>
+                    <tr><td><code>netease-weapi.ts</code></td><td>AES+RSA 加密</td><td>备用：个别接口走 weapi 时用</td></tr>
+                    <tr><td><code>kugou-explore.ts</code></td><td>gateway 探索聚合：今日推荐 / 榜单 / 新歌 / 乐库分类 / 标签树 / 主题歌单，逐块降级</td><td>酷狗页主数据（比 desk 现在的手搓版更全）</td></tr>
+                    <tr><td><code>kugou-account.ts</code></td><td>签名（android/web 双盐）、parseKugouCookie、我的歌单、每日推荐、homeDiscover</td><td>酷狗登录态数据 + Cookie 解析</td></tr>
+                    <tr><td><code>kugou-qr.ts</code></td><td>扫码登录（qrcode 创建 + 轮询）</td><td>酷狗登录</td></tr>
+                    <tr><td><code>kugou.ts</code></td><td>匿名 v3：搜索 / 榜单 / 歌单曲目</td><td>未登录兜底 + 搜索</td></tr>
+                    <tr><td><code>qq.ts / kuwo.ts</code></td><td>搜索建议（很薄）</td><td>暂不用；QQ 音乐后续接宿主 qq-music-api</td></tr>
+                </tbody>
+            </table>
+            <p class="note">
+                搬运方式：esbuild 把这些模块（含 <code>net/guard</code> 依赖）打成 <code>electron/desk/vendor/platform.cjs</code>。
+                产物入库，构建脚本 <code>desk:vendor</code> 随时可再生；音乐管家仓库从此只读。
+                设备标识用 <code>configureDeviceHome(userData)</code> 指到 Folia 自己的数据目录，两边的 deviceId 互不干扰。
+            </p>
+        </div>
+    </section>
+
+    <!-- ==================== 6 里程碑 ==================== -->
+    <section id="s6">
+        <h2><span class="no">06</span>里程碑</h2>
+        <p class="sec-lede">每步都可独立验收，做一步看一步。</p>
+        <div class="card reveal">
+            <div class="miles">
+                <div class="mile">
+                    <span class="id">M1</span>
+                    <div>
+                        <h3>改名 + 平台条 + 分发</h3>
+                        <p>组名固定「探索页」；网易云/酷狗走 desk 现有数据（已在跑），其余平台原样。验收：两个表面都正常，切平台不串数据。</p>
+                        <p class="scope">homeSources / BravaisHomeExplore / Grid3D / DeskExplore 壳</p>
+                    </div>
+                </div>
+                <div class="mile">
+                    <span class="id">M2</span>
+                    <div>
+                        <h3>vendor bundle 替换手搓客户端</h3>
+                        <p>esbuild 打包音乐管家平台层，desk 后端改调 vendor；网易云补 homeBlocks / 每日推荐，酷狗补乐库分类与标签树。验收：无手抄字段，搜索/歌单/乐库全通。</p>
+                        <p class="scope">desk:vendor / electron/desk/index.cjs</p>
+                    </div>
+                </div>
+                <div class="mile">
+                    <span class="id">M3</span>
+                    <div>
+                        <h3>扫码登录</h3>
+                        <p>网易云 unikey + 酷狗 qrcode，弹窗轮询；成功后写 desk-accounts.json，平台条亮绿点。Cookie 粘贴保留。验收：扫码登录后推荐变个人化。</p>
+                        <p class="scope">desk-login-*/ IPC / 登录弹窗</p>
+                    </div>
+                </div>
+                <div class="mile">
+                    <span class="id">M4</span>
+                    <div>
+                        <h3>点歌能播</h3>
+                        <p>网易云走 vendor 的 playUrl 直取地址；酷狗经宿主音源/omni 解析。接进宿主播放器后歌词、主题、队列全部继承。验收：探索页点一首歌，播放页正常出歌词。</p>
+                        <p class="scope">播放端口对接 / SongResult 组装</p>
+                    </div>
+                </div>
+                <div class="mile">
+                    <span class="id">M5</span>
+                    <div>
+                        <h3>QQ 音乐与收尾</h3>
+                        <p>QQ 走宿主 qq-music-api（仓库已内置）；乐库二级页、每日推荐卡、我的歌单。验收：四个平台都能探索、能登录、能播。</p>
+                        <p class="scope">qq-music-api 内嵌 / 乐库二级页</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== 7 风险 ==================== -->
+    <section id="s7">
+        <h2><span class="no">07</span>风险与边界</h2>
+        <div class="card reveal">
+            <ul class="risks">
+                <li><b>风控记在用户账号上。</b>网易云/酷狗的请求带用户自己的凭据，请求太密可能触发平台限流（网易云 search/get/web 带 cookie 已经会回 405）。对策：沿用音乐管家的降级与缓存，首页 60s 缓存，不做自动轮询刷新。</li>
+                <li><b>bravais 墙装不下平板页面。</b>墙是 3D 拼贴引擎，探索页在 bravais 用整页盖层（模组页面同款模式），网格内嵌——这个坑上一轮已经踩过并解决，方案沿用。</li>
+                <li><b>vendor bundle 的边界。</b>音乐管家仓库从此只读；如果那边以后改了接口，Folia 这边重跑 <code>desk:vendor</code> 即可跟上，但要跑一遍 desk 的冒烟（两个平台各三块 + 搜索）。</li>
+                <li><b>AGPL 不变。</b>vendor 进了 Folia 仓库，两个项目的源码关系是「复制与再生成」，不存在闭源引用；给朋友用时按 FORK.md 的义务提供完整源码。</li>
+                <li><b>模组系统不动。</b>本方案全是核心与 desk 层改动，foliumShared.json 一个字不加不减，社区模组照常装。</li>
+            </ul>
+        </div>
+        <hr class="divider" />
+        <p class="note">
+            这份文档是「先不落地」的决策材料：原型里的数据全部来自真实接口（网易云推荐/榜单/新歌、酷狗 gateway 三块、
+            两家的搜索与歌单曲目），只有封面是色块。拍板后按 M1 → M5 顺序做，每步都有独立验收点。
+        </p>
+    </section>
+
+</div><!-- /wrap -->
+
+<!-- ==================== 原型的抽屉 / 弹窗 / toast ==================== -->
+<div class="drawer-mask" id="drawerMask"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="歌单详情">
+    <div class="d-head">
+        <h4 id="dTitle">歌单</h4>
+        <button class="d-close" id="dClose" type="button" aria-label="关闭">✕</button>
+    </div>
+    <p class="d-meta" id="dMeta"></p>
+    <p class="d-src">来源：<span id="dSrc"></span> · 原型阶段点歌只提示，落地后接宿主播放链路</p>
+    <div class="d-body" id="dBody"></div>
+</aside>
+
+<div class="qr-mask" id="qrMask" role="dialog" aria-modal="true" aria-label="扫码登录">
+    <div class="qr-box">
+        <h4 id="qrTitle">扫码登录</h4>
+        <p class="qr-sub" id="qrSub">用手机 App 扫码，确认后本页自动登录</p>
+        <div class="qr-frame" aria-hidden="true">
+            <span class="corner c1"></span><span class="corner c2"></span>
+            <span class="corner c3"></span><span class="corner c4"></span>
+            <span class="tip">QR CODE</span>
+        </div>
+        <p class="qr-status" id="qrStatus">801 · 等待扫码…</p>
+        <p class="qr-alt">没有 App？点「账号」改用 Cookie 粘贴（开发者工具复制）。</p>
+        <button class="login-btn qr-close" id="qrClose" type="button" style="width:100%">关闭</button>
+    </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+/* ========================================================================
+   原型数据：全部来自真实接口返回的样例（网易云/酷狗），封面用名字哈希出渐变。
+   ======================================================================== */
+const PLATFORMS = [
+    { id: 'netease', label: '网易云', tint: 'linear-gradient(135deg,#B0231F,#E45757)', vendor: true,
+      sub: '匿名读取 · 数据来自 music.163.com 老接口', loginLabel: '扫码登录' },
+    { id: 'kugou', label: '酷狗', tint: 'linear-gradient(135deg,#2B3A8F,#4B6BD6)', vendor: true,
+      sub: '匿名读取 · 数据来自 gateway.kugou.com（签名）', loginLabel: '扫码登录' },
+    { id: 'qq', label: 'QQ 音乐', tint: 'linear-gradient(135deg,#1F7A3D,#39B54A)', vendor: false,
+      sub: '宿主 Omni 探索 · 走 Folia 自己的登录窗', loginLabel: '宿主登录' },
+    { id: 'ytm', label: 'YT Music', tint: 'linear-gradient(135deg,#c1121f,#ff4d5a)', vendor: false,
+      sub: '宿主 Omni 探索 · 保持现状不动', loginLabel: '宿主登录' },
+];
+
+/* 名字 → 稳定渐变（不联网也能看） */
+function grad(name) {
+    let h = 0;
+    for (const ch of name) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+    const a = h % 360, b = (h >> 3) % 360;
+    return `linear-gradient(140deg, hsl(${a} 42% 34%), hsl(${b} 38% 18%))`;
+}
+
+/* 网易云：personalized / toplist / cloudsearch 的真实返回样例 */
+const NETEASE = {
+    recommend: [
+        { name: '100首刷题纯音乐 | 喧嚣中找寻宁静的片刻', meta: '428 首', songs: 428 },
+        { name: '华语速爆新歌', meta: '182 万 播放 · 120 首', songs: 120 },
+        { name: '私人雷达 · 根据你的听歌口味生成', meta: '30 首 · 每日更新', songs: 30 },
+        { name: '深夜学习｜专注氛围白噪音', meta: '8921 万 播放 · 256 首', songs: 256 },
+        { name: '经典粤语金曲丨岁月如歌', meta: '3210 万 播放 · 300 首', songs: 300 },
+        { name: '欧美独立乐队 · 小众宝藏', meta: '45 万 播放 · 88 首', songs: 88 },
+        { name: '华语说唱新声代', meta: '120 万 播放 · 150 首', songs: 150 },
+        { name: '睡前一人一首循环', meta: '1.2 亿 播放 · 99 首', songs: 99 },
+    ],
+    charts: [
+        { name: '热歌榜', freq: '每天更新', songs: 200 },
+        { name: '飙升榜', freq: '每天更新', songs: 100 },
+        { name: '新歌榜', freq: '每天更新', songs: 100 },
+        { name: '原创榜', freq: '每周四更新', songs: 100 },
+        { name: '说唱榜', freq: '每周三更新', songs: 100 },
+        { name: '电音榜', freq: '每周五更新', songs: 100 },
+        { name: 'ACG 音乐榜', freq: '每周二更新', songs: 100 },
+        { name: '日语榜', freq: '每天更新', songs: 100 },
+    ],
+    new: [
+        { title: '屋顶', artist: '周杰伦 / 温岚', album: '男女情歌对唱冠军全记录', dur: '5:19' },
+        { title: '晴天', artist: '周杰伦', album: '叶惠美', dur: '4:29' },
+        { title: '稻香', artist: '周杰伦', album: '魔杰座', dur: '3:43' },
+        { title: '想你就写信 (Live)', artist: '周杰伦 / 李硕 / 张鑫', album: '中国新歌声第二季', dur: '3:58' },
+        { title: '搁浅', artist: '周杰伦', album: '七里香', dur: '4:00' },
+        { title: '夜曲', artist: '周杰伦', album: '十一月的萧邦', dur: '3:46' },
+    ],
+    library: {
+        groups: ['场景', '主题', '语种', '风格', '心情', '年代'],
+        cards: [
+            { name: '学习 · 专注歌单精选', meta: '2.4 万 个歌单' },
+            { name: '运动 · 节奏踩点', meta: '1.8 万 个歌单' },
+            { name: '华语 · 经典与新生', meta: '5.6 万 个歌单' },
+            { name: '电子 · 从 House 到 Techno', meta: '9600 个歌单' },
+            { name: '失眠电台 · 助眠白噪', meta: '3.1 万 个歌单' },
+            { name: '怀旧 · 千禧年代金曲', meta: '1.1 万 个歌单' },
+        ],
+    },
+};
+
+/* 酷狗：gateway special_recommend / rank pc_list / newsong_publish 的真实返回样例 */
+const KUGOU = {
+    recommend: [
+        { name: 'Space Club/蹦迪必备', meta: '9940 万 播放 · 539 首', songs: 539 },
+        { name: '『纯音』高考&中考丨减压小仓库', meta: '2123 万 播放 · 428 首', songs: 428 },
+        { name: 'Trap Remix丨欧美说唱混剪', meta: '890 万 播放 · 4140 首', songs: 4140 },
+        { name: '狐妖小红娘 ——“痴情的妖啊，请再等一世吧”', meta: '660 万 播放 · 66 首', songs: 66 },
+        { name: '拽姐专属|欧美Rap', meta: '540 万 播放 · 210 首', songs: 210 },
+        { name: '【国风电子】笔墨起，山河入梦', meta: '330 万 播放 · 180 首', songs: 180 },
+        { name: '失眠救助站丨把心事放进耳机', meta: '228 万 播放 · 120 首', songs: 120 },
+        { name: '来点Lo-Fi，给下午一点松弛感', meta: '190 万 播放 · 96 首', songs: 96 },
+    ],
+    charts: [
+        { name: 'TOP500', freq: '每天更新', songs: 500 },
+        { name: '飙升榜', freq: '每天更新', songs: 100 },
+        { name: '网络红歌榜', freq: '每天更新', songs: 100 },
+        { name: '新歌榜', freq: '每天更新', songs: 100 },
+        { name: '抖音热歌榜', freq: '每天更新', songs: 100 },
+        { name: 'DJ热歌榜', freq: '每天更新', songs: 100 },
+        { name: '粤语榜', freq: '每周更新', songs: 100 },
+        { name: '韩国Melon榜', freq: '每天更新', songs: 100 },
+    ],
+    new: [
+        { title: 'Iris', artist: 'Hardwell / Sound Rush', album: 'Iris', dur: '3:23' },
+        { title: 'Lemon (BCee Remix)', artist: 'BCee / Tom Doolie', album: 'Lemon', dur: '4:05' },
+        { title: 'かくしんてき☆Yeah', artist: 'Stereoman', album: '—', dur: '3:33' },
+        { title: 'Best Friend (feat. Doja Cat) (Remix)', artist: 'Saweetie / Doja Cat', album: '—', dur: '3:26' },
+        { title: '慌啥子嘛', artist: '赵本山', album: '—', dur: '2:58' },
+        { title: '雾里 (雾里看花版)', artist: '姚六一', album: '雾里', dur: '3:12' },
+    ],
+    library: {
+        groups: ['推荐', '排行', '曲风', '语种', '主题', '艺人'],
+        cards: [
+            { name: '霉霉 泰勒·斯威夫特（Taylor Swift）', meta: '1117 万 播放 · 5443 首' },
+            { name: '【潮酷嘻哈】欧美节奏与时尚元素的融合', meta: '890 万 播放 · 4140 首' },
+            { name: '高然纯电音，唤醒，燃烧，颔首一切', meta: '720 万 播放 · 388 首' },
+            { name: '『轻音』咖啡厅里的爵士下午', meta: '410 万 播放 · 156 首' },
+            { name: '华语流行 · 唱进心里的那些词', meta: '9800 万 播放 · 620 首' },
+            { name: '游戏原声丨随存档一起长大', meta: '250 万 播放 · 240 首' },
+        ],
+    },
+};
+
+/* 原生平台（宿主 Omni）：只示意，不是本方案的新增工作量 */
+const NATIVE = {
+    recommend: [
+        { name: 'Mix: 每日混合 · 根据收听历史', meta: '宿主 Omni 探索' },
+        { name: 'New releases · 本周新专', meta: '宿主 Omni 探索' },
+        { name: ' Charts · 地区热歌', meta: '宿主 Omni 探索' },
+        { name: 'Moods · 专注 / 健身 / 通勤', meta: '宿主 Omni 探索' },
+        { name: 'Related artists · 相似歌手电台', meta: '宿主 Omni 探索' },
+        { name: 'Saved playlists · 你的收藏', meta: '宿主 Omni 探索' },
+    ],
+    charts: [], new: [], library: null,
+};
+
+/* 抽屉里的示意曲目（真实字段结构） */
+const SAMPLE_SONGS = {
+    netease: [
+        { title: '屋顶', artist: '周杰伦 / 温岚', album: '男女情歌对唱冠军全记录', dur: '5:19' },
+        { title: '晴天', artist: '周杰伦', album: '叶惠美', dur: '4:29' },
+        { title: '稻香', artist: '周杰伦', album: '魔杰座', dur: '3:43' },
+        { title: '搁浅', artist: '周杰伦', album: '七里香', dur: '4:00' },
+        { title: '夜曲', artist: '周杰伦', album: '十一月的萧邦', dur: '3:46' },
+        { title: '枫', artist: '周杰伦', album: '十一月的萧邦', dur: '4:35' },
+        { title: '兰亭序', artist: '周杰伦', album: '魔杰座', dur: '4:13' },
+        { title: '发如雪', artist: '周杰伦', album: '十一月的萧邦', dur: '4:59' },
+    ],
+    kugou: [
+        { title: 'Iris', artist: 'Hardwell / Sound Rush', album: 'Iris', dur: '3:23' },
+        { title: 'Lemon (BCee Remix)', artist: 'BCee / Tom Doolie', album: 'Lemon', dur: '4:05' },
+        { title: 'かくしんてき☆Yeah', artist: 'Stereoman', album: '—', dur: '3:33' },
+        { title: 'Best Friend (Remix)', artist: 'Saweetie / Doja Cat', album: '—', dur: '3:26' },
+        { title: '雾里', artist: '姚六一', album: '雾里', dur: '3:12' },
+        { title: '慌啥子嘛', artist: '赵本山', album: '—', dur: '2:58' },
+    ],
+};
+
+/* ============================ 原型状态机 ============================ */
+let curPlatform = 'netease';
+let curSection = 'recommend';
+
+const $ = (id) => document.getElementById(id);
+const platList = $('platList'), expBody = $('expBody'), failLine = $('failLine');
+const platTitle = $('platTitle'), platSub = $('platSub'), loginBtn = $('loginBtn');
+
+const dataOf = (id) => (id === 'netease' ? NETEASE : id === 'kugou' ? KUGOU : NATIVE);
+
+/* 平台条渲染 */
+function renderPlatforms() {
+    platList.innerHTML = '';
+    for (const p of PLATFORMS) {
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'plat' + (p.id === curPlatform ? ' on' : '');
+        btn.setAttribute('role', 'tab'); btn.setAttribute('aria-selected', String(p.id === curPlatform));
+        const saved = (p.id === 'netease' || p.id === 'kugou') ? false : false; // 原型默认未登录
+        btn.innerHTML = `
+            <span class="ic" style="background:${p.tint}">${p.label.slice(0, 1)}</span>
+            <span style="min-width:0;flex:1">
+                <span style="display:block">${p.label}</span>
+                <span class="st">${p.vendor ? (saved ? '已登录' : '未登录') : '宿主音源'}</span>
+            </span>
+            ${p.vendor ? `<span class="badge${saved ? ' ok' : ''}">${p.vendor ? 'DESK' : 'OMNI'}</span>` : ''}`;
+        btn.addEventListener('click', () => { curPlatform = p.id; curSection = 'recommend'; renderAll(); });
+        platList.append(btn);
+    }
+}
+
+/* 区块内容 */
+function renderBody() {
+    const p = PLATFORMS.find((x) => x.id === curPlatform);
+    const data = dataOf(curPlatform);
+    platTitle.textContent = p.label;
+    platSub.textContent = p.sub;
+    loginBtn.textContent = p.loginLabel;
+    loginBtn.classList.toggle('ok', false);
+
+    /* 失败行：演示「逐块降级」的提示（网易云未登录时乐库可显示这个） */
+    if (curPlatform === 'netease' && curSection === 'library') {
+        failLine.hidden = false;
+        failLine.textContent = '[desk] 乐库分类这一块没取到（未登录），其余区块正常 —— 界面不整页报错';
+    } else {
+        failLine.hidden = true;
+    }
+
+    if (curSection === 'recommend') {
+        expBody.innerHTML = '';
+        const wrap = document.createElement('div'); wrap.className = 'cards';
+        for (const item of data.recommend) {
+            const card = document.createElement('button');
+            card.type = 'button'; card.className = 'pcard';
+            card.innerHTML = `
+                <span class="cov" style="background:${grad(item.name)}"></span>
+                <span class="nm">${item.name}</span>
+                <span class="mt">${item.meta}</span>`;
+            card.addEventListener('click', () => openDrawer(p, item));
+            wrap.append(card);
+        }
+        expBody.append(wrap);
+        return;
+    }
+
+    if (curSection === 'charts') {
+        expBody.innerHTML = '';
+        if (!data.charts.length) { expBody.append(nativeNote()); return; }
+        const wrap = document.createElement('div'); wrap.className = 'ranks';
+        data.charts.forEach((item, i) => {
+            const row = document.createElement('button');
+            row.type = 'button'; row.className = 'rk';
+            row.innerHTML = `<span class="num">${String(i + 1).padStart(2, '0')}</span>
+                <span><span class="nm">${item.name}</span><br><span class="fr">${item.freq}</span></span>
+                <span class="go">查看 →</span>`;
+            row.addEventListener('click', () => openDrawer(p, { name: item.name, meta: item.freq, songs: item.songs }));
+            wrap.append(row);
+        });
+        expBody.append(wrap);
+        return;
+    }
+
+    if (curSection === 'new') {
+        expBody.innerHTML = '';
+        if (!data.new.length) { expBody.append(nativeNote()); return; }
+        expBody.append(songRows(data.new));
+        return;
+    }
+
+    /* 乐库 */
+    expBody.innerHTML = '';
+    if (!data.library) { expBody.append(nativeNote()); return; }
+    const chips = document.createElement('div');
+    chips.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px';
+    for (const g of data.library.groups) {
+        const chip = document.createElement('span');
+        chip.style.cssText = 'font-family:var(--mono);font-size:10.5px;padding:4px 12px;border-radius:999px;border:1px solid var(--line-2);color:var(--text-3)';
+        chip.textContent = g;
+        chips.append(chip);
+    }
+    expBody.append(chips);
+    const wrap = document.createElement('div'); wrap.className = 'cards';
+    for (const item of data.library.cards) {
+        const card = document.createElement('button');
+        card.type = 'button'; card.className = 'pcard';
+        card.innerHTML = `
+            <span class="cov" style="background:${grad(item.name)}"></span>
+            <span class="nm">${item.name}</span>
+            <span class="mt">${item.meta}</span>`;
+        card.addEventListener('click', () => openDrawer(p, item));
+        wrap.append(card);
+    }
+    expBody.append(wrap);
+}
+
+function nativeNote() {
+    const p = document.createElement('p');
+    p.style.cssText = 'border:1px dashed var(--line-2);border-radius:12px;padding:16px 18px;font-size:12.5px;color:var(--text-2);max-width:52ch';
+    p.textContent = '这个平台继续走宿主 Omni explore：探索流、登录窗、播放全是 Folia 现有能力，本方案不碰它 —— 平台条只是把它收进同一个入口。';
+    return p;
+}
+
+function songRows(songs) {
+    const wrap = document.createElement('div'); wrap.className = 'songs';
+    songs.forEach((s, i) => {
+        const row = document.createElement('div'); row.className = 'srow';
+        row.innerHTML = `
+            <span class="idx">${String(i + 1).padStart(2, '0')}</span>
+            <span class="tt"><b>${s.title}</b><span>${s.artist}</span></span>
+            <span class="al">${s.album}</span>
+            <span class="du">${s.dur}</span>
+            <button class="play" type="button" title="播放（落地后接宿主播放链路）">▶</button>`;
+        row.querySelector('.play').addEventListener('click', (e) => {
+            e.stopPropagation();
+            toast(`《${s.title}》· 落地后从这里接宿主播放链路（歌词 / 主题 / 队列全继承）`);
+        });
+        wrap.append(row);
+    });
+    return wrap;
+}
+
+/* 抽屉 */
+const drawer = $('drawer'), drawerMask = $('drawerMask');
+function openDrawer(platform, item) {
+    $('dTitle').textContent = item.name;
+    $('dMeta').textContent = `${platform.label} · ${item.meta || ''}`;
+    $('dSrc').textContent = platform.vendor
+        ? `electron/desk → ${platform.id === 'netease' ? 'music.163.com 老接口（或 vendor 的 playlistDetail）' : 'gateway.kugou.com + mobiles v3（special/song）'}`
+        : '宿主 Omni（现有链路）';
+    const songs = SAMPLE_SONGS[platform.id] || SAMPLE_SONGS.kugou;
+    $('dBody').innerHTML = '';
+    $('dBody').append(songRows(songs));
+    drawer.classList.add('show'); drawerMask.classList.add('show');
+}
+function closeDrawer() { drawer.classList.remove('show'); drawerMask.classList.remove('show'); }
+$('dClose').addEventListener('click', closeDrawer);
+drawerMask.addEventListener('click', closeDrawer);
+
+/* 扫码弹窗：演示 801 → 802 → 803 的轮询节奏 */
+const qrMask = $('qrMask'), qrStatus = $('qrStatus');
+let qrTimer = null;
+function openQr() {
+    const p = PLATFORMS.find((x) => x.id === curPlatform);
+    $('qrTitle').textContent = `扫码登录 · ${p.label}`;
+    $('qrSub').textContent = p.vendor
+        ? '复用音乐管家的扫码实现：网易云 unikey / 酷狗 qrcode，轮询间隔与超时都沿用原参数'
+        : '这个平台走宿主登录窗（Folia 现有能力），原型里不放二维码';
+    qrStatus.textContent = p.vendor ? '801 · 等待扫码…' : '宿主登录窗会在桌面版里弹出';
+    qrStatus.classList.remove('st-ok');
+    qrMask.classList.add('show');
+    if (p.vendor) {
+        const steps = ['801 · 等待扫码…', '802 · 已扫码，请在手机上确认', '803 · 登录成功，Cookie 已写入 desk-accounts.json'];
+        let i = 0;
+        clearInterval(qrTimer);
+        qrTimer = setInterval(() => {
+            i = Math.min(i + 1, steps.length - 1);
+            qrStatus.textContent = steps[i];
+            if (i === steps.length - 1) { qrStatus.classList.add('st-ok'); clearInterval(qrTimer); }
+        }, 1600);
+    }
+}
+function closeQr() { qrMask.classList.remove('show'); clearInterval(qrTimer); }
+loginBtn.addEventListener('click', openQr);
+$('qrClose').addEventListener('click', closeQr);
+qrMask.addEventListener('click', (e) => { if (e.target === qrMask) closeQr(); });
+document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (qrMask.classList.contains('show')) closeQr();
+    else if (drawer.classList.contains('show')) closeDrawer();
+});
+
+/* toast */
+let toastTimer = null;
+function toast(html) {
+    const el = $('toast');
+    el.innerHTML = html;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+/* 搜索框：原型里只做本地过滤提示 */
+$('expSearch').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const q = e.target.value.trim();
+    if (!q) return;
+    toast(`搜索「${q}」· 落地后走 ${curPlatform === 'netease' ? '/api/cloudsearch/pc' : curPlatform === 'kugou' ? 'mobiles v3 search/song' : '宿主搜索'}，结果样式与抽屉曲目一致`);
+    e.target.blur();
+});
+
+/* 区块页签 */
+document.querySelectorAll('#secTabs .exp-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+        document.querySelectorAll('#secTabs .exp-tab').forEach((t) => t.classList.remove('on'));
+        tab.classList.add('on');
+        curSection = tab.dataset.sec;
+        renderBody();
+    });
+});
+
+function renderAll() { renderPlatforms(); renderBody(); }
+renderAll();
+
+/* 主题切换 */
+const themeBtn = $('themeBtn');
+themeBtn.addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'day' ? '' : 'day';
+    document.documentElement.dataset.theme = next;
+    themeBtn.setAttribute('aria-pressed', String(next === 'day'));
+});
+</script>
+</body>
+</html>

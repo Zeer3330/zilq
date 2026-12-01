@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Folia · K 歌完成面板升级预览</title>
+<style>
+/* ===== 舞台世界视觉（实机舞台截图基线）+ 实机胶囊语言（white/8、blur、rounded-full） =====
+   升级映射：P0-3 美化链进成品 / P0-4 总线限幅 / P2-1 自动对齐 / P2-3 降噪三档 /
+   P2-5 智能伴唱 / P2-6 preset / P2-7 五维打分 / P3-1 修音 / P3-2 导出。 */
+:root{
+  --tx:#f4f4f5; --mut:rgba(244,244,245,.6); --dim:rgba(244,244,245,.38);
+  --panel:rgba(255,255,255,.08); --line:rgba(255,255,255,.12);
+  --acc:#f43f5e; --amber:#fbbf24; --ok:#34d399; --pur:#7c5cff;
+  --blur:blur(12px); --shadow:0 8px 24px rgba(0,0,0,.28);
+  --font:ui-sans-serif,system-ui,"Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;color:var(--tx);font-family:var(--font);font-size:15px;
+  background:linear-gradient(160deg,#1b1030,#12081c 55%,#180a24) fixed}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input,select{font:inherit;color:inherit}
+[hidden]{display:none!important}
+::-webkit-scrollbar{width:8px} ::-webkit-scrollbar-track{background:#18181b}
+::-webkit-scrollbar-thumb{background:#3f3f46;border-radius:4px}
+.wrap{max-width:980px;margin:0 auto;padding:26px 22px 70px}
+/* 顶栏 */
+.head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.songcapsule{display:flex;align-items:center;gap:10px;padding:8px 16px 8px 8px;border-radius:999px;
+  background:rgba(0,0,0,.35);border:1px solid var(--line);backdrop-filter:var(--blur);box-shadow:var(--shadow)}
+.songcapsule .cov{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#f43f5e,#7c5cff);
+  display:grid;place-items:center;font-weight:800}
+.songcapsule .tt{font-weight:700}
+.songcapsule .ar{font-size:12px;color:var(--mut)}
+.keypill{font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:4px 10px;background:rgba(0,0,0,.25)}
+.steps{margin-left:auto;display:flex;gap:4px;padding:4px;border-radius:999px;background:rgba(0,0,0,.35);
+  border:1px solid var(--line);backdrop-filter:var(--blur)}
+.steps button{padding:6px 16px;border-radius:999px;font-size:13px;color:var(--mut)}
+.steps button.on{background:var(--acc);color:#fff;font-weight:700}
+/* 卡片 */
+.card{border-radius:18px;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.08);
+  backdrop-filter:var(--blur);box-shadow:var(--shadow);padding:18px 20px;margin-bottom:16px}
+.chead{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.ctitle{font-size:15px;font-weight:800}
+.cnote{font-size:12px;color:var(--dim)}
+.pid{font-size:11px;color:var(--pur);border:1px solid rgba(124,92,255,.5);border-radius:999px;padding:2px 8px}
+/* 结算 */
+.scoregrid{display:grid;grid-template-columns:200px 240px 1fr;gap:20px;align-items:center}
+.bign{text-align:center}
+.bign .n{font-size:64px;font-weight:900;color:var(--amber);line-height:1;text-shadow:0 0 30px rgba(251,191,36,.35)}
+.bign .l{display:block;margin-top:6px;font-size:12px;color:var(--mut)}
+.bign .combo{display:inline-block;margin-top:8px;font-size:12px;background:rgba(244,63,94,.85);color:#fff;border-radius:999px;padding:3px 12px}
+.dimlist{display:flex;flex-direction:column;gap:8px;font-size:12px}
+.dimlist .row{display:flex;align-items:center;gap:8px}
+.dimlist .k{width:44px;color:var(--mut)}
+.dimlist .bar{flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.12);position:relative}
+.dimlist .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--acc)}
+.dimlist .v{width:26px;text-align:right;font-weight:700}
+.lines{display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto}
+.lrow{display:grid;grid-template-columns:22px 1fr 60px 84px;gap:10px;align-items:center;font-size:13px;
+  padding:6px 10px;border-radius:10px}
+.lrow:hover{background:var(--panel)}
+.lrow .no{color:var(--dim);font-size:12px}
+.lrow .txt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mut)}
+.lrow .sc{font-weight:800;color:var(--amber);text-align:right}
+.lrow .tags{display:flex;gap:4px;justify-content:flex-end}
+.tag{font-size:10px;border-radius:999px;padding:2px 7px;border:1px solid var(--line);color:var(--mut)}
+.tag.bad{border-color:rgba(244,63,94,.6);color:#fda4af}
+/* 控件 */
+.rowline{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 0}
+.lab{width:86px;flex:none;font-size:12px;color:var(--mut)}
+.seg{display:flex;gap:4px;padding:3px;border-radius:999px;background:rgba(0,0,0,.3);border:1px solid var(--line)}
+.seg button{font-size:12px;padding:5px 14px;border-radius:999px;color:var(--mut)}
+.seg button.on{background:var(--acc);color:#fff;font-weight:600}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{font-size:12px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);color:var(--mut);background:rgba(0,0,0,.2)}
+.chips button.on{background:#fff;color:#09090b;font-weight:700;border-color:#fff}
+input[type=range]{accent-color:var(--acc);width:200px}
+.sw{width:40px;height:22px;border-radius:999px;background:rgba(255,255,255,.18);position:relative;flex:none;cursor:pointer}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .15s}
+.sw.on{background:var(--acc)} .sw.on::after{left:20px}
+.btn{padding:8px 18px;border-radius:999px;border:1px solid var(--line);color:var(--tx);background:rgba(0,0,0,.25);backdrop-filter:var(--blur)}
+.btn:hover{background:var(--panel)}
+.btn.acc{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.btn.white{background:#fff;border-color:#fff;color:#09090b;font-weight:700}
+.mono{font-variant-numeric:tabular-nums;font-size:12px;color:var(--mut)}
+.ok{color:var(--ok)}
+.sent{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mut)}
+.sent input{accent-color:var(--acc)}
+/* 导出 */
+.expgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.expcard{border-radius:14px;border:1px solid var(--line);background:rgba(0,0,0,.25);padding:14px;cursor:pointer;text-align:left}
+.expcard:hover{background:var(--panel)}
+.expcard.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.expcard .t{font-weight:800;font-size:14px}
+.expcard .d{display:block;margin-top:4px;font-size:12px;color:var(--mut)}
+.progress{height:4px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:12px}
+.progress i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+.foot{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.navrow{display:flex;gap:10px;justify-content:flex-end;margin-top:4px}
+a.back{color:var(--mut);font-size:12px;text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:6px 12px}
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:99;background:rgba(24,24,27,.94);
+  border:1px solid var(--line);border-radius:999px;padding:9px 18px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;backdrop-filter:var(--blur)}
+#toast.show{opacity:1}
+@media (max-width:860px){ .scoregrid{grid-template-columns:1fr} .expgrid{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <div class="songcapsule"><span class="cov"><span>晴</span></span><span><span class="tt">晴天</span><br><span class="ar">周杰伦 · 录于 2026-11-30 21:40</span></span></div>
+    <span class="keypill">原调 C 大调 · 升降调 0</span>
+    <nav class="steps">
+      <button id="t1" class="on"><span>① 成绩结算</span></button>
+      <button id="t2"><span>② 混音修音</span></button>
+      <button id="t3"><span>③ 导出保存</span></button>
+    </nav>
+  </div>
+
+  <!-- ===== ① 成绩结算 ===== -->
+  <section id="p1">
+    <div class="card">
+      <div class="scoregrid">
+        <div class="bign"><span class="n">82</span><span class="l">总分 · 等级 A</span><span class="combo">最佳连击 12 · 6 段 · 平均 76.7</span></div>
+        <svg viewBox="0 0 200 170" width="240">
+          <g fill="none" stroke="rgba(255,255,255,.14)">
+            <polygon points="100,15 176,70 147,155 53,155 24,70"/>
+            <polygon points="100,45 146,78 128,130 72,130 54,78"/>
+            <polygon points="100,70 123,86 114,112 86,112 77,86"/>
+          </g>
+          <polygon points="100,30 168,74 138,146 62,140 40,80" fill="rgba(244,63,94,.3)" stroke="#f43f5e" stroke-width="2"/>
+          <g fill="rgba(244,244,245,.6)" font-size="10">
+            <text x="86" y="10">音准 78</text><text x="178" y="72">节奏 92</text><text x="140" y="167">完整 85</text>
+            <text x="26" y="167">气息 74</text><text x="4" y="72">技巧 69</text>
+          </g>
+        </svg>
+        <div class="dimlist">
+          <div class="row"><span class="k">音准</span><span class="bar"><i style="width:78%"></i></span><span class="v">78</span></div>
+          <div class="row"><span class="k">节奏</span><span class="bar"><i style="width:92%"></i></span><span class="v">92</span></div>
+          <div class="row"><span class="k">完整</span><span class="bar"><i style="width:85%"></i></span><span class="v">85</span></div>
+          <div class="row"><span class="k">气息</span><span class="bar"><i style="width:74%"></i></span><span class="v">74</span></div>
+          <div class="row"><span class="k">技巧</span><span class="bar"><i style="width:69%"></i></span><span class="v">69</span></div>
+          <span class="cnote">五维由 noteScore 聚合（P2-7）；气息=句尾稳定度，技巧=颤音/滑音检出</span>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="chead"><span class="ctitle">逐句成绩</span><span class="cnote">勾选进入修音候选（P3-1）</span></div>
+      <div class="lines" id="lines"></div>
+    </div>
+    <div class="navrow"><button class="btn" id="resing"><span>重唱</span></button><button class="btn acc" id="go2"><span>下一步：混音修音</span></button></div>
+  </section>
+
+  <!-- ===== ② 混音修音 ===== -->
+  <section id="p2" hidden>
+    <div class="card">
+      <div class="chead"><span class="ctitle">声伴对齐</span><span class="pid">P2-1</span><span class="cnote">互相关估计整体偏移 + 按句细调</span></div>
+      <div class="rowline"><span class="lab">整体偏移</span><button class="btn acc" id="align"><span>自动对齐</span></button>
+        <span class="mono" id="align-msg">未对齐</span></div>
+      <div class="rowline"><span class="lab">手动微调</span><input type="range" min="-600" max="600" value="0" id="manual">
+        <span class="mono" id="manual-v">0 ms</span><span class="cnote">±600ms，与商业软件同量程</span></div>
+      <div class="rowline"><span class="lab">按句</span><span class="mono" id="perline">句2 +18ms · 句3 −180ms（自动对齐后给出）</span></div>
+    </div>
+    <div class="card">
+      <div class="chead"><span class="ctitle">智能修音</span><span class="pid">P3-1</span><span class="cnote">只修勾选句；强度决定向目标音高吸附的比例</span></div>
+      <div class="rowline"><span class="lab">修音强度</span><input type="range" min="0" max="100" value="60" id="correct"><span class="mono" id="correct-v">60%</span>
+        <span class="mono ok" id="correct-n">将应用于 2 句</span></div>
+      <div class="rowline" id="sents"></div>
+    </div>
+    <div class="card">
+      <div class="chead"><span class="ctitle">降噪</span><span class="pid">P2-3</span><span class="cnote">成品与耳返同档；RNNoise 仅人声段</span></div>
+      <div class="rowline"><span class="lab">档位</span>
+        <div class="seg" id="den"><button><span>关</span></button><button><span>轻噪声门</span></button><button class="on"><span>深度降噪</span></button></div>
+        <span class="cnote" id="den-note">深度降噪：RNNoise 语音模型，仅作用于检出人声段</span></div>
+    </div>
+    <div class="card">
+      <div class="chead"><span class="ctitle">人声效果</span><span class="pid">P2-6 / P0-3</span><span class="cnote">preset 同时驱动耳返与成品（参数真源单一）</span></div>
+      <div class="rowline"><span class="lab">preset</span>
+        <div class="chips" id="pre"><button class="on"><span>录音棚</span></button><button><span>音乐厅</span></button><button><span>流行</span></button><button><span>KTV</span></button><button><span>自定义</span></button></div></div>
+      <div class="rowline"><span class="lab">参数</span><span class="mono" id="pre-note">preDelay 18ms · 衰减 0.8s · wet 14% · 立体声湿声（P1-2 真实 IR）</span></div>
+      <div class="rowline"><span class="lab">智能伴唱</span><span class="sw" id="duck"></span><span class="cnote">唱得响伴奏让、停唱伴奏回（P2-5）</span></div>
+      <div class="rowline"><span class="lab">声伴比</span><input type="range" min="0" max="150" value="100" id="vg"><span class="mono" id="vg-v">人声 100%</span>
+        <input type="range" min="0" max="150" value="100" id="bg"><span class="mono" id="bg-v">伴奏 100%</span></div>
+      <div class="rowline"><span class="lab">总线</span><span class="mono">限幅 −1 dBTP · 目标 −14 LUFS（P0-4）</span></div>
+    </div>
+    <div class="navrow"><button class="btn" id="back1"><span>返回成绩</span></button><button class="btn acc" id="go3"><span>下一步：导出保存</span></button></div>
+  </section>
+
+  <!-- ===== ③ 导出保存 ===== -->
+  <section id="p3" hidden>
+    <div class="card">
+      <div class="chead"><span class="ctitle">导出成品</span><span class="pid">P3-2</span><span class="cnote">成品人声走与耳返同一条美化链（P0-3）</span></div>
+      <div class="expgrid" id="exps">
+        <button class="expcard on" data-x="WAV"><span class="t">WAV 无损</span><span class="d">44.1kHz / 16bit · 存档与再编辑</span></button>
+        <button class="expcard" data-x="AAC"><span class="t">AAC (m4a)</span><span class="d">256kbps · 分享与上传</span></button>
+        <button class="expcard" data-x="MP3"><span class="t">MP3</span><span class="d">320kbps · 通用兼容</span></button>
+        <button class="expcard" data-x="MV"><span class="t">MV 视频</span><span class="d">720p WebM · 封面 + 歌名 + 当前句</span></button>
+        <button class="expcard" data-x="干声"><span class="t">人声干声</span><span class="d">未美化原始录音 · 外部混音用</span></button>
+      </div>
+      <div class="progress"><i id="prog"></i></div>
+      <div class="rowline"><span class="mono" id="exp-msg">已选 WAV 无损</span></div>
+    </div>
+    <div class="card">
+      <div class="chead"><span class="ctitle">保存作品</span><span class="cnote">进「我的」页作品列表（karaoke-list-takes）</span></div>
+      <div class="rowline"><span class="lab">作品名</span><span class="mono">晴天 · 82 分 · 2026-11-30</span>
+        <button class="btn white" id="save"><span>保存到我的作品</span></button></div>
+    </div>
+    <div class="navrow"><button class="btn" id="back2"><span>返回混音</span></button><button class="btn acc" id="export"><span>导出所选格式</span></button></div>
+    <p class="cnote" style="margin-top:18px;line-height:1.7">
+      落地与预览的差异（以代码为准，见计划 §E.1）：不编「超越 N%」（没有真实分布）；MV 固定 720p、无字幕/音高带开关；
+      「移调伴奏」需要主进程单独导出，未接，因此这一步不出这张卡。
+      已实现的三步流在 <code>src/karaoke/settle/</code>（ScoreSummary / MixPanel / ExportPanel）。
+    </p>
+    <div class="foot">
+      <span class="pid">P0-1 校准</span><span class="pid">P0-2 升降调</span><span class="pid">P0-3 美化链</span><span class="pid">P0-4 限幅</span>
+      <span class="pid">P1-2 真实 IR</span><span class="pid">P2-1 对齐</span><span class="pid">P2-3 降噪</span><span class="pid">P2-5 伴唱</span>
+      <span class="pid">P2-6 preset</span><span class="pid">P2-7 五维</span><span class="pid">P3-1 修音</span><span class="pid">P3-2 导出</span>
+    </div>
+  </section>
+  <p style="margin-top:14px"><a class="back" href="karaoke-nav-preview.html">← 返回 K 歌导航预览</a></p>
+</div>
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+let tt = 0; const toast = m => { const el = $('#toast'); el.textContent = m; el.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('show'), 1800); };
+/* 步骤切换 */
+const pages = { 1: $('#p1'), 2: $('#p2'), 3: $('#p3') }, tabs = { 1: $('#t1'), 2: $('#t2'), 3: $('#t3') };
+function go(n) { for (const k of [1, 2, 3]) { pages[k].hidden = +k !== n; tabs[k].classList.toggle('on', +k === n); } window.scrollTo(0, 0); }
+$('#t1').onclick = () => go(1); $('#t2').onclick = () => go(2); $('#t3').onclick = () => go(3);
+$('#go2').onclick = () => go(2); $('#go3').onclick = () => go(3);
+$('#back1').onclick = () => go(1); $('#back2').onclick = () => go(2);
+$('#resing').onclick = () => toast('重唱：清空 take 与评分，回到舞台（现有逻辑）');
+/* 逐句成绩 */
+const LINES = [
+  ['故事的小黄花', 88, ['音准稳'], true], ['从出生那年就飘着', 76, [], true],
+  ['童年的荡秋千', 64, ['音准偏'], false], ['随记忆一直晃到现在', 91, ['颤音+'], true],
+  ['Re So So Si Do Si La', 58, ['节奏偏'], false], ['So La Si Si Si Si La Si La So', 83, [], true]
+];
+$('#lines').innerHTML = LINES.map(([t, s, tags], i) =>
+  `<div class="lrow"><span class="no">${i + 1}</span><span class="txt">${t}</span><span class="sc">${s}</span><span class="tags">${tags.map(x => `<span class="tag${x.includes('偏') ? ' bad' : ''}">${x}</span>`).join('')}</span></div>`).join('');
+$('#sents').innerHTML = LINES.map(([t, s], i) =>
+  `<span class="sent"><input type="checkbox" data-c="${i}" ${s < 85 ? 'checked' : ''}><span>句${i + 1} · ${s}分</span></span>`).join('');
+const updCorrect = () => { const n = document.querySelectorAll('#sents input:checked').length; $('#correct-n').textContent = `将应用于 ${n} 句`; };
+document.querySelectorAll('#sents input').forEach(c => c.onchange = updCorrect); updCorrect();
+$('#correct').oninput = e => { $('#correct-v').textContent = e.target.value + '%'; };
+/* 对齐 */
+$('#align').onclick = () => { $('#align-msg').innerHTML = '<span class="ok">已对齐 · 整体 −42ms</span>'; $('#manual').value = -42; $('#manual-v').textContent = '−42 ms'; toast('互相关估计：整体 −42ms，句2 +18ms / 句3 −180ms'); };
+$('#manual').oninput = e => { $('#manual-v').textContent = e.target.value + ' ms'; };
+/* 降噪 / preset / 伴唱 / 声伴比 */
+const DEN_NOTES = { '关': '不处理：保留原始录音底噪', '轻噪声门': '噪声门：静音段衰减，不动人声频谱', '深度降噪': '深度降噪：RNNoise 语音模型，仅作用于检出人声段' };
+document.querySelectorAll('#den button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#den button').forEach(x => x.classList.remove('on')); b.classList.add('on');
+  $('#den-note').textContent = DEN_NOTES[b.textContent];
+});
+const PRE_NOTES = {
+  '录音棚': 'preDelay 18ms · 衰减 0.8s · wet 14% · 立体声湿声（P1-2 真实 IR）',
+  '音乐厅': 'preDelay 24ms · 衰减 1.8s · wet 22% · 宽立体声 IR',
+  '流行': 'preDelay 12ms · 衰减 1.1s · wet 18% · 轻压缩 + 亮 EQ',
+  'KTV': 'preDelay 30ms · 衰减 2.2s · wet 30% · 中频提升',
+  '自定义': '滑杆全开：preDelay / 衰减 / wet / EQ 逐参数（存 tuning）'
+};
+document.querySelectorAll('#pre button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#pre button').forEach(x => x.classList.remove('on')); b.classList.add('on');
+  $('#pre-note').textContent = PRE_NOTES[b.textContent]; toast(`preset：${b.textContent}（耳返与成品同源）`);
+});
+$('#duck').onclick = e => e.currentTarget.classList.toggle('on');
+$('#vg').oninput = e => { $('#vg-v').textContent = `人声 ${e.target.value}%`; };
+$('#bg').oninput = e => { $('#bg-v').textContent = `伴奏 ${e.target.value}%`; };
+/* 导出 */
+let sel = 'WAV';
+document.querySelectorAll('.expcard').forEach(c => c.onclick = () => {
+  document.querySelectorAll('.expcard').forEach(x => x.classList.remove('on')); c.classList.add('on');
+  sel = c.dataset.x;
+  $('#exp-msg').textContent = `已选 ${c.querySelector('.t').textContent}`;
+});
+$('#export').onclick = () => {
+  const p = $('#prog'); let w = 0; $('#exp-msg').textContent = `导出 ${sel} 中…（mock 进度）`;
+  const t = setInterval(() => { w += 12; p.style.width = Math.min(100, w) + '%';
+    if (w >= 100) { clearInterval(t); $('#exp-msg').textContent = `已导出 ${sel}（mock）· 落地走 alphaExport / ffmpeg`; toast(`导出完成：${sel}`); } }, 120);
+};
+$('#save').onclick = () => toast('已保存 → 「我的」页作品列表（karaoke-save-take 现有 IPC）');
+</script>
+</body>
+</html>
