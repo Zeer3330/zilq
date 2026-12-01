@@ -63,6 +63,7 @@
     "probe:web": "node dev/mobile-probe/node/launch-web-probe.mjs",
     "probe:serve": "node dev/mobile-probe/node/serve-for-phone.mjs",
     "probe:surface": "node dev/mobile-probe/node/probe-ipc-surface.mjs",
+    "probe:android": "node dev/mobile-probe/android/checkToolchain.mjs",
     "manual:wallpaper-watchdog": "npx tsx test/manual/wallpaper-watchdog-sim.ts",
     "manual:analysis-idle": "node test/manual/analysis_idle_release.mts",
     "manual:visualizer-memory": "node test/manual/visualizer-memory-probe.mjs",
