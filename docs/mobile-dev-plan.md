@@ -1,0 +1,155 @@
+# 移动端开发计划（Android）
+
+> 目标：在手机上保住 **网易云 / 酷狗 / QQ、洛雪与自定义源脚本、官方包装与无感切载体、B 站视频背景、歌词动画**，
+> 其余（壁纸、HiFi、遥控窗、Stage/OBS、模组市场、K 歌监听与 GPU 分轨）不做。
+>
+> 路线：**WebView 壳 + APK 内嵌 Node**（`docs/mobile-porting-fork.md` 的路线 B）。Node 监听 `127.0.0.1`，
+> `sources/*/main`、`electron/videoBackground/*`、`electron/songDownload.cjs` 原样跑。
+>
+> 当前基线：`main@7b1d1e9`，应用版本 0.9.1（Zilq）。仓库形态：同一个仓库 + `mobile` 长期分支 + `mobile/` 目录。
+
+---
+
+## 0. 已经确定的与还没定的
+
+| 事实 | 来源 | 影响 |
+| --- | --- | --- |
+| deps 归档必须解包：普通 Node 的 `createRequire` 会"逃出"归档解析到仓库 `node_modules`，装进 APK 后必挂；`@electron/asar` 解 49MB 用 4.3s，之后 worker 0.8s 拉起、`/login/status` 200 | `npm run probe:deps`（桌面，已过） | 首启加一步解包，`sources/netease/main` 零改动 |
+| 沙箱页的 `eval + fetch + DecompressionStream` 在 Chromium 里四项全过 | `npm run probe:web`（已过） | 洛雪脚本的运行环境不用重写，只换宿主 |
+| `preload` 暴露 197 个顶层接口：rpc 69 / native 37 / drop 91；drop 里 88 个在 `src/` 仍被引用 | `npm run probe:surface` | 能力表（capabilities）是所有后续工作的前置 |
+| 整条音频链是 Web Audio（`crossfadeGraph` 的 `createMediaElementSource`、stemMixer/vocalCapture 的 AudioWorklet） | 代码 | 后台播放是唯一的架构级不确定项 |
+| **未验证**：Android 上的 `worker_threads` / 本机端口 / 解包耗时；WebView 切后台后 AudioContext 是否推进；`shouldInterceptRequest` 能否担起洛雪出口 | 待跑（探针已就绪） | 决定 M1 的运行时选型与 M2 的播放实现 |
+
+---
+
+## 1. 阶段划分
+
+四个阶段 + 一个收尾。**每个阶段都有可观测的验收，不通过不进下一阶段。**
+
+### M0 · 验证收尾（不写产品代码）
+
+| 任务 | 交付 | 验收 |
+| --- | --- | --- |
+| M0-1 手机跑 `probe-core`（Termux） | `dev/mobile-probe/node/report-android-arm64-*.json` | 无阻断项；`worker_threads` 与 `listen 127.0.0.1` 通过 |
+| M0-2 真机跑后台播放探针 | `report` 里 `verdict: clean` | 锁屏 60 秒，`media`/`ctx` 两个时钟与墙钟差 < 1.5s |
+| M0-3 真机跑洛雪沙箱探针（拦截模式） | 四项 PASS | 拦截 + eval + 解压 + 无 `window.electron` |
+| M0-4 libnode 选型 | 一份选型记录（预编译 AAR / 自编 / 放弃） | 能起 `node::Start` 并执行 `probe-core` |
+
+**闸门 G0**：M0-1 挂或 M0-4 无解 → 退回路线 A（三家搬服务器），本文档的 M2/M3 需要重写。
+
+工作量：S（主要是装环境与跑）
+
+---
+
+### M1 · 骨架：能看到界面、能出声
+
+| 任务 | 落点 | 验收 |
+| --- | --- | --- |
+| M1-1 建 `mobile/` 工程 | 从 `dev/mobile-probe/android` 升级：Gradle + WebView + 前台服务 | `./gradlew assembleDebug` 出 APK，装机可开 |
+| M1-2 手机构建产物 | `vite --mode mobile`（独立 base、`target: chrome90`） | 产出 `dist-mobile/`，WebView 能加载 |
+| M1-3 接口方法表 | `dev/mobile/hostApi.mjs` 解析 `electron/preload.cjs` → `shared/hostApi.json` | 197 个方法全部有名字、参数个数、通道名 |
+| M1-4 node 侧 dispatcher | `mobile/node/host.mjs`：按方法表注册、`127.0.0.1` + token、JSON-RPC | `curl` 能调通 `getSettings` |
+| M1-5 渲染层垫片 | `src/mobile/hostBridge.ts`：把 `window.electron` 代理到 RPC | 桌面与手机同一份 `src/`，靠垫片切换 |
+| M1-6 首启解包 | node 侧把 `deps.*.asar` 解到私有目录并改写 `packageRoot` | 冷启动到可搜索 ≤ 6s（含解包） |
+| M1-7 能力表 | `src/services/platform/capabilities.ts` | 91 个 drop 接口在手机上"明确不支持"，不静默失败 |
+
+**验收（端到端）**：打开 App → 主页渲染 → 搜到一首网易云歌 → 点播放出声（前台）。
+工作量：L
+
+---
+
+### M2 · 能当播放器用
+
+| 任务 | 落点 | 验收 |
+| --- | --- | --- |
+| M2-1 后台播放 | 前台服务（`mediaPlayback`）+ `MediaSession` + 音频焦点 + WakeLock | 锁屏 30 分钟不断；来电后能恢复 |
+| M2-2 通知栏/锁屏控制 | `useMediaSessionBridge` 接原生通知 | 上一首/下一首/进度可用 |
+| M2-3 移动端布局 | 竖屏单列、安全区、手势取代 hover/右键 | 无横向滚动；主要页面一屏内可达 |
+| M2-4 三家音源全链路 | 搜索、详情、歌词、歌单、账号（cookie 存 Keystore） | 三家各 20 首歌，播放成功率 ≥ 95% |
+| M2-5 性能 | 歌词动画在 WebView 里降级策略 | 中端机 60fps、低端机 ≥ 30fps，不发热掉帧 |
+
+**验收**：连续听 1 小时（含锁屏 30 分钟）不中断、不崩；切歌 < 300ms。
+工作量：L（其中 M2-1 是最大不确定项）
+
+---
+
+### M3 · 核心差异：洛雪、载体、B 站
+
+| 任务 | 落点 | 验收 |
+| --- | --- | --- |
+| M3-1 洛雪沙箱宿主 | Kotlin：隐藏 WebView + `shouldInterceptRequest` + 独立 Cookie + CSP | 导入真实脚本 → 四家搜索 → 取址播放 |
+| M3-2 脚本存储 | Keystore 加密私有文件，契约不变 | 重启后脚本与选择保留 |
+| M3-3 官方包装 / 无感切载体联调 | 复用 `songCarrier` / `officialSongInfo` / `songPlatforms` | 受限歌自动换载体，不断音、不回跳 |
+| M3-4 B 站视频背景 | `electron/videoBackground/*` 原样 + 私有缓存 + 扫码登录 | MV 连续播 10 分钟不崩；切后台自动停 |
+| M3-5 切档 | `qualitySwap` 双 deck 在手机上前台可用 | 换档无 audible gap；后台走降级 |
+
+**验收**：洛雪歌能播能下；载体切换在 1 次点击内完成；MV 与歌词同时开不卡。
+工作量：L（M3-1 是一次性重写，之后跟版成本低）
+
+---
+
+### M4 · 收尾与发布
+
+| 任务 | 验收 |
+| --- | --- |
+| M4-1 下载到 SAF（可选）：`songDownload` 写私有目录 + 导出到用户目录 | 下载 20 首后能在系统文件管理器看到 |
+| M4-2 体积：裁模型权重、ffmpeg、未用的音源 | APK ≤ 60MB |
+| M4-3 签名与自更新：复用 `stable` 滚动通道 | 装旧版能提示并装上新版 |
+| M4-4 文档与合规：AGPL 源码随包、隐私说明（cookie 不出设备） | 仓库内 `mobile/README.md` + Release 说明 |
+
+工作量：M
+
+---
+
+## 2. 工作分解（按代码区域）
+
+| 区域 | 要做什么 | 量级 |
+| --- | --- | --- |
+| `src/`（共享） | 能力表、`hostBridge` 垫片、移动布局、桌面入口按能力隐藏 | M |
+| `electron/preload.cjs` | 抽方法表（不改变桌面行为） | S |
+| `mobile/`（新） | Gradle 工程、WebView 宿主、前台服务、洛雪沙箱、签名配置 | L |
+| `mobile/node/` | node 启动器、dispatcher、解包、路径映射 | M |
+| `sources/*/main` | 不动逻辑，只换注入（目录、seal、storage） | S |
+| `electron/videoBackground` | 不动，缓存目录与登录态换实现 | S |
+| `dev/dedicatus` | 新模块登记（存储键、IPC 通道、边界） | S |
+
+---
+
+## 3. 决策闸门
+
+| 闸门 | 触发条件 | 决策 |
+| --- | --- | --- |
+| G0 | Termux 的 `worker_threads` / 本机端口挂 | 退路线 A：三家搬服务器，客户端只做 UI + 洛雪沙箱 |
+| G1 | 锁屏 30 分钟后 AudioContext 停 | 上原生 Media3：Web Audio 只做前台增强，无缝换档与分轨降级 |
+| G2 | 隐藏 WebView 跑不动真实脚本（CSP/eval/拦截任一） | 洛雪改为 node 侧 `vm` 执行，隔离模型重做（工作量大，需重估） |
+| G3 | libnode 自编成本过高 | 只保留"三家 + 歌词 + 下载"，洛雪与 B 站放弃 |
+
+---
+
+## 4. 不做的事（明确列出，避免反复讨论）
+
+- 桌面壁纸、HiFi（mpv/独占输出）、遥控窗、Stage API、Lyric API、OBS、Discord、托盘/快捷键/自动更新壳
+- 模组市场与 Node 模组的完整能力（只保内置音源）
+- 本地音乐库导入（SAF 之后再说）
+- K 歌的实时监听与 GPU 分轨（评分/录音可留，见 `docs/mobile-porting-fork.md` 4.7）
+- iOS（没有可行路径）
+
+---
+
+## 5. 风险与对策
+
+| 风险 | 影响 | 对策 |
+| --- | --- | --- |
+| libnode 版本与 `engines: >=24` 不匹配 | 三家包跑不起来 | M0-4 先定运行时，必要时降 `engines` 或换包版本 |
+| 上游每天提交，双份跟版 | 长期成本 | `mobile` 分支只允许改 `mobile/` 与少量适配点；`main` 上的业务改动必须保持宿主无关 |
+| WebView 音频在国产 ROM 上的差异 | 后台播放"有的机型行有的不行" | M2-1 至少在两个 ROM 上验；用前台服务 + 音频焦点双保险 |
+| 公开分发 APK 的版权与合规 | 下架/纠纷 | 自用与小范围分发优先；AGPL 源码同仓；不预置任何第三方脚本 |
+| APK 体积 | 安装门槛 | 不打包模型与 ffmpeg；音频解码走系统 |
+
+---
+
+## 6. 下一步（立刻可做）
+
+1. M0-1：手机 Termux 跑 `probe-core.mjs`（`npm run probe:serve` 分发）。
+2. M1-3/M1-7：`hostApi.json` 生成器 + `capabilities.ts` —— 两件都不依赖真机结果，可以并行开工。
+3. 开 `mobile` 分支，把 `dev/mobile-probe/android` 提到 `mobile/`，先跑通"加载 dist 的 WebView"。
