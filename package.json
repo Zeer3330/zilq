@@ -20,6 +20,8 @@
     "dev:probe": "vite --open /dev-probe.html",
     "build": "npm run build:vercel-api && vite build",
     "build:mobile": "npm run build:vercel-api && vite build --mode mobile",
+    "mobile:host": "node mobile/node/host.mjs",
+    "mobile:host:list": "node mobile/node/host.mjs --list",
     "build:vercel-api": "tsc -p api-ts/tsconfig.json",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && node dev/sources/typecheck.mjs",

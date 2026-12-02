@@ -147,3 +147,5 @@ mobile/local.properties
 /dist-mobile/
 # 迁移后残留的空目录（里面是被占用的构建缓存，删不掉也不该进仓库）
 /dev/mobile-probe/android/
+# 手机宿主在桌面上当替身时的数据目录（设置、缓存、作品）
+/.zilq-mobile-data/

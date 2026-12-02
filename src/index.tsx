@@ -4,6 +4,7 @@ import { installConsoleLogCapture } from './utils/consoleLogBuffer';
 import { installDebugModule } from './services/debug/debugModule';
 import { installMemorySampleFeed } from './services/debug/memorySamples';
 import { isPerfCheckSurface } from './utils/appSurface';
+import { installMobileHostBridge } from './mobile/hostBridge';
 // import { installCoverSizeAudit } from './services/debug/coverSizeSamples';
 // @ts-ignore
 globalThis.Buffer = Buffer;
@@ -26,6 +27,12 @@ if (!isPerfCheckSurface) {
 // observer or the rows it retains.
 // if (import.meta.env.DEV) installCoverSizeAudit();
 installGlobalVisualizerFrameRateLimiter();
+
+// 手机壳：宿主（node 服务）在的话装 window.electron 垫片；不在就继续走 Web 降级路径。
+// 桌面构建的 mode 不是 mobile，这一句直接跳过。
+if (import.meta.env.MODE === 'mobile') {
+    void installMobileHostBridge();
+}
 
 void import('./bootstrap');
 // window.__foliaDev and the ?skipStartup / ?mockSong launch flags (src/dev/devLaunchFlags.ts).

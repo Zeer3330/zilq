@@ -38,8 +38,29 @@ WebView 打开 `http://127.0.0.1:<port>/`。
 
 这同时给后面的 node 服务留了位置：node 起来以后可以把同一端口让给它，或让它另开端口、由壳来决定 `window.electron` 的垫片指向谁。
 
+## 宿主接口（RPC）
+
+渲染层原本通过 preload 直接调主进程。手机上这条通道不存在，换成：
+
+```
+渲染层 window.electron  ←(Proxy 按路径造调用)→  HTTP POST /rpc  →  mobile/node/host.mjs
+```
+
+- 垫片：`src/mobile/hostBridge.ts`。只在 `--mode mobile` 构建里安装；宿主不可达就不装，渲染层继续走 Web 降级路径。
+- 宿主：`mobile/node/host.mjs`。按 `shared/hostApi.json` 的方法路径分派，**方法名写错会在启动时直接抛**，不会悄悄返回 unsupported。
+- 桌面调试：
+
+```bash
+npm run mobile:host          # 监听 127.0.0.1:8790，数据放 .zilq-mobile-data/
+npx vite --mode mobile --port 4174
+# 浏览器打开 http://127.0.0.1:4174/?host=1
+```
+
+`npm run mobile:host:list` 打印 `57/245` 的覆盖明细（哪些实现了、哪些还返回 unsupported）。
+
 ## 当前状态（2026-12-02）
 
 - 能构建、能安装、能打开：页面正常渲染，四个音源都注册上了。
-- **还没有 `window.electron`**：渲染层走自己的 Web 降级路径（界面在，但取数要 `VITE_*_API_BASE`、没有本地库/下载/洛雪）。
-- 下一步是 RPC 垫片 + node 服务，让渲染层拿回主进程那 245 个方法（`shared/hostApi.json`）。
+- RPC 垫片已接上，本地文件类接口可用：设置读写、封面/音频缓存、K 歌作品列表、调试状态、下载队列配置。
+- 桌面专属接口（窗口、HiFi、Stage/OBS、快捷键）返回"没有"的合理默认值；模组、视频背景、AI、取址下载仍是 unsupported。
+- 事件订阅（`onXxx`）还没有推送通道，暂时返回空取消函数。

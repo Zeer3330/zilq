@@ -1,0 +1,105 @@
+// src/mobile/hostBridge.ts
+// 手机壳里的 window.electron 垫片：把宿主接口转成到本机 node 服务的 RPC。
+// 只在"确实有宿主"时才装：shell 通过 window.__zilqHost 注入地址，桌面调试时用 localStorage 打开。
+// 没装的时候渲染层照旧走自己的 Web 降级路径，所以这个文件不改变任何现有行为。
+// 方法名与通道的对应关系由 shared/hostApi.json 维护，这边不需要知道清单。
+
+import hostApi from '../../shared/hostApi.json';
+
+type RpcReply = { ok: true; value: unknown } | { ok: false; error?: { message?: string; code?: string } };
+
+type HostConfig = { url: string; token?: string };
+
+const ENABLE_KEY = 'zilq:enableHost';
+/** 宿主真正拥有的路径（方法 + 分组）。不在表里的一律返回 undefined，免得让 `electron.platform` 这类读取拿到一个函数。 */
+const KNOWN_PATHS = new Set(hostApi.entries.map((entry) => entry.path));
+const EVENT_WARNED = new Set<string>();
+
+/** 宿主地址：壳注入的优先，其次是桌面调试开关，最后是约定的默认端口。 */
+const hostConfigOf = (): HostConfig | null => {
+    const injected = (window as unknown as { __zilqHost?: HostConfig }).__zilqHost;
+    if (injected?.url) return injected;
+    try {
+        // 开发时用 ?host=1 打开，省得先跑一段 localStorage 脚本。
+        if (import.meta.env.DEV && new URLSearchParams(location.search).has('host')) {
+            return { url: new URLSearchParams(location.search).get('hostUrl') ?? 'http://127.0.0.1:8790' };
+        }
+        if (localStorage.getItem(ENABLE_KEY) === '1') {
+            return { url: localStorage.getItem('zilq:hostUrl') ?? 'http://127.0.0.1:8790' };
+        }
+    } catch {
+        // 隐私模式下 localStorage 会抛，当作没开。
+    }
+    return null;
+};
+
+const callRpc = async (config: HostConfig, method: string, args: unknown[]): Promise<unknown> => {
+    const headers: Record<string, string> = { 'content-type': 'application/json' };
+    if (config.token) headers['x-zilq-token'] = config.token;
+    const response = await fetch(`${config.url}/rpc`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ method, args }),
+    });
+    const reply = (await response.json()) as RpcReply;
+    if (!reply.ok) {
+        const error = new Error(reply.error?.message ?? `host rpc failed: ${method}`);
+        // 让调用方能区分"这个宿主没实现"和"实现了但失败"。
+        (error as Error & { code?: string }).code = reply.error?.code ?? 'rpc-failed';
+        throw error;
+    }
+    return reply.value;
+};
+
+/** 事件订阅还没有推送通道：先返回一个空的取消函数，并只提醒一次。 */
+const subscribe = (method: string) => {
+    if (!EVENT_WARNED.has(method)) {
+        EVENT_WARNED.add(method);
+        console.warn(`[mobileHost] 事件订阅尚未接入推送通道：${method}（返回空的取消函数）`);
+    }
+    return () => {};
+};
+
+/**
+ * 用 Proxy 按路径现造调用：`electron.mods.listMods()` 会变成 rpc('mods.listMods')。
+ * 这样不需要把 245 个方法名打进包，也不会因为 preload 改了而对不上。
+ */
+const nodeAt = (config: HostConfig, path: string[]): unknown => {
+    const callable = (...args: unknown[]) => callRpc(config, path.join('.'), args);
+    return new Proxy(callable, {
+        get: (_target, property) => {
+            if (typeof property !== 'string') return undefined;
+            if (property === 'then') return undefined; // 免得被当成 thenable 展开
+            const next = [...path, property];
+            // 表里没有的路径就是没有：`electron.platform` 之类的读取应该拿到 undefined（和 Web 版一致）。
+            if (!KNOWN_PATHS.has(next.join('.'))) return undefined;
+            return nodeAt(config, next);
+        },
+        apply: (_target, _thisArg, args) => {
+            const name = path[path.length - 1] ?? '';
+            if (/^on[A-Z]/.test(name)) return subscribe(path.join('.'));
+            return callRpc(config, path.join('.'), args as unknown[]);
+        },
+        has: (_target, property) => typeof property === 'string'
+            && KNOWN_PATHS.has([...path, property].join('.')),
+    });
+};
+
+/** 探一次 /health，通不过就不装，渲染层继续走 Web 路径。 */
+export const installMobileHostBridge = async (): Promise<boolean> => {
+    if (typeof window === 'undefined') return false;
+    if (window.electron) return false;
+    const config = hostConfigOf();
+    if (!config) return false;
+    try {
+        const response = await fetch(`${config.url}/health`, { signal: AbortSignal.timeout(1500) });
+        if (!response.ok) return false;
+        const health = (await response.json()) as { wired?: number; total?: number };
+        (window as unknown as { electron: unknown }).electron = nodeAt(config, []);
+        console.log(`[mobileHost] 已接上宿主 ${config.url}：${health.wired ?? '?'}/${health.total ?? '?'} 个 rpc 方法可用`);
+        return true;
+    } catch (error) {
+        console.warn('[mobileHost] 宿主不可达，保持 Web 降级路径', error);
+        return false;
+    }
+};
