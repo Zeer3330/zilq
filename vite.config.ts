@@ -134,6 +134,8 @@ function devLyricProxyPlugin() {
 }
 
 export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig> {
+  // 手机壳（mobile/）用 `vite build --mode mobile`：产物给 WebView 加载，不需要 Service Worker 与 manifest。
+  const mobileShell = _config.mode === 'mobile';
   let commitHash = '';
   if (process.env.VERCEL_GIT_COMMIT_SHA) {
     commitHash = process.env.VERCEL_GIT_COMMIT_SHA.substring(0, 7);
@@ -219,6 +221,8 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
       include: ['music-metadata'],
     },
     build: {
+      // 手机壳用 `--mode mobile`：产物给 WebView 加载，单独一个目录，目标按 Chromium 90 收窄。
+      ...(mobileShell ? { outDir: 'dist-mobile', target: 'chrome90', sourcemap: false } : {}),
       rollupOptions: {
         input: {
           main: 'index.html',
@@ -282,7 +286,7 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
       icuFoliaDataPlugin(),
       nebbiaStrokesPlugin(),
       react(),
-      VitePWA({
+      ...(mobileShell ? [] : [VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['icon.svg'],
         devOptions: {
@@ -326,7 +330,7 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
             }
           ]
         }
-      })
+      })])
     ],
     define: {
       '__COMMIT_HASH__': JSON.stringify(commitHash + commitSuffix),

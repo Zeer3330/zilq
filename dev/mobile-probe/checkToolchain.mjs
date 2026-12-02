@@ -66,7 +66,7 @@ record('Gradle', Boolean(gradleVersion), gradleVersion ?? '没有独立 gradle',
     '工程里没有 wrapper：用 Android Studio 打开会自动生成，或本地有 gradle 时 `gradle wrapper`');
 
 // —— 本工程的版本约定 ——
-const rootBuild = path.join(import.meta.dirname, 'build.gradle.kts');
+const rootBuild = path.join(import.meta.dirname, '../../mobile/build.gradle.kts');
 const agp = fs.existsSync(rootBuild) ? /com\.android\.application"\) version "([\d.]+)"/.exec(fs.readFileSync(rootBuild, 'utf8'))?.[1] : null;
 record('本工程要求的 AGP', Boolean(agp), agp ?? '读不到 build.gradle.kts', 'AGP 8.5 需要 Gradle 8.7+ 与 JDK 17');
 

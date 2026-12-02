@@ -1,7 +1,7 @@
 // dev/mobile-probe/android/app/src/main/java/top/izuna/foliaprobe/PlaybackService.kt
 // 前台服务：实验二要证明的就是"有一个 mediaPlayback 类型的前台服务托着进程时，WebView 里的 AudioContext
 // 会不会继续推进"。所以这里故意什么都不做，只负责挂着。
-package top.izuna.foliaprobe
+package top.izuna.zilq
 
 import android.app.Notification
 import android.app.NotificationChannel

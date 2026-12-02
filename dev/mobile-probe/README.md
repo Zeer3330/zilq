@@ -22,8 +22,11 @@ dev/mobile-probe/
 ├── web/
 │   ├── audio-probe.html      实验二：真实音频元素 + createMediaElementSource + 双时钟
 │   └── sandbox-probe.html    实验三：srcdoc 沙箱 + CSP + eval + DecompressionStream + 原生拦截
-└── android/                  装上面两个页面的最小壳（WebView + 前台服务）
+└── checkToolchain.mjs        检查 JDK / SDK / Gradle 是否齐（npm run probe:android）
 ```
+
+Android 壳在 2026-12-02 升级成了 `mobile/`；上面两个探针页面仍留在 `web/`，由 `mobile/app/build.gradle.kts`
+把该目录加成额外的 assets 源，所以桌面浏览器、Electron 与 APK 用的是同一份。
 
 ## 已经确定的结论
 

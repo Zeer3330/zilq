@@ -41,6 +41,12 @@
 
 ---
 
+> **M1 进展（2026-12-02）**：`mobile/` 工程已建（原 `dev/mobile-probe/android` 升级），
+> `npm run build:mobile` 产出 `dist-mobile/`（31MB），Gradle 打包时同步进 `assets/www`，
+> App 用本机 HTTP 服务（`LocalAssetServer`）把产物发给 WebView。已在 Chromium 里冒烟：
+> 页面正常渲染、四个音源注册成功、无致命错误（`window.electron` 为 undefined 时走 Web 降级路径）。
+> APK 19MB（debug）。下一步：`window.electron` 的 RPC 垫片 + node 服务。
+
 ### M1 · 骨架：能看到界面、能出声
 
 | 任务 | 落点 | 验收 |

@@ -1,7 +1,7 @@
 // dev/mobile-probe/android/app/src/main/java/top/izuna/foliaprobe/ProbeWebViewActivity.kt
 // 一个 WebView 装两个探针页面。沙箱模式打开一个 WebViewClient，把 https://lx-probe.local/* 在本地应答
 // （等价于桌面 sources/lxmusic/main/sandboxHost.ts 的 intercept：只补这一个出口，别的一律不接）。
-package top.izuna.foliaprobe
+package top.izuna.zilq
 
 import android.annotation.SuppressLint
 import android.content.Context

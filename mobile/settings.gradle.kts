@@ -15,5 +15,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "folia-mobile-probe"
+rootProject.name = "zilq-mobile"
 include(":app")

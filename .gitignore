@@ -141,3 +141,9 @@ mobile/.gradle/
 mobile/.kotlin/
 mobile/local.properties
 *.apk
+# 手机壳里同步进来的渲染层产物（Gradle 的 syncWebAssets 从 dist-mobile 复制）
+/mobile/app/src/main/assets/www/
+# 手机壳的渲染产物目录（npm run build:mobile）
+/dist-mobile/
+# 迁移后残留的空目录（里面是被占用的构建缓存，删不掉也不该进仓库）
+/dev/mobile-probe/android/

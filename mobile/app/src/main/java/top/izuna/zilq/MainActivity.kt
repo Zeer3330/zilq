@@ -1,7 +1,7 @@
-// dev/mobile-probe/android/app/src/main/java/top/izuna/foliaprobe/MainActivity.kt
-// 探针入口：两个需要在真机上跑的实验（后台播放、洛雪沙箱）+ 前台服务的起停。
-// 实验一（Node 能力）不在这个壳里跑，跑法见 dev/mobile-probe/README.md。
-package top.izuna.foliaprobe
+// mobile/app/src/main/java/top/izuna/zilq/MainActivity.kt
+// 开发者入口：进正式应用（AppActivity），或者单独跑两个需要在真机上验的实验
+// （后台播放、洛雪沙箱）+ 前台服务的起停。实验一（Node 能力）不在这个壳里跑，跑法见 dev/mobile-probe/README.md。
+package top.izuna.zilq
 
 import android.Manifest
 import android.content.Intent
@@ -28,15 +28,18 @@ class MainActivity : AppCompatActivity() {
         }
 
         root.addView(TextView(this).apply {
-            text = "Folia 移动端探针"
+            text = "Zilq 移动端"
             textSize = 22f
         })
         root.addView(TextView(this).apply {
-            text = "实验二：后台播放（前台服务 + WebView 音频）\n实验三：洛雪沙箱（隐藏 WebView + 原生拦截）"
+            text = "「打开应用」是正式入口（WebView + 本机静态服务）；下面几个是待真机验证的实验。"
             textSize = 13f
             setPadding(0, 16, 0, 32)
         })
 
+        root.addButton("打开应用（dist-mobile）") {
+            startActivity(Intent(this, AppActivity::class.java))
+        }
         root.addButton("① 后台播放探针") {
             startActivity(ProbeWebViewActivity.intent(this, "audio-probe.html", intercept = false))
         }

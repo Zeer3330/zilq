@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- dev/mobile-probe/android/app/src/main/AndroidManifest.xml -->
+<!-- mobile/app/src/main/AndroidManifest.xml -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -9,10 +9,12 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
-        android:label="Folia 探针"
+        android:label="Zilq"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
         android:theme="@style/Theme.Probe">
 
+        <!-- 开发者入口：打开应用，或单独跑探针。 -->
         <activity
             android:name=".MainActivity"
             android:exported="true">
@@ -21,6 +23,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- 正式界面：本机静态服务 + WebView。 -->
+        <activity
+            android:name=".AppActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:launchMode="singleTask" />
 
         <activity
             android:name=".ProbeWebViewActivity"
