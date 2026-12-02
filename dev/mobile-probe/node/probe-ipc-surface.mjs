@@ -84,7 +84,8 @@ const parsePreload = () => {
         const nested = /^ {8}(\w+):\s*(\(|\{)/.exec(line);
         if (topLevel) {
             depth = 1;
-            if (topLevel[2] === '{') {
+            // `x: (cb) => {` 是多行函数体，不是组；只有 `x: {` 才是组。
+            if (topLevel[2] === '{' && !/=>/.test(line)) {
                 currentGroup = { name: topLevel[1], group: true, methods: [], line: entries.length };
                 entries.push(currentGroup);
             } else {

@@ -13,6 +13,12 @@ type HostConfig = { url: string; token?: string };
 const ENABLE_KEY = 'zilq:enableHost';
 /** 宿主真正拥有的路径（方法 + 分组）。不在表里的一律返回 undefined，免得让 `electron.platform` 这类读取拿到一个函数。 */
 const KNOWN_PATHS = new Set(hostApi.entries.map((entry) => entry.path));
+/** 事件方法路径 → IPC 通道名；SSE 用通道名当事件名。 */
+const CHANNEL_OF_PATH = new Map(
+    hostApi.entries
+        .filter((entry) => entry.kind === 'events' && entry.channel)
+        .map((entry) => [entry.path, entry.channel as string]),
+);
 const EVENT_WARNED = new Set<string>();
 
 /** 宿主地址：壳注入的优先，其次是桌面调试开关，最后是约定的默认端口。 */
@@ -51,13 +57,56 @@ const callRpc = async (config: HostConfig, method: string, args: unknown[]): Pro
     return reply.value;
 };
 
-/** 事件订阅还没有推送通道：先返回一个空的取消函数，并只提醒一次。 */
-const subscribe = (method: string) => {
-    if (!EVENT_WARNED.has(method)) {
-        EVENT_WARNED.add(method);
-        console.warn(`[mobileHost] 事件订阅尚未接入推送通道：${method}（返回空的取消函数）`);
+// —— 事件：一条 SSE 长连接，事件名就是通道名 ——
+let source: EventSource | null = null;
+const listeners = new Map<string, Set<(payload: unknown) => void>>();
+
+const ensureSource = (config: HostConfig): EventSource | null => {
+    if (source) return source;
+    if (typeof EventSource === 'undefined') return null;
+    const url = new URL(`${config.url}/events`);
+    if (config.token) url.searchParams.set('token', config.token);
+    source = new EventSource(url.toString());
+    source.onerror = () => {
+        // EventSource 自己会重连；这里只记一条，免得刷屏。
+        console.warn('[mobileHost] 事件通道断开，等待重连');
+    };
+    return source;
+};
+
+/** 订阅一个事件方法（如 onSongDownloadProgress）：按通道名挂到同一条 SSE 上。 */
+const subscribe = (config: HostConfig, method: string, callback: (payload: unknown) => void) => {
+    const channel = CHANNEL_OF_PATH.get(method);
+    if (!channel) {
+        if (!EVENT_WARNED.has(method)) {
+            EVENT_WARNED.add(method);
+            console.warn(`[mobileHost] 未知的事件方法：${method}`);
+        }
+        return () => {};
     }
-    return () => {};
+    const events = ensureSource(config);
+    if (!events) return () => {};
+    let bucket = listeners.get(channel);
+    if (!bucket) {
+        bucket = new Set();
+        listeners.set(channel, bucket);
+        // 同一通道只挂一个 EventSource 监听，分发给所有订阅者。
+        events.addEventListener(channel, (event) => {
+            let payload: unknown = null;
+            try {
+                payload = JSON.parse((event as MessageEvent<string>).data);
+            } catch {
+                payload = (event as MessageEvent<string>).data;
+            }
+            for (const listener of bucket ?? []) listener(payload);
+        });
+    }
+    const listener = (payload: unknown) => callback(payload);
+    bucket.add(listener);
+    return () => {
+        bucket?.delete(listener);
+        if (bucket && bucket.size === 0) listeners.delete(channel);
+    };
 };
 
 /**
@@ -77,7 +126,11 @@ const nodeAt = (config: HostConfig, path: string[]): unknown => {
         },
         apply: (_target, _thisArg, args) => {
             const name = path[path.length - 1] ?? '';
-            if (/^on[A-Z]/.test(name)) return subscribe(path.join('.'));
+            if (/^on[A-Z]/.test(name)) {
+                const handler = args[0];
+                if (typeof handler !== 'function') return () => {};
+                return subscribe(config, path.join('.'), handler as (payload: unknown) => void);
+            }
             return callRpc(config, path.join('.'), args as unknown[]);
         },
         has: (_target, property) => typeof property === 'string'

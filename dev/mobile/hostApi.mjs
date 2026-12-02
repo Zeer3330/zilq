@@ -71,7 +71,8 @@ for (const line of lines) {
     const top = TOP.exec(line);
     if (top) {
         flush();
-        const isGroup = /\{\s*$/.test(line);
+        // `x: (cb) => {` 是函数（多行体），不是组；只有 `x: {` 才是组。
+        const isGroup = !/=>/.test(line) && /\{\s*$/.test(line);
         currentGroup = isGroup ? makeEntry(top[1], undefined, 1) : null;
         if (isGroup) {
             currentGroup.kind = 'group';

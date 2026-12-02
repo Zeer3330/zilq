@@ -220,18 +220,75 @@ wire('configureSongDownloads', (config) => {
     writeJson(files.downloads, state);
     return true;
 });
-for (const [methodPath, nextStatus] of [['pauseSongDownload', 'paused'], ['resumeSongDownload', 'queued'], ['cancelSongDownload', 'cancelled']]) {
+for (const [methodPath, nextState] of [['pauseSongDownload', 'paused'], ['resumeSongDownload', 'queued'], ['cancelSongDownload', 'canceled']]) {
     wire(methodPath, (id) => {
-        const state = readJson(files.downloads, { jobs: [] });
-        state.jobs = (state.jobs ?? []).map((job) => (job.id === id ? { ...job, status: nextStatus } : job));
-        writeJson(files.downloads, state);
+        const job = downloadJobs.get(id);
+        if (job) {
+            job.controller.abort();
+            if (nextState !== 'paused') downloadJobs.delete(id);
+        }
+        broadcast('song-download-progress', { id, state: nextState, received: 0, expected: 0, speed: 0, error: null, targetPath: '' });
         return true;
     });
 }
-wire('startSongDownload', () => {
-    const error = new Error('手机端的下载还没接上取址通道（M2）');
-    error.code = 'unsupported';
-    throw error;
+// 真正的下载：渲染层给了 id / url / 落盘路径就自己拉，进度按 SSE 推回去。
+// 取链（谁给 url）还是 M2 的事，这里只负责"有 url 就能下"。
+const downloadJobs = new Map();
+
+const emitJob = (job) => broadcast('song-download-progress', {
+    id: job.id,
+    state: job.state,
+    targetPath: job.targetPath,
+    received: job.received,
+    expected: job.expected,
+    speed: job.speed,
+    error: job.error ?? null,
+});
+
+wire('startSongDownload', async (id, url, targetPath) => {
+    if (!id || !url || !targetPath) {
+        const error = new Error('startSongDownload 需要 id / url / targetPath');
+        error.code = 'bad-args';
+        throw error;
+    }
+    const controller = new AbortController();
+    const job = { id, url, targetPath, state: 'downloading', received: 0, expected: 0, speed: 0, error: null, controller };
+    downloadJobs.set(id, job);
+    emitJob(job);
+
+    const part = `${targetPath}.part`;
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+    void (async () => {
+        const startedAt = Date.now();
+        try {
+            const response = await fetch(url, { signal: controller.signal });
+            if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
+            job.expected = Number(response.headers.get('content-length') ?? 0);
+            const out = fs.createWriteStream(part);
+            let lastEmit = 0;
+            for await (const chunk of response.body) {
+                out.write(chunk);
+                job.received += chunk.length;
+                const now = Date.now();
+                if (now - lastEmit >= 500) {
+                    lastEmit = now;
+                    job.speed = job.received / Math.max(0.001, (now - startedAt) / 1000);
+                    emitJob(job);
+                }
+            }
+            await new Promise((resolve, reject) => out.end((error) => (error ? reject(error) : resolve())));
+            await fs.promises.rename(part, targetPath);
+            job.state = 'done';
+            job.speed = 0;
+        } catch (error) {
+            job.state = error?.name === 'AbortError' ? 'canceled' : 'error';
+            job.error = job.state === 'error' ? String(error?.message ?? error) : null;
+            await fs.promises.rm(part, { force: true });
+        }
+        downloadJobs.delete(id);
+        emitJob(job);
+    })();
+    return { id, targetPath };
 });
 
 // —— 「这个宿主没有，但调用要有合理答案」的一组 ——
@@ -284,6 +341,44 @@ for (const [methodPath, value] of Object.entries({
     if (knownPaths.has(methodPath)) wire(methodPath, () => value);
 }
 
+// —— 事件推送（SSE）——
+// preload 里 52 个 onXxx 都是 ipcRenderer.on(通道)。手机上换成一条 SSE 长连接，
+// 事件名就是通道名，载荷原样是那个回调的第二个参数。
+const sseClients = new Set();
+
+const broadcast = (channel, payload) => {
+    if (sseClients.size === 0) return;
+    const frame = `event: ${channel}\ndata: ${JSON.stringify(payload ?? null)}\n\n`;
+    for (const client of sseClients) {
+        try {
+            client.write(frame);
+        } catch {
+            sseClients.delete(client);
+        }
+    }
+};
+
+// 宿主自己的日志也转给渲染层的"运行日志"面板（桌面是 debug-main-lines 通道）。
+const forward = (level) => {
+    const original = console[level].bind(console);
+    console[level] = (...parts) => {
+        original(...parts);
+        const text = parts.map((part) => (typeof part === 'string' ? part : String(part))).join(' ');
+        broadcast('debug-main-lines', { level, text, at: Date.now() });
+    };
+};
+for (const level of ['log', 'info', 'warn', 'error']) forward(level);
+
+// 桌面专属的状态通道：手机上"没有"，但订阅方在等一条消息来收尾，所以连上时各发一条。
+const ABSENT_STATUS_EVENTS = {
+    'background-throttling-changed': { active: false },
+    'update-status-changed': { status: 'disabled' },
+    'lyric-api-status-changed': { enabled: false },
+    'obs-browser-source-status-changed': { enabled: false },
+    'discord-presence-status-changed': { enabled: false },
+    'playback-sync-bridge-status-changed': { enabled: false },
+};
+
 // —— 覆盖率 ——
 const hostApi = hostApiInitial;
 // 全部方法（含两个不走 IPC 的 local），覆盖率才有意义。
@@ -318,6 +413,32 @@ const reply = (response, status, payload) => {
 
 const server = http.createServer((request, response) => {
     if (request.method === 'OPTIONS') return reply(response, 204, {});
+    if (request.method === 'GET' && request.url === '/events') {
+        response.writeHead(200, {
+            'content-type': 'text/event-stream; charset=utf-8',
+            'cache-control': 'no-store',
+            connection: 'keep-alive',
+            'access-control-allow-origin': '*',
+        });
+        response.write(': connected\n\n');
+        sseClients.add(response);
+        // 连上就先发一轮"这个宿主没有"的状态，订阅方不必等下一次变化。
+        for (const [channel, payload] of Object.entries(ABSENT_STATUS_EVENTS)) {
+            response.write(`event: ${channel}\ndata: ${JSON.stringify(payload)}\n\n`);
+        }
+        const heartbeat = setInterval(() => {
+            try {
+                response.write(': ping\n\n');
+            } catch {
+                clearInterval(heartbeat);
+            }
+        }, 15000);
+        request.on('close', () => {
+            clearInterval(heartbeat);
+            sseClients.delete(response);
+        });
+        return undefined;
+    }
     if (request.method === 'GET' && request.url === '/health') {
         return reply(response, 200, {
             ok: true,

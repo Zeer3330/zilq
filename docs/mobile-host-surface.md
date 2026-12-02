@@ -22,7 +22,7 @@
 | 接口 | 通道数 | src 引用 | 用在哪 |
 | --- | --- | --- | --- |
 | `saveSettings` | 1 | 61 | `src\components\app\dialogs\buildSettingsDialogModel.ts`、`src\components\modal\SettingsModal.tsx`、`src\stores\useDesktopSettingsStore.ts` … |
-| `mods`（组） | 46 | 14 | `src\components\login\LoginHost.tsx`、`src\components\modal\settings\pages\lxSources\useLxSourcesSettings.ts`、`src\components\panelTab\useLxCarrierAudio.ts` … |
+| `mods`（组） | 46 | 15 | `src\components\login\LoginHost.tsx`、`src\components\modal\settings\pages\lxSources\useLxSourcesSettings.ts`、`src\components\panelTab\useLxCarrierAudio.ts` … |
 | `videoBackground`（组） | 12 | 9 | `src\components\command-palette\commands\videoBackgroundCommands.ts`、`src\components\modal\settings\pages\VideoBackgroundPage.tsx`、`src\components\UnifiedPanel.tsx` … |
 | `requestTranscodeFallback` | 1 | 5 | `src\components\modal\settings\pages\PlaybackPage.tsx`、`src\hooks\useTranscodeFallback.ts`、`src\services\localMusicService.ts` … |
 | `getHtdemucsGpuWeights` | 1 | 4 | `src\services\analysis\beatThisGpu.ts`、`src\services\analysis\drumHits.ts`、`src\services\automix\stems.ts` … |

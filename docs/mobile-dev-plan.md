@@ -47,8 +47,12 @@
 > 页面正常渲染、四个音源注册成功、无致命错误（`window.electron` 为 undefined 时走 Web 降级路径）。
 > APK 19MB（debug）。
 > **RPC 垫片已通**（2026-12-02）：`src/mobile/hostBridge.ts` + `mobile/node/host.mjs`，按 `shared/hostApi.json`
-> 的方法路径分派，桌面实测 57/245 实现（本地文件类全通），未实现的方法返回 `unsupported`，
+> 的方法路径分派，桌面实测 58/282 实现（本地文件类全通），未实现的方法返回 `unsupported`，
 > 桌面专属接口给"没有"的合理默认值，页面从 39 条未捕获异常降到 0。
+> **事件通道已通**（SSE，52 个 `onXxx`）：下载进度、宿主日志、桌面专属状态都能推；实测下载 561B 文件收到
+> `downloading(0) → downloading(561) → done` 三段进度并落盘。
+> **事件通道已通**（SSE，52 个 `onXxx`）：下载进度、宿主日志、桌面专属状态都能推；实测下载 561B 文件收到
+> `downloading(0) → downloading(561) → done` 三段进度并落盘。
 
 ### M1 · 骨架：能看到界面、能出声
 

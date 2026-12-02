@@ -3,12 +3,12 @@
   "version": 1,
   "counts": {
     "total": 289,
-    "groups": 44,
-    "methods": 245,
+    "groups": 7,
+    "methods": 282,
     "invoke": 220,
     "send": 6,
-    "events": 17,
-    "local": 2
+    "events": 52,
+    "local": 4
   },
   "entries": [
     {
@@ -1904,8 +1904,8 @@
     {
       "path": "nativeBlurSupported",
       "level": 1,
-      "arity": null,
-      "kind": "group",
+      "arity": 1,
+      "kind": "local",
       "channel": null,
       "channels": [],
       "registersListener": false,
@@ -1914,352 +1914,423 @@
     {
       "path": "onAlphaVideoExportProgress",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "video-export-alpha-progress",
+      "channels": [
+        "video-export-alpha-progress"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onBackgroundThrottlingChanged",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "background-throttling-changed",
+      "channels": [
+        "background-throttling-changed"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onDebugMainLines",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "debug-main-lines",
+      "channels": [
+        "debug-main-lines",
+        "debug-main-lines-ready"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onDebugMemorySample",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "debug-memory-sample",
+      "channels": [
+        "debug-memory-sample"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onDiscordPresenceStatusChanged",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "discord-presence-status-changed",
+      "channels": [
+        "discord-presence-status-changed"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onGlobalShortcut",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "global-shortcut-triggered",
+      "channels": [
+        "global-shortcut-triggered"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onLyricApiStatusChanged",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "lyric-api-status-changed",
+      "channels": [
+        "lyric-api-status-changed"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onMainWindowClickThroughChanged",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "main-window-click-through-changed",
+      "channels": [
+        "main-window-click-through-changed"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onObsBrowserSourceStatusChanged",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "obs-browser-source-status-changed",
+      "channels": [
+        "obs-browser-source-status-changed"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onPerfCheckApply",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "perf-check-apply",
+      "channels": [
+        "perf-check-apply"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onPerfCheckState",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "perf-check-state",
+      "channels": [
+        "perf-check-state"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onPlaybackSyncBridgeStatusChanged",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "playback-sync-bridge-status-changed",
+      "channels": [
+        "playback-sync-bridge-status-changed"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onRemoteControlCommand",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "remote-control-command",
+      "channels": [
+        "remote-control-command"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onRemoteControlPointerInside",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "remote-control-pointer-inside",
+      "channels": [
+        "remote-control-pointer-inside"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onRemoteControlSnapshot",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "remote-control-snapshot",
+      "channels": [
+        "remote-control-snapshot"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onRemoteControlWindowSettingsChanged",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "remote-control-window-settings-changed",
+      "channels": [
+        "remote-control-window-settings-changed"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onSongDownloadProgress",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "song-download-progress",
+      "channels": [
+        "song-download-progress"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onStageExternalPlayRequest",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "stage-external-play-request",
+      "channels": [
+        "stage-external-play-request"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onStageLyricsClockUpdated",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "stage-lyrics-clock-updated",
+      "channels": [
+        "stage-lyrics-clock-updated"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onStagePlayerControlRequest",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "stage-player-control-request",
+      "channels": [
+        "stage-player-control-request"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onStagePlayerQueueRequest",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "stage-player-queue-request",
+      "channels": [
+        "stage-player-queue-request"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onStagePlayerSearchRequest",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "stage-player-search-request",
+      "channels": [
+        "stage-player-search-request"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onStageSessionCleared",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "stage-session-cleared",
+      "channels": [
+        "stage-session-cleared"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onStageSessionUpdated",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "stage-session-updated",
+      "channels": [
+        "stage-session-updated"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onTaskbarControl",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "thumbar-action",
+      "channels": [
+        "thumbar-action"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onUpdateStatusChanged",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "update-status-changed",
+      "channels": [
+        "update-status-changed"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onVoiceInputStateChanged",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "voice-input-state-changed",
+      "channels": [
+        "voice-input-state-changed"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onWallpaperAccessibilitySuggested",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "wallpaper-accessibility-suggested",
+      "channels": [
+        "wallpaper-accessibility-suggested"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onWallpaperDisplaysChanged",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "wallpaper-displays-changed",
+      "channels": [
+        "wallpaper-displays-changed"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onWallpaperEntryRequested",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "wallpaper-entry-requested",
+      "channels": [
+        "wallpaper-entry-requested"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onWallpaperInputMonitorRequested",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "wallpaper-input-monitor-requested",
+      "channels": [
+        "wallpaper-input-monitor-requested"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onWallpaperModeChanged",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "wallpaper-mode-changed",
+      "channels": [
+        "wallpaper-mode-changed"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onWallpaperTransparentRefused",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "wallpaper-transparent-refused",
+      "channels": [
+        "wallpaper-transparent-refused"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onWindowFullscreenChanged",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "window-fullscreen-changed",
+      "channels": [
+        "window-fullscreen-changed"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "onWindowPlaybackHandoffRequested",
       "level": 1,
-      "arity": null,
-      "kind": "group",
-      "channel": null,
-      "channels": [],
-      "registersListener": false,
-      "returnsUnsubscribe": false
+      "arity": 1,
+      "kind": "events",
+      "channel": "window-playback-handoff-requested",
+      "channels": [
+        "window-playback-handoff-requested"
+      ],
+      "registersListener": true,
+      "returnsUnsubscribe": true
     },
     {
       "path": "openExternalUrl",
@@ -3002,8 +3073,8 @@
     {
       "path": "setPageZoomFactor",
       "level": 1,
-      "arity": null,
-      "kind": "group",
+      "arity": 1,
+      "kind": "local",
       "channel": null,
       "channels": [],
       "registersListener": false,
