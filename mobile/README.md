@@ -68,6 +68,22 @@ npx vite --mode mobile --port 4174
 - 酷狗走 `request` / `anonymousSearch` 这类 rpc，签名在主入口里做；
 - 实测：`omni.searchSongs('周杰伦', { limit: 3, offset: 0 })` 拿到真实结果（晴天 / 稻香 …）。
 
+## 播放（M2）
+
+链路是 `omni.getAudioSource(song, 'standard')` → `new Audio(url).play()`，地址直接来自音源主入口。
+
+```bash
+npm run mobile:host                    # 终端 1
+npx vite --mode mobile --port 4174     # 终端 2
+npm run probe:play                     # 默认 netease 周杰伦
+npm run probe:play -- kugou 周杰伦      # 换音源/关键词
+```
+
+实测（2026-12-03）：网易云未登录也能取到地址并出声（`m802.music.126.net`，2.5 秒后 `currentTime` 2.43）；
+酷狗与 QQ 在未登录时明确回 `no URL` / `no play link`——这两家要登录态才给地址，不是链路问题。
+
+## 当前状态（2026-12-02）
+
 ## 当前状态（2026-12-02）
 
 - 能构建、能安装、能打开：页面正常渲染，四个音源都注册上了。

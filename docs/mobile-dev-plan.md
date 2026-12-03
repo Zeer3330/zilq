@@ -73,7 +73,9 @@
 
 > **M2 进展（2026-12-03）**：三家音源在宿主里跑起来了。main 入口用最小 `FoliumSourceMainApi` 激活，
 > client 模块由本机 HTTP 发出（替代 `folia-mod://`），三家都注册成功；网易云与 QQ 的 API 服务分别起在
-> 本机端口上（状态 running），`omni.searchSongs('周杰伦')` 经酷狗拿到真实结果。播放地址与登录待接。
+> 本机端口上（状态 running），`omni.searchSongs('周杰伦')` 经酷狗拿到真实结果。
+> **播放已通**：`omni.getAudioSource` → `Audio.play()`，网易云未登录即可出声（`currentTime` 2.43s @2.5s）；
+> 酷狗/QQ 未登录时明确拒绝给地址。`npm run probe:play` 可复跑。登录与后台服务仍未接。
 
 ### M2 · 能当播放器用
 
