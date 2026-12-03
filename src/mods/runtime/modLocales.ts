@@ -15,12 +15,19 @@ const languages = (): string[] => {
     return listed.filter((language) => language !== 'cimode');
 };
 
-/** `folia-mod://<mod id>/<locales>/<language>.json`, from the client URL's origin. */
+/**
+ * The client's own folder plus `<locales>/<language>.json`. Resolved against the client URL rather than
+ * assuming `folia-mod://`: a host that serves mods another way (the phone shell serves them over
+ * http://127.0.0.1) keeps working, and on desktop the answer is the same URL as before.
+ */
 const localeFileUrl = (mod: ModRuntimeInfo, language: string): string | null => {
     const folder = (mod.locales ?? '').replace(/^\.?\/+/, '').replace(/\/+$/, '');
     if (!folder || !mod.clientUrl) return null;
-    const origin = /^folia-mod:\/\/[^/]+\//.exec(mod.clientUrl)?.[0];
-    return origin ? `${origin}${folder}/${language}.json` : null;
+    try {
+        return new URL(`${folder}/${language}.json`, mod.clientUrl).href;
+    } catch {
+        return null;
+    }
 };
 
 /** Loads `mod`'s locale files into its namespace; resolves to the function that takes them out again. */

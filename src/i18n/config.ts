@@ -150,6 +150,13 @@ i18n
       resolveMissingTranslation(ZH_FALLBACKS, key, defaultValue)
     ),
     supportedLngs: ['en', 'zh-CN', 'zh-TW', 'in', 'vi'],
+    /*
+     * 模组的语言表是启动之后才加进来的（modLocales.ts 的 addResourceBundle）。默认只在 languageChanged
+     * 时重渲染，加 bundle 不算，于是界面会一直显示 name.short 这种原始键。绑定 added/removed 就够。
+     */
+    react: {
+      bindI18nStore: 'added removed'
+    },
     lng: initialLanguagePreference === 'system' ? detectSystemLanguage() : initialLanguagePreference,
     interpolation: {
       escapeValue: false
