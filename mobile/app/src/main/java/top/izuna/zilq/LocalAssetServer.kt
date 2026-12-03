@@ -112,7 +112,10 @@ class LocalAssetServer(
                 if (line.isEmpty()) break
             }
 
-            val path = Uri.decode(parts[1].substringBefore('?'))
+            // 根路径就是 index.html：不补这一步，MIME 会按空扩展名给成 application/octet-stream，
+            // WebView 拿到 text/html 以外的东西就不渲染（表现为整页空白，且连脚本都不执行）。
+            val requested = Uri.decode(parts[1].substringBefore('?'))
+            val path = if (requested.isEmpty() || requested == "/") "/index.html" else requested
             var bytes = readAsset(path)
             onRequest?.invoke(path, if (bytes != null) 200 else 404)
             if (bytes != null && path.endsWith("index.html") && hostUrl != null) {
@@ -137,7 +140,8 @@ class LocalAssetServer(
     /** 在 </head> 前塞一句宿主地址：页面读 window.__zilqHost 决定要不要装垫片。 */
     private fun injectHostUrl(bytes: ByteArray): ByteArray {
         val html = String(bytes, Charsets.UTF_8)
-        val script = "<script>window.__zilqHost={url:${'$'}{org.json.JSONObject.quote(hostUrl)}};</script>"
+        // 用字符串拼接而不是 Kotlin 模板：模板里的 ${'$'} 会被当成字面量，生成出无效的 JS。
+        val script = "<script>window.__zilqHost={url:" + org.json.JSONObject.quote(hostUrl) + "};</script>"
         val at = html.indexOf("</head>")
         val patched = if (at >= 0) html.substring(0, at) + script + html.substring(at) else script + html
         return patched.toByteArray(Charsets.UTF_8)

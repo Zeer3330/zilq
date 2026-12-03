@@ -38,7 +38,8 @@ class AppActivity : AppCompatActivity() {
         const val EXTRA_PHONE_LOGIN = "phoneLoginProvider"
         private const val KEEP_LINES = 60
         private const val LOG_LIMIT_BYTES = 128 * 1024
-        private const val HEALTH_DELAY_MS = 9000L
+        // 手机上 node 起来 + 垫片接上要十几秒，太早判"没画出来"会误报（还会把页面整个换掉）。
+        private const val HEALTH_DELAY_MS = 30000L
     }
 
     private var webView: WebView? = null
