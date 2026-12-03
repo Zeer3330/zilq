@@ -282,7 +282,16 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
         // those up starves the dev server for minutes before it answers the first page.
         // dist-mods/ is the build output of the source mods (dev/sources/build.mjs --watch rewrites it); the app's
         // main process reloads it, the page never imports it.
-        ignored: ['**/release/**', '**/models/**', '**/.claude/**', '**/dist-mods/**'],
+        ignored: [
+          '**/release/**',
+          '**/models/**',
+          '**/.claude/**',
+          '**/dist-mods/**',
+          // 手机壳的产物与 Gradle 中间件：打包时会写入，watch 到就会把整个页面刷一遍。
+          '**/dist-mobile/**',
+          '**/mobile/app/build/**',
+          '**/mobile/app/src/main/assets/www/**',
+        ],
       },
     },
     plugins: [
