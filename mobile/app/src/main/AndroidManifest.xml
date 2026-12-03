@@ -37,6 +37,13 @@
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
+        <!-- 手机号登录表单（目前网易云）：走页面的 window.__zilqPhoneLogin。 -->
+        <activity
+            android:name=".PhoneLoginActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
         <activity
             android:name=".ProbeWebViewActivity"
             android:exported="false"

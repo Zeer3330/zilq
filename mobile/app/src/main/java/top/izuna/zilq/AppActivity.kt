@@ -31,8 +31,11 @@ class AppActivity : AppCompatActivity() {
     companion object {
         private const val TAG = "ZilqApp"
         private const val LOGIN_REQUEST = 4101
+        private const val PHONE_LOGIN_REQUEST = 4102
         /** 启动即登录的平台 id：`MainActivity` 用它把网页登录串起来。 */
         const val EXTRA_LOGIN_PROVIDER = "loginProvider"
+        /** 启动即打开手机号表单的平台 id。 */
+        const val EXTRA_PHONE_LOGIN = "phoneLoginProvider"
         private const val KEEP_LINES = 60
         private const val LOG_LIMIT_BYTES = 128 * 1024
         private const val HEALTH_DELAY_MS = 9000L
@@ -41,6 +44,7 @@ class AppActivity : AppCompatActivity() {
     private var webView: WebView? = null
     private var server: LocalAssetServer? = null
     private var pendingLogin: String? = null
+    private var pendingPhoneLogin: String? = null
     private var pageUrl: String = ""
     private val lines = ArrayDeque<String>()
 
@@ -48,6 +52,7 @@ class AppActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingLogin = intent.getStringExtra(EXTRA_LOGIN_PROVIDER)
+        pendingPhoneLogin = intent.getStringExtra(EXTRA_PHONE_LOGIN)
 
         val assetServer = LocalAssetServer(this) { path, status ->
             // 只记失败：正常请求一条一个会把日志淹掉。
@@ -85,6 +90,8 @@ class AppActivity : AppCompatActivity() {
         }
 
         view.addJavascriptInterface(ShellBridge(), "ZilqShell")
+        // 手机号表单在另一个 Activity 里，借这一处对页面求值。
+        PhoneLoginBridgeHolder.attach { script, callback -> view.evaluateJavascript(script) { callback?.invoke(it) } }
         view.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(message: ConsoleMessage): Boolean {
                 record("[console:${message.messageLevel()}] ${message.message()} @${message.sourceId()}:${message.lineNumber()}")
@@ -102,6 +109,13 @@ class AppActivity : AppCompatActivity() {
                 if (provider != null) {
                     pendingLogin = null
                     startLogin(provider)
+                }
+                val phoneProvider = pendingPhoneLogin
+                if (phoneProvider != null) {
+                    pendingPhoneLogin = null
+                    web.postDelayed({
+                        startActivityForResult(Intent(this@AppActivity, PhoneLoginActivity::class.java), PHONE_LOGIN_REQUEST)
+                    }, 1200)
                 }
                 web.postDelayed({ checkRendered(web) }, HEALTH_DELAY_MS)
             }
@@ -138,6 +152,18 @@ class AppActivity : AppCompatActivity() {
         fun login(provider: String) {
             runOnUiThread { startLogin(provider) }
         }
+
+        /** 手机号登录（原生表单）：目前只有网易云有这条 API。 */
+        @JavascriptInterface
+        fun phoneLogin(provider: String) {
+            if (provider != "netease") {
+                record("[login] $provider 还不支持手机号登录")
+                return
+            }
+            runOnUiThread {
+                startActivityForResult(Intent(this@AppActivity, PhoneLoginActivity::class.java), PHONE_LOGIN_REQUEST)
+            }
+        }
     }
 
     private fun startLogin(provider: String) {
@@ -153,6 +179,10 @@ class AppActivity : AppCompatActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == PHONE_LOGIN_REQUEST) {
+            if (resultCode == Activity.RESULT_OK) record("[login] 手机号登录成功")
+            return
+        }
         if (requestCode != LOGIN_REQUEST || resultCode != Activity.RESULT_OK) return
         val provider = data?.getStringExtra(LoginWebViewActivity.EXTRA_PROVIDER) ?: return
         val cookie = data.getStringExtra(LoginWebViewActivity.EXTRA_COOKIE) ?: return
@@ -244,6 +274,7 @@ class AppActivity : AppCompatActivity() {
             it.loadUrl("about:blank")
             it.destroy()
         }
+        PhoneLoginBridgeHolder.detach()
         webView = null
         server?.stop()
         server = null

@@ -90,10 +90,14 @@ const getJson = async (rawUrl, headers = {}, timeoutMs) => {
 /** 把远端流写进文件，返回字节数。失败时删掉半截文件，别留个坏缓存。 */
 const downloadToFile = async (rawUrl, filePath, headers = {}) => {
     const { res } = await openRequestFinal(rawUrl, headers, 60000);
-    if ((res.statusCode || 0) >= 400) {
+    const status = res.statusCode || 0;
+    const contentType = String(res.headers['content-type'] || '').toLowerCase();
+    // 跟不下去的 3xx、风控/限流回的 HTML 页都不能当视频存下来，否则这条缓存永远放不出来。
+    if (status >= 300 || contentType.includes('text/html')) {
         res.resume();
-        throw new Error(`download-http-${res.statusCode}`);
+        throw new Error(`download-http-${status || 'html'}`);
     }
+    const expected = Number(res.headers['content-length']) || 0;
     const out = fs.createWriteStream(filePath);
     let bytes = 0;
     try {
@@ -106,6 +110,8 @@ const downloadToFile = async (rawUrl, filePath, headers = {}) => {
             out.on('finish', resolve);
             res.pipe(out);
         });
+        // 断在半截的流不算成功，不然缓存放出来就是卡住或者花屏。
+        if (expected && bytes !== expected) throw new Error(`download-truncated-${bytes}/${expected}`);
     } catch (error) {
         await new Promise((resolve) => out.close(resolve));
         try {

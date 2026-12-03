@@ -6,6 +6,7 @@ import { installMemorySampleFeed } from './services/debug/memorySamples';
 import { isPerfCheckSurface } from './utils/appSurface';
 import { installMobileHostBridge } from './mobile/hostBridge';
 import { installNativeLoginBridge } from './mobile/nativeLogin';
+import { installPhoneLoginBridge } from './mobile/phoneLogin';
 // import { installCoverSizeAudit } from './services/debug/coverSizeSamples';
 // @ts-ignore
 globalThis.Buffer = Buffer;
@@ -34,6 +35,7 @@ installGlobalVisualizerFrameRateLimiter();
 if (import.meta.env.MODE === 'mobile') {
     void installMobileHostBridge();
     installNativeLoginBridge();
+    installPhoneLoginBridge();
 }
 
 void import('./bootstrap');

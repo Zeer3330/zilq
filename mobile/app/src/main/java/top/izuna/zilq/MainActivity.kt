@@ -40,6 +40,9 @@ class MainActivity : AppCompatActivity() {
         root.addButton("打开应用（dist-mobile）") {
             startActivity(Intent(this, AppActivity::class.java))
         }
+        root.addButton("打开应用并使用手机号登录（网易云）") {
+            startActivity(Intent(this, AppActivity::class.java).putExtra(AppActivity.EXTRA_PHONE_LOGIN, "netease"))
+        }
         root.addButton("打开应用并登录网易云（网页登录）") {
             startActivity(Intent(this, AppActivity::class.java).putExtra(AppActivity.EXTRA_LOGIN_PROVIDER, "netease"))
         }

@@ -99,9 +99,9 @@ export interface VideoBackgroundState extends VideoBackgroundSettings {
     pickCandidate: (bvid: string, song: SongResult | null) => Promise<void>;
     /**
      * 画面出不来（取流 403、地址过期、解码失败）：同一条视频重取一次地址。
-     * `code` 是 MediaError.code；1/3/4（格式/解码）再失败就标成 failed，2（网络）留给下次再试。
+     * `url` 是出错的那个地址，对不上当前状态就当过期事件丢掉；`code` 是 MediaError.code。
      */
-    retryPlayback: (song: SongResult | null, code?: number) => Promise<void>;
+    retryPlayback: (song: SongResult | null, url: string, code?: number) => Promise<void>;
     /** 忘掉这首歌的手选（下次重新自动挑）。 */
     forgetPin: (song: SongResult | null) => void;
     setPickerOpen: (open: boolean) => void;
@@ -168,8 +168,12 @@ let requestSeq = 0;
 // 切页签/连点搜索时，旧搜索的返回不能盖掉新页签的候选。
 let searchSeq = 0;
 // 同一条视频自动重取的记录：每个地址只重取一次，同一条视频最多换 3 次，免得放不出来的地址被反复请求。
-let playbackRetry: { bvid: string; tried: Set<string> } = { bvid: '', tried: new Set() };
+// 单曲循环放很久时预算会过期重置，不然一次失败就整场不再重试。
+let playbackRetry: { bvid: string; tried: Set<string>; at: number } = { bvid: '', tried: new Set(), at: 0 };
 const PLAYBACK_RETRY_LIMIT = 3;
+const PLAYBACK_RETRY_RESET_MS = 10 * 60 * 1000;
+/** 能换地址解决的问题；1 是不支持的格式、3 解码失败、4 源不可用，这几种换地址也白搭。 */
+const PLAYBACK_FATAL_CODES = new Set([1, 3, 4]);
 
 export const useVideoBackgroundStore = create<VideoBackgroundState>((set, get) => ({
     ...initial,
@@ -387,19 +391,34 @@ export const useVideoBackgroundStore = create<VideoBackgroundState>((set, get) =
         await get().resolveForSong(song, { force: true, bvid });
     },
 
-    retryPlayback: async (song, code) => {
-        const status = get().status;
+    retryPlayback: async (song, url, code) => {
+        const state = get();
+        const status = state.status;
         if (!song || status.phase !== 'ready' || !status.bvid) return;
-        if (playbackRetry.bvid !== status.bvid) playbackRetry = { bvid: status.bvid, tried: new Set() };
-        // 这个地址已经重取过一次还放不出来，或者同一条视频换够了：别再请求了。
-        if (playbackRetry.tried.has(status.url) || playbackRetry.tried.size >= PLAYBACK_RETRY_LIMIT) {
-            // 格式/解码类（1 不支持、3 解码失败、4 源不可用）说明这条视频本身就放不出，标成失败让面板说清楚；
-            // 网络类（2）先不动，等下次换歌或手点重搜。
-            if (code !== 2) set({ status: { ...status, phase: 'failed', error: 'playback-failed' } });
+        // 报错的元素可能属于上一首、或者上一条地址（切歌、换片、重搜都会换 url）：
+        // 对不上就丢掉，否则会把旧 MV 解析到新歌上，还把那次正常的解析挤掉。
+        if (status.url !== url || songKeyOf(song) !== state.activeSongKey) return;
+        // 本地缓存放不出来（格式/解码类）重取还是同一个文件：直接收摊，
+        // 让用户去「完整设置」里删掉这条缓存；网络类可能是本地代理的 token 过期，重取一次就够。
+        if (status.fromCache && PLAYBACK_FATAL_CODES.has(Number(code))) {
+            console.warn('[视频背景] 本地缓存的视频无法播放', { bvid: status.bvid, code });
+            set({ status: { ...status, phase: 'failed', error: 'cache-playback-failed' } });
             return;
         }
+        const now = Date.now();
+        if (playbackRetry.bvid !== status.bvid || now - playbackRetry.at > PLAYBACK_RETRY_RESET_MS) {
+            playbackRetry = { bvid: status.bvid, tried: new Set(), at: now };
+        }
+        playbackRetry.at = now;
+        // 这个地址已经重取过一次还放不出来，或者同一条视频换够了：别再请求了。
+        if (playbackRetry.tried.has(url) || playbackRetry.tried.size >= PLAYBACK_RETRY_LIMIT) {
+            // 格式/解码类（1 不支持、3 解码失败、4 源不可用）说明这条视频本身就放不出，标成失败让面板说清楚；
+            // 网络类（2）和拿不到错误码的先不动，等下次换歌或手点重搜。
+            if (PLAYBACK_FATAL_CODES.has(Number(code))) set({ status: { ...status, phase: 'failed', error: 'playback-failed' } });
+            return;
+        }
+        playbackRetry.tried.add(url);
         console.warn('[视频背景] 画面出不来，重取一次地址', { bvid: status.bvid, code, tried: playbackRetry.tried.size });
-        playbackRetry.tried.add(status.url);
         await get().resolveForSong(song, { force: true, bvid: status.bvid });
     },
 

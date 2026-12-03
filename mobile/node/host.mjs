@@ -481,6 +481,8 @@ wire('mods.listMods', () => {
             tier: 'host',
             kind: 'source',
             contexts: null,
+            // 语言表目录：不传就等于"这个模组没有语言表"，界面上会露出 name.short、login.note 这种原始键。
+            locales: manifest.locales ?? 'locales',
             // 渲染层的 register 按 localId 找 id，必须是对象数组（给字符串会被判成"不是这个模组的音源"）。
             sources: entry.sourceIds.map((sourceId) => ({
                 id: sourceId,

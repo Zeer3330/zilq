@@ -13,6 +13,16 @@ const { openRequestFinal } = require('./biliHttp.cjs');
 
 const TOKEN_TTL_MS = 2 * 60 * 60 * 1000;
 
+/** 只认没有账号信息的 http(s) 地址，备用地址也走这一条。 */
+const isFetchableUrl = (raw) => {
+    try {
+        const parsed = new URL(raw);
+        return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && !parsed.username && !parsed.password;
+    } catch {
+        return false;
+    }
+};
+
 const parseRange = (header, size) => {
     const match = /^bytes=(\d*)-(\d*)$/.exec(String(header || '').trim());
     if (!match) return null;
@@ -63,12 +73,17 @@ const createBiliProxy = (options = {}) => {
 
     const registerRemote = (remoteUrl, headers, backupUrls) => {
         const token = randomUUID();
+        const primary = String(remoteUrl);
+        // 备用地址去重、只留和主地址同类的 http(s)，别让页面借这个通道把代理变成任意抓取器。
+        const backups = Array.isArray(backupUrls)
+            ? backupUrls
+                .filter(url => typeof url === 'string' && url && url !== primary && isFetchableUrl(url))
+                .slice(0, 4)
+            : [];
         remoteTokens.set(token, {
-            url: String(remoteUrl),
+            url: primary,
             // 同一条轨的备用地址：主地址取不到（3xx 跟不下去、403、落在限流页）时按顺序换。
-            backups: Array.isArray(backupUrls)
-                ? backupUrls.filter(url => typeof url === 'string' && /^https?:/i.test(url)).slice(0, 4)
-                : [],
+            backups,
             headers: extraHeadersOf(headers),
             expiresAt: Date.now() + TOKEN_TTL_MS,
         });
@@ -140,6 +155,11 @@ const createBiliProxy = (options = {}) => {
             }
             const status = upstream.statusCode || 0;
             const contentType = String(upstream.headers['content-type'] || '').toLowerCase();
+            // 等着上游的这段时间里页面可能已经走了（切歌、关小窗）：别再把一条没人要的流读到底。
+            if (res.destroyed) {
+                upstream.destroy();
+                return;
+            }
             // 3xx 没跟到底、或者落回来的是 HTML（重定向页 / 限流页），都算这条地址不可用。
             if (status >= 300 || contentType.includes('text/html')) {
                 lastStatus = status;
@@ -147,7 +167,7 @@ const createBiliProxy = (options = {}) => {
                 log(`[videoBackground] 播放地址不可用 ${status} ${contentType || 'no-type'}，换下一条`);
                 continue;
             }
-            if (finalUrl !== source) log('[videoBackground] 播放地址跳转后取流', new URL(finalUrl).host);
+            if (finalUrl !== source) log(`[videoBackground] 播放地址跳转后取流 ${new URL(finalUrl).host}`);
             const passthrough = {};
             for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified']) {
                 const value = upstream.headers[name];

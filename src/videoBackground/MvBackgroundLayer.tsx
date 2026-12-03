@@ -38,9 +38,17 @@ const MvBackgroundLayer: React.FC<MvBackgroundLayerProps> = ({ paused, visible }
     const followPlayback = useVideoBackgroundStore((state) => state.followPlayback);
     const status = useVideoBackgroundStore((state) => state.status);
 
-    const url = status.phase === 'ready' ? status.url : '';
-    const drawable = enabled && visible && mode !== 'window' && Boolean(url);
+    const statusUrl = status.phase === 'ready' ? status.url : '';
     const offsetSec = offsetMs / 1000;
+
+    // 重取出错视频的地址时 phase 会短暂回到 searching：留着上一帧，别把画面拔掉再放回来。
+    const lastUrlRef = useRef('');
+    useEffect(() => {
+        if (statusUrl) lastUrlRef.current = statusUrl;
+        else if (status.phase === 'failed') lastUrlRef.current = '';
+    }, [statusUrl, status.phase]);
+    const url = statusUrl || (status.phase === 'searching' ? lastUrlRef.current : '');
+    const drawable = enabled && visible && mode !== 'window' && Boolean(url);
 
     useEffect(() => {
         const video = videoRef.current;
@@ -116,10 +124,11 @@ const MvBackgroundLayer: React.FC<MvBackgroundLayerProps> = ({ paused, visible }
             aria-hidden
             // 画面出不来（代理取不到流、地址过期、编码不支持）：让 store 换一次地址，别停在黑屏。
             onError={() => {
-                const current = usePlaybackStore.getState();
-                const song = selectDisplaySong(current);
-                // 解码/格式类的错误码 1/3/4 与网络类 2 都试一次；重取仍失败的由 store 判断要不要收摊。
-                void useVideoBackgroundStore.getState().retryPlayback(song, videoRef.current?.error?.code);
+                void useVideoBackgroundStore.getState().retryPlayback(
+                    selectDisplaySong(usePlaybackStore.getState()),
+                    url,
+                    videoRef.current?.error?.code,
+                );
             }}
             className="absolute inset-0 h-full w-full pointer-events-none"
             style={{

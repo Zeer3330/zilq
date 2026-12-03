@@ -47,9 +47,17 @@ const FloatingVideoWindow: React.FC = () => {
     /** 拖动过程中的临时位置：只在松手时写回 store，免得每一帧都落 localStorage。 */
     const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
 
-    const url = status.phase === 'ready' ? status.url : '';
-    const active = enabled && mode !== 'background' && Boolean(url) && !hidden;
+    const statusUrl = status.phase === 'ready' ? status.url : '';
     const offsetSec = offsetMs / 1000;
+
+    // 重取出错视频的地址时 phase 会短暂回到 searching：小窗别跟着消失（也会把用户关掉的小窗弹回来）。
+    const lastUrlRef = useRef('');
+    useEffect(() => {
+        if (statusUrl) lastUrlRef.current = statusUrl;
+        else if (status.phase === 'failed') lastUrlRef.current = '';
+    }, [statusUrl, status.phase]);
+    const url = statusUrl || (status.phase === 'searching' ? lastUrlRef.current : '');
+    const active = enabled && mode !== 'background' && Boolean(url) && !hidden;
 
     // 尺寸跟着视口和档位走；位置没记过就落在右下角。
     useEffect(() => {
@@ -168,6 +176,7 @@ const FloatingVideoWindow: React.FC = () => {
                 onError={() => {
                     void useVideoBackgroundStore.getState().retryPlayback(
                         selectDisplaySong(usePlaybackStore.getState()),
+                        url,
                         videoRef.current?.error?.code,
                     );
                 }}
