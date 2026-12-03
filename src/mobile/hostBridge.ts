@@ -144,9 +144,23 @@ export const installMobileHostBridge = async (): Promise<boolean> => {
     if (window.electron) return false;
     const config = hostConfigOf();
     if (!config) return false;
+    // 手机上 node 和页面是一起起来的：宿主可能要几秒才监听上，这里等一会儿再判定"没有宿主"。
+    const deadline = Date.now() + 20000;
+    let response: Response | null = null;
+    while (Date.now() < deadline) {
+        try {
+            const attempt = await fetch(`${config.url}/health`, { signal: AbortSignal.timeout(1500) });
+            if (attempt.ok) {
+                response = attempt;
+                break;
+            }
+        } catch {
+            // 还没起来
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500));
+    }
     try {
-        const response = await fetch(`${config.url}/health`, { signal: AbortSignal.timeout(1500) });
-        if (!response.ok) return false;
+        if (!response) return false;
         const health = (await response.json()) as { wired?: number; total?: number };
         (window as unknown as { electron: unknown }).electron = nodeAt(config, []);
         console.log(`[mobileHost] 已接上宿主 ${config.url}：${health.wired ?? '?'}/${health.total ?? '?'} 个 rpc 方法可用`);

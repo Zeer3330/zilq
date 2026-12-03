@@ -19,6 +19,8 @@ class LocalAssetServer(
     private val assetRoot: String = "www",
     /** 每个请求的结果（路径、状态码），用来在页面上排查"某个 chunk 404 了"。 */
     private val onRequest: ((String, Int) -> Unit)? = null,
+    /** 设备上宿主（node）的地址：注入 index.html，页面据此装 window.electron 垫片。 */
+    private val hostUrl: String? = null,
 ) {
     companion object {
         private const val TAG = "ZilqAssetServer"
@@ -111,8 +113,11 @@ class LocalAssetServer(
             }
 
             val path = Uri.decode(parts[1].substringBefore('?'))
-            val bytes = readAsset(path)
+            var bytes = readAsset(path)
             onRequest?.invoke(path, if (bytes != null) 200 else 404)
+            if (bytes != null && path.endsWith("index.html") && hostUrl != null) {
+                bytes = injectHostUrl(bytes)
+            }
             if (bytes != null) {
                 respond(output, 200, mimeOf(path), if (method == "HEAD") ByteArray(0) else bytes, bytes.size)
             } else {
@@ -127,6 +132,15 @@ class LocalAssetServer(
                 }
             }
         }
+    }
+
+    /** 在 </head> 前塞一句宿主地址：页面读 window.__zilqHost 决定要不要装垫片。 */
+    private fun injectHostUrl(bytes: ByteArray): ByteArray {
+        val html = String(bytes, Charsets.UTF_8)
+        val script = "<script>window.__zilqHost={url:${'$'}{org.json.JSONObject.quote(hostUrl)}};</script>"
+        val at = html.indexOf("</head>")
+        val patched = if (at >= 0) html.substring(0, at) + script + html.substring(at) else script + html
+        return patched.toByteArray(Charsets.UTF_8)
     }
 
     private fun readAsset(path: String): ByteArray? {

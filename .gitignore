@@ -149,3 +149,9 @@ mobile/local.properties
 /dev/mobile-probe/android/
 # 手机宿主在桌面上当替身时的数据目录（设置、缓存、作品）
 /.zilq-mobile-data/
+# nodejs-mobile 的预编产物：43MB 的 libnode.so + 490 个头文件，用 mobile/scripts/fetch-libnode.mjs 取
+/mobile/app/src/main/jniLibs/
+/mobile/app/src/main/cpp/include/
+# 宿主与音源产物打进 APK 的那份副本
+/mobile/app/src/main/assets/node/
+/mobile/app/.cxx/

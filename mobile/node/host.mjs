@@ -18,13 +18,15 @@ import { loadSource, MOBILE_SOURCE_MODS } from './sources.mjs';
 
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const REPO = path.resolve(HERE, '../..');
 
 const args = process.argv.slice(2);
 const argOf = (name, fallback) => {
     const at = args.indexOf(name);
     return at >= 0 ? args[at + 1] : fallback;
 };
+
+// 仓库根：桌面上是 mobile/node 往上两级；手机上整个仓库被拷进私有目录，用 --repo 指过去。
+const REPO = path.resolve(argOf('--repo', path.resolve(HERE, '../..')));
 
 const DATA = path.resolve(argOf('--data', path.join(REPO, '.zilq-mobile-data')));
 const PORT = Number(argOf('--port', '8790'));

@@ -11,6 +11,10 @@ android {
 
     defaultConfig {
         applicationId = "top.izuna.zilq"
+        ndk {
+            // nodejs-mobile 的预编包只有 64 位 ARM 与 x86_64；手机基本都是 arm64-v8a。
+            abiFilters += listOf("arm64-v8a")
+        }
         minSdk = 26
         targetSdk = 34
         versionCode = 1
@@ -35,6 +39,13 @@ android {
             isMinifyEnabled = false
         }
     }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
 }
 
 // 渲染层产物（npm run build:mobile → dist-mobile/）在打包前同步进 assets/www。
@@ -45,6 +56,28 @@ val syncWebAssets by tasks.registering(Sync::class) {
 }
 
 tasks.named("preBuild") { dependsOn(syncWebAssets) }
+
+// 设备上的 node 跑的是仓库里的宿主脚本与音源产物：打包前拷一份进 assets/node，
+// 目录结构与仓库一致（host.mjs 用 --repo 指到这里，相对路径能对上）。
+val syncNodeAssets by tasks.registering(Sync::class) {
+    val repoRoot = rootProject.projectDir.parentFile
+    into(layout.projectDirectory.dir("src/main/assets/node"))
+    from(repoRoot.resolve("mobile/node")) { into("mobile/node") }
+    from(repoRoot.resolve("shared/hostApi.json")) { into("shared") }
+    from(repoRoot.resolve("electron")) {
+        include("karaokeTakes.cjs", "modSystem/builtinSources.cjs")
+        into("electron")
+    }
+    from(repoRoot.resolve("dist-mods")) { into("dist-mods") }
+    // 版本戳：内容变了才重新解包
+    doLast {
+        val stamp = layout.projectDirectory.file("src/main/assets/node/.stamp").asFile
+        stamp.parentFile.mkdirs()
+        stamp.writeText(System.currentTimeMillis().toString())
+    }
+}
+
+tasks.named("preBuild") { dependsOn(syncNodeAssets) }
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")

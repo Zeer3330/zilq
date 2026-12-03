@@ -54,10 +54,17 @@ class AppActivity : AppCompatActivity() {
         pendingLogin = intent.getStringExtra(EXTRA_LOGIN_PROVIDER)
         pendingPhoneLogin = intent.getStringExtra(EXTRA_PHONE_LOGIN)
 
-        val assetServer = LocalAssetServer(this) { path, status ->
-            // 只记失败：正常请求一条一个会把日志淹掉。
-            if (status != 200) record("[serve] $status $path")
-        }
+        // 先起 node：页面加载时垫片要能连上宿主的 /health（垫片自己会等一会）。
+        val nodeUp = NodeRuntime.start(this)
+        record("[app] node ${if (nodeUp) "启动中" else "没起来"}，宿主 ${NodeRuntime.hostUrl}")
+        val assetServer = LocalAssetServer(
+            context = this,
+            onRequest = { path, status ->
+                // 只记失败：正常请求一条一个会把日志淹掉。
+                if (status != 200) record("[serve] $status $path")
+            },
+            hostUrl = if (nodeUp) NodeRuntime.hostUrl else null,
+        )
         if (!assetServer.hasAssets()) {
             setContentView(hint("assets/www 里没有构建产物。\n先跑 npm run build:mobile，再重新 assembleDebug。"))
             return
