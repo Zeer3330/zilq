@@ -12,6 +12,8 @@ object NodeRuntime {
     private const val TAG = "ZilqNode"
     private const val ASSET_ROOT = "node"
     private const val HOST_PORT = 8790
+    /** 资源版本戳。名字不能以点开头：aapt 不会把 assets 里的隐藏文件打进 APK。 */
+    private const val STAMP = "stamp.txt"
 
     private var thread: Thread? = null
 
@@ -39,7 +41,8 @@ object NodeRuntime {
             running = true
             thread = Thread({
                 Log.i(TAG, "node 启动：${script.absolutePath}")
-                val code = nativeStart(script.absolutePath, root.absolutePath)
+                val logFile = File(root, "node.log")
+                val code = nativeStart(script.absolutePath, root.absolutePath, logFile.absolutePath)
                 running = false
                 Log.i(TAG, "node 退出，code=$code")
             }, "zilq-node").apply {
@@ -57,9 +60,9 @@ object NodeRuntime {
     /** 把 assets/node 拷到 filesDir/node（内容有变化时重拷，用时间戳文件判断版本）。 */
     private fun prepare(context: Context): File? {
         val target = File(context.filesDir, "node")
-        val stamp = File(target, ".stamp")
+        val stamp = File(target, STAMP)
         val version = runCatching {
-            context.assets.open("$ASSET_ROOT/.stamp").bufferedReader().use { it.readText().trim() }
+            context.assets.open("$ASSET_ROOT/$STAMP").bufferedReader().use { it.readText().trim() }
         }.getOrNull() ?: return null.also { Log.w(TAG, "assets/node 没有打包进来") }
 
         if (stamp.exists() && stamp.readText().trim() == version) return target
@@ -68,7 +71,7 @@ object NodeRuntime {
         target.deleteRecursively()
         target.mkdirs()
         copyAssetDir(context, ASSET_ROOT, target)
-        File(target, ".stamp").writeText(version)
+        File(target, STAMP).writeText(version)
         return target
     }
 
@@ -88,5 +91,5 @@ object NodeRuntime {
         }
     }
 
-    private external fun nativeStart(scriptPath: String, workDir: String): Int
+    private external fun nativeStart(scriptPath: String, workDir: String, logPath: String): Int
 }

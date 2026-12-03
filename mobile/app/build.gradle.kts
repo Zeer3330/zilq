@@ -8,12 +8,20 @@ plugins {
 android {
     namespace = "top.izuna.zilq"
     compileSdk = 34
+    // 跟 npm 上 nodejs-mobile-react-native 18.20.4 那份 libnode 对齐：用它那一代的 libc++_shared。
+    ndkVersion = "26.1.10909125"
 
     defaultConfig {
         applicationId = "top.izuna.zilq"
         ndk {
             // nodejs-mobile 的预编包只有 64 位 ARM 与 x86_64；手机基本都是 arm64-v8a。
             abiFilters += listOf("arm64-v8a")
+        }
+        externalNativeBuild {
+            cmake {
+                // libnode.so 依赖 libc++_shared.so：用 c++_shared 让 Gradle 把它一起打进 APK。
+                arguments.add("-DANDROID_STL=c++_shared")
+            }
         }
         minSdk = 26
         targetSdk = 34
@@ -37,6 +45,14 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+        }
+    }
+
+    // libnode.so 有 42MB：不压缩直接映射进内存时加载会出问题（别人踩过的坑），
+    // 改成安装时解压到磁盘（老的 extractNativeLibs 行为）。
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
         }
     }
 
@@ -71,7 +87,8 @@ val syncNodeAssets by tasks.registering(Sync::class) {
     from(repoRoot.resolve("dist-mods")) { into("dist-mods") }
     // 版本戳：内容变了才重新解包
     doLast {
-        val stamp = layout.projectDirectory.file("src/main/assets/node/.stamp").asFile
+        // 文件名不能以点开头：aapt 不打包 assets 里的隐藏文件，运行时就读不到版本戳了。
+        val stamp = layout.projectDirectory.file("src/main/assets/node/stamp.txt").asFile
         stamp.parentFile.mkdirs()
         stamp.writeText(System.currentTimeMillis().toString())
     }

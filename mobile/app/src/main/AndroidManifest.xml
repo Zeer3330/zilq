@@ -31,6 +31,12 @@
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:launchMode="singleTask" />
 
+        <!-- node 宿主跑在独立进程：见 NodeService 的注释。 -->
+        <service
+            android:name=".NodeService"
+            android:exported="false"
+            android:process=":node" />
+
         <!-- 网页登录：壳里打开平台的登录页，登录完把 cookie 交回页面。 -->
         <activity
             android:name=".LoginWebViewActivity"

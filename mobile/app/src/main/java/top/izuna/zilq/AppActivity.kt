@@ -54,16 +54,17 @@ class AppActivity : AppCompatActivity() {
         pendingLogin = intent.getStringExtra(EXTRA_LOGIN_PROVIDER)
         pendingPhoneLogin = intent.getStringExtra(EXTRA_PHONE_LOGIN)
 
-        // 先起 node：页面加载时垫片要能连上宿主的 /health（垫片自己会等一会）。
-        val nodeUp = NodeRuntime.start(this)
-        record("[app] node ${if (nodeUp) "启动中" else "没起来"}，宿主 ${NodeRuntime.hostUrl}")
+        // node 跑在 :node 进程里（libnode 和 WebView 的符号会互相串，同进程必崩）。
+        // 页面加载时垫片会等宿主最多 20 秒，所以这里不用等它。
+        NodeService.ensure(this)
+        record("[app] 已请求 node 进程，宿主 ${NodeRuntime.hostUrl}")
         val assetServer = LocalAssetServer(
             context = this,
             onRequest = { path, status ->
                 // 只记失败：正常请求一条一个会把日志淹掉。
                 if (status != 200) record("[serve] $status $path")
             },
-            hostUrl = if (nodeUp) NodeRuntime.hostUrl else null,
+            hostUrl = NodeRuntime.hostUrl,
         )
         if (!assetServer.hasAssets()) {
             setContentView(hint("assets/www 里没有构建产物。\n先跑 npm run build:mobile，再重新 assembleDebug。"))
