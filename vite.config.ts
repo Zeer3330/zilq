@@ -222,7 +222,14 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
     },
     build: {
       // 手机壳用 `--mode mobile`：产物给 WebView 加载，单独一个目录，目标按 Chromium 90 收窄。
-      ...(mobileShell ? { outDir: 'dist-mobile', target: 'chrome90', sourcemap: false } : {}),
+      ...(mobileShell ? {
+        outDir: 'dist-mobile',
+        target: 'chrome90',
+        // FOLIA_KEEP_OUTDIR=1 时不先清空产物目录：这台开发机的删除拦截会挡住 vite 的 emptyOutDir，
+        // 而哈希文件名让残留的旧 chunk 不会被引用。别的机器不设这个变量就是默认行为。
+        ...(process.env.FOLIA_KEEP_OUTDIR ? { emptyOutDir: false } : {}),
+        sourcemap: false,
+      } : {}),
       rollupOptions: {
         input: {
           main: 'index.html',
