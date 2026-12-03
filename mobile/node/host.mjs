@@ -9,10 +9,12 @@
 //   node mobile/node/host.mjs --list        # 打印 69 个 rpc 方法的实现状态
 
 import { createRequire } from 'node:module';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadSource, MOBILE_SOURCE_MODS } from './sources.mjs';
 
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -379,6 +381,127 @@ const ABSENT_STATUS_EVENTS = {
     'playback-sync-bridge-status-changed': { enabled: false },
 };
 
+// —— 音源模组：三点接入 ——
+// 1) 加载主入口；2) invokeModRpc 把渲染层的 folium.rpc.call 转给对应音源的处理函数；
+// 3) getSourceStates 报"谁是启用的"，界面据此显示音源列表。
+const sourceModules = new Map();
+for (const modId of MOBILE_SOURCE_MODS) {
+    try {
+        sourceModules.set(modId, loadSource({
+            modId,
+            dataDir: DATA,
+            send: (channel, payload) => broadcast(channel, payload),
+            log: (line) => console.log(line),
+        }));
+    } catch (error) {
+        console.warn(`[sources] ${modId} 加载失败：${String(error?.message ?? error)}`);
+    }
+}
+
+const sourceIdOf = (modId) => {
+    const entry = sourceModules.get(modId);
+    return entry ? entry.sourceIds[0] : modId;
+};
+
+wire('mods.invokeModRpc', async (modId, name, callArgs) => {
+    const entry = sourceModules.get(modId);
+    if (!entry) return { ok: false, error: `no-such-mod:${modId}` };
+    // 只记方法名与参数个数：参数里有搜索词和 cookie，不写进日志。
+    console.log(`[sources] ${modId}.${name}(${Array.isArray(callArgs) ? callArgs.length : '?'})`);
+    try {
+        return { ok: true, result: await entry.call(name, callArgs) };
+    } catch (error) {
+        return { ok: false, error: String(error?.message ?? error) };
+    }
+});
+
+wire('mods.getSourceStates', () => {
+    const rows = [];
+    const states = {};
+    for (const [modId, entry] of sourceModules) {
+        for (const sourceId of entry.sourceIds) {
+            states[sourceId] = 'enabled';
+            rows.push({
+                sourceId,
+                modId,
+                tier: 'host',
+                state: 'enabled',
+                name: null,
+                keepForMatching: false,
+                takeover: false,
+                loaded: true,
+                mainState: 'ready',
+            });
+        }
+    }
+    return { states, sources: rows };
+});
+
+wire('mods.reportSourcesRegistered', () => true);
+wire('mods.reportModsStartAlive', () => true);
+wire('mods.reportModsStartSettled', () => true);
+wire('mods.getModCallStats', () => ({}));
+const modDigestOf = (modId) => {
+    const file = path.join(REPO, 'dist-mods', modId, 'client.mjs');
+    try {
+        return crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex').slice(0, 12);
+    } catch {
+        return '0';
+    }
+};
+
+wire('mods.listMods', () => {
+    const mods = [];
+    for (const [modId, entry] of sourceModules) {
+        const manifest = readJson(path.join(REPO, 'dist-mods', modId, 'mod.json'), {}) ?? {};
+        const digest = modDigestOf(modId);
+        mods.push({
+            id: modId,
+            name: manifest.name ?? modId,
+            version: manifest.version ?? null,
+            author: manifest.author ?? null,
+            description: manifest.description ?? null,
+            permissions: Array.isArray(manifest.permissions) ? manifest.permissions : [],
+            status: 'loaded',
+            error: null,
+            enabled: true,
+            trustStale: false,
+            signature: { state: 'official', signer: null, keyId: null, verifiedAt: null },
+            devSource: false,
+            experimental: [],
+            embedOrigins: [],
+            folia: '>=2.0.0',
+            hasMain: true,
+            // 桌面上是 folia-mod://<id>/client.mjs；手机端指到本机服务，digest 进 query 让改过的模块重新 import。
+            clientUrl: `http://127.0.0.1:${PORT}/mods/${modId}/client.mjs?d=${digest}`,
+            loadOrder: mods.length,
+            warnings: [],
+            folium: 2,
+            tier: 'host',
+            kind: 'source',
+            contexts: null,
+            // 渲染层的 register 按 localId 找 id，必须是对象数组（给字符串会被判成"不是这个模组的音源"）。
+            sources: entry.sourceIds.map((sourceId) => ({
+                id: sourceId,
+                localId: sourceId,
+                name: manifest.sources?.find((source) => source.id === sourceId)?.name ?? sourceId,
+                state: 'enabled',
+                keepForMatching: false,
+                takeover: false,
+                requires: [],
+            })),
+            sourcesOff: false,
+            mainState: 'ready',
+        });
+    }
+    return {
+        mods,
+        ffmpeg: { available: false, path: null, version: null, candidates: [] },
+        directories: [],
+        startSkipped: false,
+    };
+});
+
 // —— 覆盖率 ——
 const hostApi = hostApiInitial;
 // 全部方法（含两个不走 IPC 的 local），覆盖率才有意义。
@@ -413,6 +536,32 @@ const reply = (response, status, payload) => {
 
 const server = http.createServer((request, response) => {
     if (request.method === 'OPTIONS') return reply(response, 204, {});
+    if (request.method === 'GET' && request.url.startsWith('/mods/')) {
+        // 音源 client 模块与语言表：桌面上走 folia-mod://，手机端用本机 HTTP（跨源 import 要 CORS）。
+        const [modId, ...rest] = request.url.slice('/mods/'.length).split('?')[0].split('/');
+        const relative = rest.join('/');
+        if (!/^[\w-]+$/.test(modId ?? '') || relative.includes('..')) {
+            return reply(response, 400, { ok: false, error: { message: 'bad mod path' } });
+        }
+        const file = path.join(REPO, 'dist-mods', modId, relative);
+        let body;
+        try {
+            body = fs.readFileSync(file);
+        } catch {
+            return reply(response, 404, { ok: false, error: { message: `no such mod file: ${modId}/${relative}` } });
+        }
+        const type = relative.endsWith('.json') ? 'application/json; charset=utf-8'
+            : relative.endsWith('.mjs') || relative.endsWith('.js') ? 'text/javascript; charset=utf-8'
+                : 'application/octet-stream';
+        response.writeHead(200, {
+            'content-type': type,
+            'content-length': body.length,
+            'access-control-allow-origin': '*',
+            'cache-control': 'no-store',
+        });
+        response.end(body);
+        return undefined;
+    }
     if (request.method === 'GET' && request.url === '/events') {
         response.writeHead(200, {
             'content-type': 'text/event-stream; charset=utf-8',
