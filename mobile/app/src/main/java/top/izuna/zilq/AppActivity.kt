@@ -1,22 +1,30 @@
 // mobile/app/src/main/java/top/izuna/zilq/AppActivity.kt
 // 正式入口：用本机 HTTP 服务把 assets/www 发出去，WebView 打开 http://127.0.0.1:<port>/。
-// 现在是「能跑起来」的壳：渲染层拿不到 window.electron 会走它自己的 Web 降级路径，
-// 所以先能看到界面、能验证布局与性能；RPC 垫片接上以后再变成完整版。
+// 页面起不来时不留黑屏：控制台与加载错误都记进 logcat 和 filesDir/webview.log，屏幕上给出可读的失败原因。
 package top.izuna.zilq
 
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.util.Log
 import android.view.ViewGroup
+import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import java.io.File
 
 class AppActivity : AppCompatActivity() {
 
@@ -25,26 +33,30 @@ class AppActivity : AppCompatActivity() {
         private const val LOGIN_REQUEST = 4101
         /** 启动即登录的平台 id：`MainActivity` 用它把网页登录串起来。 */
         const val EXTRA_LOGIN_PROVIDER = "loginProvider"
+        private const val KEEP_LINES = 60
+        private const val LOG_LIMIT_BYTES = 128 * 1024
+        private const val HEALTH_DELAY_MS = 9000L
     }
 
     private var webView: WebView? = null
     private var server: LocalAssetServer? = null
-    /** 页面加载完成后要自动发起的登录（由 MainActivity 带参数进来，方便在手机上验证）。 */
     private var pendingLogin: String? = null
+    private var pageUrl: String = ""
+    private val lines = ArrayDeque<String>()
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // 由 MainActivity 带进来的"启动即登录"（手机上验证用；正式入口以后由页面按钮触发）。
         pendingLogin = intent.getStringExtra(EXTRA_LOGIN_PROVIDER)
 
-        val assetServer = LocalAssetServer(this)
+        val assetServer = LocalAssetServer(this) { path, status ->
+            // 只记失败：正常请求一条一个会把日志淹掉。
+            if (status != 200) record("[serve] $status $path")
+        }
         if (!assetServer.hasAssets()) {
             setContentView(hint("assets/www 里没有构建产物。\n先跑 npm run build:mobile，再重新 assembleDebug。"))
             return
         }
-
         val port = assetServer.start()
         server = assetServer
 
@@ -55,6 +67,7 @@ class AppActivity : AppCompatActivity() {
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
+                databaseEnabled = true
                 mediaPlaybackRequiresUserGesture = false
                 useWideViewPort = true
                 loadWithOverviewMode = true
@@ -65,29 +78,58 @@ class AppActivity : AppCompatActivity() {
                 userAgentString = "$userAgentString ZilqMobile"
             }
             setBackgroundColor(0xFF111318.toInt())
-            webViewClient = WebViewClient()
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
             )
         }
 
-        // 页面可以主动调 window.ZilqShell.login('netease') 打开网页登录。
         view.addJavascriptInterface(ShellBridge(), "ZilqShell")
+        view.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                record("[console:${message.messageLevel()}] ${message.message()} @${message.sourceId()}:${message.lineNumber()}")
+                return true
+            }
+        }
         view.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(web: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                record("[page] 开始加载 $url")
+            }
+
             override fun onPageFinished(web: WebView, url: String?) {
-                val provider = pendingLogin ?: return
-                pendingLogin = null
-                startLogin(provider)
+                record("[page] 加载完成 $url")
+                val provider = pendingLogin
+                if (provider != null) {
+                    pendingLogin = null
+                    startLogin(provider)
+                }
+                web.postDelayed({ checkRendered(web) }, HEALTH_DELAY_MS)
+            }
+
+            override fun onReceivedError(web: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (!request.isForMainFrame) return
+                record("[page] 加载失败 ${error.errorCode} ${error.description} ${request.url}")
+                showFailure("页面加载失败", "${error.errorCode} ${error.description}\n${request.url}")
+            }
+
+            override fun onReceivedHttpError(web: WebView, request: WebResourceRequest, response: android.webkit.WebResourceResponse) {
+                if (!request.isForMainFrame) return
+                showFailure("页面 HTTP ${response.statusCode}", request.url.toString())
+            }
+
+            override fun onRenderProcessGone(web: WebView, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+                record("[page] 渲染进程退出 crashed=${detail?.didCrash()}")
+                showFailure("渲染进程退出", "didCrash=${detail?.didCrash()}，通常是内存不足")
+                return true
             }
         }
 
         val root = FrameLayout(this).apply { addView(view) }
         setContentView(root)
         webView = view
-        val url = "http://127.0.0.1:$port/"
-        Log.i(TAG, "loading $url")
-        view.loadUrl(url)
+        pageUrl = "http://127.0.0.1:$port/"
+        record("[app] 加载 $pageUrl（assets/www，端口 $port）")
+        view.loadUrl(pageUrl)
     }
 
     /** 页面调用的入口：打开某个平台的网页登录。 */
@@ -114,13 +156,83 @@ class AppActivity : AppCompatActivity() {
         if (requestCode != LOGIN_REQUEST || resultCode != Activity.RESULT_OK) return
         val provider = data?.getStringExtra(LoginWebViewActivity.EXTRA_PROVIDER) ?: return
         val cookie = data.getStringExtra(LoginWebViewActivity.EXTRA_COOKIE) ?: return
+        record("[login] $provider 登录成功，cookie 长度 ${cookie.length}")
         // 交给页面自己的回传入口：它写进音源页面存储并重读账号。
         val quoted = org.json.JSONObject.quote(cookie)
-        val script = "window.__zilqLoginResult && window.__zilqLoginResult(\"$provider\", $quoted)"
-        webView?.evaluateJavascript(script) { result ->
-            Log.i(TAG, "登录 cookie 已交给页面：$result")
+        webView?.evaluateJavascript("window.__zilqLoginResult && window.__zilqLoginResult(\"$provider\", $quoted)") { result ->
+            record("[login] 页面回传结果：$result")
         }
     }
+
+    /**
+     * 加载完等一会看页面有没有真的画出来：React 没挂上时 WebView 只显示背景色，
+     * 也就是用户说的"黑屏"。这里把原因摊到屏幕上，不用连电脑也能看到。
+     */
+    private fun checkRendered(web: WebView) {
+        web.evaluateJavascript(
+            """(() => {
+                const root = document.getElementById('root');
+                return JSON.stringify({
+                    children: root ? root.children.length : -1,
+                    bodyText: (document.body ? document.body.innerText : '').slice(0, 60),
+                    hasBridge: typeof window.electron,
+                });
+            })()""",
+        ) { raw ->
+            record("[page] 渲染检查 $raw")
+            val children = Regex("\"children\":(-?\\d+)").find(raw ?: "")?.groupValues?.get(1)?.toIntOrNull() ?: -1
+            if (children <= 0) {
+                val reason = lines.toList().takeLast(12).joinToString("\n")
+                showFailure("界面没有画出来（#root 是空的）", reason)
+            }
+        }
+    }
+
+    /** 出错时的整屏说明：错误 + 最近的控制台行 + 重试按钮。 */
+    private fun showFailure(title: String, detail: String) {
+        if (isFinishing) return
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#111318"))
+            setPadding(48, 120, 48, 48)
+        }
+        panel.addView(TextView(this).apply {
+            text = title
+            textSize = 18f
+            setTextColor(Color.parseColor("#f87171"))
+            setPadding(0, 0, 0, 24)
+        })
+        val scroll = ScrollView(this)
+        scroll.addView(TextView(this).apply {
+            text = detail
+            textSize = 11f
+            setTextColor(Color.parseColor("#d4d4d8"))
+        })
+        panel.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        panel.addView(Button(this).apply {
+            text = "重新加载"
+            setOnClickListener { recreate() }
+        })
+        panel.addView(Button(this).apply {
+            text = "把日志写到文件（${logFile().absolutePath}）"
+            setOnClickListener { record("[app] 手动写入日志"); }
+        })
+        setContentView(panel)
+    }
+
+    /** 控制台与加载错误：logcat + filesDir/webview.log，两边都能查。 */
+    private fun record(line: String) {
+        Log.i(TAG, line)
+        lines.addLast(line)
+        while (lines.size > KEEP_LINES) lines.removeFirst()
+        runCatching {
+            val file = logFile()
+            if (file.length() > LOG_LIMIT_BYTES) file.delete()
+            file.appendText("${System.currentTimeMillis()} $line\n")
+        }
+    }
+
+    private fun logFile(): File = File(filesDir, "webview.log")
 
     override fun onBackPressed() {
         val view = webView

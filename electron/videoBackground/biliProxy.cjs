@@ -4,7 +4,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
 
-const { openRequest } = require('./biliHttp.cjs');
+const { openRequestFinal } = require('./biliHttp.cjs');
 
 // electron/videoBackground/biliProxy.cjs
 // 本地流代理：renderer 拿到的永远是 http://127.0.0.1:<port>/v/<token>，
@@ -61,10 +61,14 @@ const createBiliProxy = (options = {}) => {
             .slice(0, 16));
     };
 
-    const registerRemote = (remoteUrl, headers) => {
+    const registerRemote = (remoteUrl, headers, backupUrls) => {
         const token = randomUUID();
         remoteTokens.set(token, {
             url: String(remoteUrl),
+            // 同一条轨的备用地址：主地址取不到（3xx 跟不下去、403、落在限流页）时按顺序换。
+            backups: Array.isArray(backupUrls)
+                ? backupUrls.filter(url => typeof url === 'string' && /^https?:/i.test(url)).slice(0, 4)
+                : [],
             headers: extraHeadersOf(headers),
             expiresAt: Date.now() + TOKEN_TTL_MS,
         });
@@ -118,38 +122,53 @@ const createBiliProxy = (options = {}) => {
         // 注册时留下的头先放进去；浏览器的 Range 最后写，分段是页面的播放器说了算。
         const headers = { ...extraHeadersOf(entry.headers) };
         if (req.headers.range) headers.Range = req.headers.range;
-        let upstream;
-        try {
-            upstream = await openRequest(entry.url, headers, 30000);
-        } catch (error) {
-            log('[videoBackground] 代理取流失败', error);
-            res.writeHead(502).end();
+        // 主地址 + 备用地址，一条一条试：B 站播放地址偶尔落到会 302 的镜像或直接 403，
+        // 同一条轨的 backupUrl 往往就是好的。
+        const sources = [entry.url, ...(entry.backups || [])];
+        let lastStatus = 0;
+        for (const source of sources) {
+            if (res.destroyed || req.destroyed) return;
+            let upstream;
+            let finalUrl = source;
+            try {
+                const opened = await openRequestFinal(source, headers, 30000);
+                upstream = opened.res;
+                finalUrl = opened.url;
+            } catch (error) {
+                log('[videoBackground] 代理取流失败', error);
+                continue;
+            }
+            const status = upstream.statusCode || 0;
+            const contentType = String(upstream.headers['content-type'] || '').toLowerCase();
+            // 3xx 没跟到底、或者落回来的是 HTML（重定向页 / 限流页），都算这条地址不可用。
+            if (status >= 300 || contentType.includes('text/html')) {
+                lastStatus = status;
+                upstream.resume();
+                log(`[videoBackground] 播放地址不可用 ${status} ${contentType || 'no-type'}，换下一条`);
+                continue;
+            }
+            if (finalUrl !== source) log('[videoBackground] 播放地址跳转后取流', new URL(finalUrl).host);
+            const passthrough = {};
+            for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified']) {
+                const value = upstream.headers[name];
+                if (value) passthrough[name] = Array.isArray(value) ? value.join(', ') : value;
+            }
+            res.writeHead(status === 206 ? 206 : 200, {
+                'Content-Type': 'video/mp4',
+                'Accept-Ranges': 'bytes',
+                'Cache-Control': 'no-store',
+                ...passthrough,
+            });
+            if (req.method === 'HEAD') {
+                upstream.resume();
+                res.end();
+                return;
+            }
+            upstream.on('error', () => res.destroy());
+            upstream.pipe(res);
             return;
         }
-        const status = upstream.statusCode || 0;
-        if (status >= 400) {
-            upstream.resume();
-            res.writeHead(status === 403 || status === 404 ? status : 502).end();
-            return;
-        }
-        const passthrough = {};
-        for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified']) {
-            const value = upstream.headers[name];
-            if (value) passthrough[name] = Array.isArray(value) ? value.join(', ') : value;
-        }
-        res.writeHead(status === 206 ? 206 : 200, {
-            'Content-Type': 'video/mp4',
-            'Accept-Ranges': 'bytes',
-            'Cache-Control': 'no-store',
-            ...passthrough,
-        });
-        if (req.method === 'HEAD') {
-            upstream.resume();
-            res.end();
-            return;
-        }
-        upstream.on('error', () => res.destroy());
-        upstream.pipe(res);
+        res.writeHead(lastStatus === 403 || lastStatus === 404 ? lastStatus : 502).end();
     };
 
     const handle = (req, res) => {

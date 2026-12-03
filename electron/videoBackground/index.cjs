@@ -198,7 +198,8 @@ const createVideoBackground = ({ app, safeStorage, log = () => {} }) => {
                     }
                 }
 
-                video.url = `${baseUrl}${proxy.registerRemote(remote)}`;
+                // 主地址会落到要 302 的镜像、也可能单独 403：把同一条轨的备用地址一起交给代理。
+                video.url = `${baseUrl}${proxy.registerRemote(remote, null, urls.video ? urls.video.backupUrl : [])}`;
                 return { ok: true, video, candidates };
             } catch (error) {
                 log(`[videoBackground] 候选 ${candidate.bvid} 取流失败`, error);
@@ -232,7 +233,7 @@ const createVideoBackground = ({ app, safeStorage, log = () => {} }) => {
         }
         if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) return fail('bad-url');
         const port = await proxy.start();
-        return { ok: true, url: `http://127.0.0.1:${port}${proxy.registerRemote(url, safeHeadersOf(input.headers))}` };
+        return { ok: true, url: `http://127.0.0.1:${port}${proxy.registerRemote(url, safeHeadersOf(input.headers), input.backupUrls)}` };
     };
 
     /** 自由搜索：只出候选列表，不取流。 */

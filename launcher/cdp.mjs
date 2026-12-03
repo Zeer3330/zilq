@@ -9,13 +9,17 @@
 //   node launcher/cdp.mjs call "方法" '{"json":...}' 直接发任意 CDP 方法
 //   node launcher/cdp.mjs shot [选择器] [输出路径]    截图（给选择器就裁它周围 24px，2 倍像素）
 //   node launcher/cdp.mjs ws <url> "表达式"          对指定 target 求值
-// 默认选 url 含 localhost:3000 的页面 target；加 --devtools 选 DevTools 窗口。
+// 默认选 url 含 localhost:3000 的页面 target；手机预览用 --match 127.0.0.1:4174；--devtools 选 DevTools 窗口。
 // 端口可用 FOLIA_CDP_PORT 覆盖。
 import http from 'node:http';
 import fs from 'node:fs/promises';
 
 const PORT = Number(process.env.FOLIA_CDP_PORT ?? 9223);
-const arg = process.argv.slice(2);
+// 默认找桌面版页面；手机预览窗口用 --match 127.0.0.1:4174 指过去。
+const rawArg = process.argv.slice(2);
+const matchAt = rawArg.indexOf('--match');
+const MATCH = matchAt >= 0 ? rawArg[matchAt + 1] : 'localhost:3000';
+const arg = matchAt >= 0 ? [...rawArg.slice(0, matchAt), ...rawArg.slice(matchAt + 2)] : rawArg;
 if (arg.length === 0) { console.error('用法见文件头注释'); process.exit(2); }
 let cmd = arg[0];
 const isDevtools = cmd === '--devtools';
@@ -82,7 +86,7 @@ try {
     }
     const pick = (t) => isDevtools
         ? t.url.startsWith('devtools://')
-        : t.type === 'page' && (t.url.includes('localhost:3000') || t.url.includes('127.0.0.1:3000'));
+        : t.type === 'page' && t.url.includes(MATCH);
     let target;
     if (cmd === 'ws') {
         target = targets.find(t => t.webSocketDebuggerUrl === arg[1]);

@@ -68,7 +68,14 @@ class ProbeWebViewActivity : AppCompatActivity() {
                         "utf-8",
                         200,
                         "OK",
-                        mapOf("Content-Encoding" to "identity", "X-Probe" to "intercepted"),
+                        // 探针页是从 file:// 打开的（源是 null），跨源 fetch 要 CORS 头，否则报 "Failed to fetch"。
+                        mapOf(
+                            "Content-Encoding" to "identity",
+                            "X-Probe" to "intercepted",
+                            "Access-Control-Allow-Origin" to "*",
+                            "Access-Control-Allow-Headers" to "*",
+                            "Access-Control-Allow-Methods" to "GET, POST, OPTIONS",
+                        ),
                         ByteArrayInputStream(gz),
                     )
                 }

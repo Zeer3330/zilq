@@ -37,6 +37,37 @@ const openRequest = (rawUrl, headers = {}, timeoutMs = 20000) => new Promise((re
     req.end();
 });
 
+const REDIRECT_CODES = new Set([301, 302, 303, 307, 308]);
+/** 跳转最多跟几跳；B 站的 302 一般一跳就到，多了就是环。 */
+const MAX_REDIRECT_HOPS = 4;
+
+/**
+ * 跟着 3xx 走到底，返回最终响应和最终地址。
+ * 播放地址里有一部分（`zz*.yirujs.com` 这类第三方镜像）先回 302 再给内容，
+ * 不跟的话拿到的是那页空 HTML，媒体元素直接报错。
+ */
+const openRequestFinal = async (rawUrl, headers = {}, timeoutMs = 20000, maxHops = MAX_REDIRECT_HOPS) => {
+    let current = rawUrl;
+    for (let hop = 0; hop <= maxHops; hop += 1) {
+        const res = await openRequest(current, headers, timeoutMs);
+        const status = res.statusCode || 0;
+        const location = res.headers.location;
+        if (!REDIRECT_CODES.has(status) || !location) return { res, url: current };
+        res.resume();
+        let next;
+        try {
+            next = new URL(location, current).toString();
+        } catch {
+            return { res, url: current };
+        }
+        // 只跟 http(s)：代理不能因为一个 Location 被带去别的协议。
+        if (!/^https?:/i.test(next)) return { res, url: current };
+        current = next;
+    }
+    // 跳个不停就当这条地址坏了，调用方会换下一条。
+    throw new Error('too-many-redirects');
+};
+
 /** 收完整 body。 */
 const getRaw = async (rawUrl, headers = {}, timeoutMs = 20000) => {
     const res = await openRequest(rawUrl, headers, timeoutMs);
@@ -58,7 +89,7 @@ const getJson = async (rawUrl, headers = {}, timeoutMs) => {
 
 /** 把远端流写进文件，返回字节数。失败时删掉半截文件，别留个坏缓存。 */
 const downloadToFile = async (rawUrl, filePath, headers = {}) => {
-    const res = await openRequest(rawUrl, headers, 60000);
+    const { res } = await openRequestFinal(rawUrl, headers, 60000);
     if ((res.statusCode || 0) >= 400) {
         res.resume();
         throw new Error(`download-http-${res.statusCode}`);
@@ -87,4 +118,4 @@ const downloadToFile = async (rawUrl, filePath, headers = {}) => {
     return bytes;
 };
 
-module.exports = { UA, REFERER, openRequest, getRaw, getJson, downloadToFile };
+module.exports = { UA, REFERER, openRequest, openRequestFinal, getRaw, getJson, downloadToFile };

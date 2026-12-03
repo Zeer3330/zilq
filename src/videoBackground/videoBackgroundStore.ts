@@ -97,6 +97,11 @@ export interface VideoBackgroundState extends VideoBackgroundSettings {
     searchCandidates: (keyword: string, song: SongResult | null, source?: string) => Promise<void>;
     /** 用户点了一条候选：记住它（按这首），并立刻换过去。 */
     pickCandidate: (bvid: string, song: SongResult | null) => Promise<void>;
+    /**
+     * 画面出不来（取流 403、地址过期、解码失败）：同一条视频重取一次地址。
+     * `code` 是 MediaError.code；1/3/4（格式/解码）再失败就标成 failed，2（网络）留给下次再试。
+     */
+    retryPlayback: (song: SongResult | null, code?: number) => Promise<void>;
     /** 忘掉这首歌的手选（下次重新自动挑）。 */
     forgetPin: (song: SongResult | null) => void;
     setPickerOpen: (open: boolean) => void;
@@ -162,6 +167,9 @@ const initial = loadSettings();
 let requestSeq = 0;
 // 切页签/连点搜索时，旧搜索的返回不能盖掉新页签的候选。
 let searchSeq = 0;
+// 同一条视频自动重取的记录：每个地址只重取一次，同一条视频最多换 3 次，免得放不出来的地址被反复请求。
+let playbackRetry: { bvid: string; tried: Set<string> } = { bvid: '', tried: new Set() };
+const PLAYBACK_RETRY_LIMIT = 3;
 
 export const useVideoBackgroundStore = create<VideoBackgroundState>((set, get) => ({
     ...initial,
@@ -377,6 +385,22 @@ export const useVideoBackgroundStore = create<VideoBackgroundState>((set, get) =
         }
         set({ pickerOpen: false });
         await get().resolveForSong(song, { force: true, bvid });
+    },
+
+    retryPlayback: async (song, code) => {
+        const status = get().status;
+        if (!song || status.phase !== 'ready' || !status.bvid) return;
+        if (playbackRetry.bvid !== status.bvid) playbackRetry = { bvid: status.bvid, tried: new Set() };
+        // 这个地址已经重取过一次还放不出来，或者同一条视频换够了：别再请求了。
+        if (playbackRetry.tried.has(status.url) || playbackRetry.tried.size >= PLAYBACK_RETRY_LIMIT) {
+            // 格式/解码类（1 不支持、3 解码失败、4 源不可用）说明这条视频本身就放不出，标成失败让面板说清楚；
+            // 网络类（2）先不动，等下次换歌或手点重搜。
+            if (code !== 2) set({ status: { ...status, phase: 'failed', error: 'playback-failed' } });
+            return;
+        }
+        console.warn('[视频背景] 画面出不来，重取一次地址', { bvid: status.bvid, code, tried: playbackRetry.tried.size });
+        playbackRetry.tried.add(status.url);
+        await get().resolveForSong(song, { force: true, bvid: status.bvid });
     },
 
     forgetPin: (song) => {

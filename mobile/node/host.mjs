@@ -210,8 +210,9 @@ wire('debugGetRenderedFonts', () => []);
 // —— 模型：桌面上是随包资源，这里先按"没有"回答 ——
 wire('getAutomixModelsPresent', () => ({ beat_this: false, htdemucs: false, htdemucs_gpu: false }));
 wire('getGpuPreferenceState', () => null);
-wire('checkLegacyModels', () => ({ missing: [], present: [] }));
-wire('resolveLegacyModels', () => true);
+// 形状是 { dir, count, bytes } | null：给别的形状会让提示框算出 NaN MB 并挡在第一屏。
+wire('checkLegacyModels', () => null);
+wire('resolveLegacyModels', () => ({ ok: true }));
 
 // —— 下载：队列状态落盘；真正的字节流等 M2 接上取址通道 ——
 wire('listSongDownloads', () => readJson(files.downloads, { jobs: [] }));

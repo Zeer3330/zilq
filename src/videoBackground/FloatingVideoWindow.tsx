@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { GripHorizontal, ListVideo, X } from 'lucide-react';
 import { PlayerState } from '../types';
 import { currentTime } from '../stores/motionSignals';
-import { selectDisplayPlayerState, usePlaybackStore } from '../stores/usePlaybackStore';
+import { selectDisplayPlayerState, selectDisplaySong, usePlaybackStore } from '../stores/usePlaybackStore';
 import { parseMvId } from './mvSources';
 import { useVideoBackgroundStore } from './videoBackgroundStore';
 
@@ -164,6 +164,13 @@ const FloatingVideoWindow: React.FC = () => {
                 preload="auto"
                 className="absolute inset-0 h-full w-full object-cover"
                 style={{ filter: blurPx > 0 ? `blur(${blurPx}px)` : undefined }}
+                // 和背景层一样：画面出不来就让 store 换一次地址。
+                onError={() => {
+                    void useVideoBackgroundStore.getState().retryPlayback(
+                        selectDisplaySong(usePlaybackStore.getState()),
+                        videoRef.current?.error?.code,
+                    );
+                }}
             />
             <div
                 className="absolute inset-x-0 top-0 flex h-7 cursor-grab items-center gap-1.5 bg-gradient-to-b from-black/70 to-transparent px-2 text-[11px] text-white/85 active:cursor-grabbing"

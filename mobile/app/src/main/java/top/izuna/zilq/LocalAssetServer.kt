@@ -17,6 +17,8 @@ import java.net.Socket
 class LocalAssetServer(
     private val context: Context,
     private val assetRoot: String = "www",
+    /** 每个请求的结果（路径、状态码），用来在页面上排查"某个 chunk 404 了"。 */
+    private val onRequest: ((String, Int) -> Unit)? = null,
 ) {
     companion object {
         private const val TAG = "ZilqAssetServer"
@@ -110,6 +112,7 @@ class LocalAssetServer(
 
             val path = Uri.decode(parts[1].substringBefore('?'))
             val bytes = readAsset(path)
+            onRequest?.invoke(path, if (bytes != null) 200 else 404)
             if (bytes != null) {
                 respond(output, 200, mimeOf(path), if (method == "HEAD") ByteArray(0) else bytes, bytes.size)
             } else {

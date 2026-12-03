@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { PlayerState } from '../types';
 import { currentTime } from '../stores/motionSignals';
-import { selectDisplayPlayerState, usePlaybackStore } from '../stores/usePlaybackStore';
+import { selectDisplayPlayerState, selectDisplaySong, usePlaybackStore } from '../stores/usePlaybackStore';
 import { useVideoBackgroundStore } from './videoBackgroundStore';
 
 // src/videoBackground/MvBackgroundLayer.tsx
@@ -114,6 +114,13 @@ const MvBackgroundLayer: React.FC<MvBackgroundLayerProps> = ({ paused, visible }
             playsInline
             preload="auto"
             aria-hidden
+            // 画面出不来（代理取不到流、地址过期、编码不支持）：让 store 换一次地址，别停在黑屏。
+            onError={() => {
+                const current = usePlaybackStore.getState();
+                const song = selectDisplaySong(current);
+                // 解码/格式类的错误码 1/3/4 与网络类 2 都试一次；重取仍失败的由 store 判断要不要收摊。
+                void useVideoBackgroundStore.getState().retryPlayback(song, videoRef.current?.error?.code);
+            }}
             className="absolute inset-0 h-full w-full pointer-events-none"
             style={{
                 opacity,
