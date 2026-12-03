@@ -36,6 +36,10 @@ export const CREDENTIAL_OBJECT_FACTORIES = { 'sources/kugou/main/kugouApiBridge.
  * @type {Record<string, Record<string, string[]>>}
  */
 export const CREDENTIAL_WRITERS = {
+    'src/mobile/nativeLogin.ts': {
+        // 手机壳的网页登录：壳确认登录成功（读到 MUSIC_U）之后才回传，写进去的就是那次登录的 cookie
+        applyCookie: ['cookie'],
+    },
     'src/services/onlineMusic/providerStorage.ts': {
         // 会话值的存取原语本身：键由调用方给，调用方受这张表约束
         writeProviderSessionValue: ['*'],

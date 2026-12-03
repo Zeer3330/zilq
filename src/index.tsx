@@ -5,6 +5,7 @@ import { installDebugModule } from './services/debug/debugModule';
 import { installMemorySampleFeed } from './services/debug/memorySamples';
 import { isPerfCheckSurface } from './utils/appSurface';
 import { installMobileHostBridge } from './mobile/hostBridge';
+import { installNativeLoginBridge } from './mobile/nativeLogin';
 // import { installCoverSizeAudit } from './services/debug/coverSizeSamples';
 // @ts-ignore
 globalThis.Buffer = Buffer;
@@ -32,6 +33,7 @@ installGlobalVisualizerFrameRateLimiter();
 // 桌面构建的 mode 不是 mobile，这一句直接跳过。
 if (import.meta.env.MODE === 'mobile') {
     void installMobileHostBridge();
+    installNativeLoginBridge();
 }
 
 void import('./bootstrap');

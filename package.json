@@ -23,6 +23,7 @@
     "mobile:host": "node mobile/node/host.mjs",
     "mobile:host:list": "node mobile/node/host.mjs --list",
     "probe:play": "node dev/mobile-probe/node/launch-play-probe.mjs",
+    "probe:login": "node dev/mobile-probe/node/launch-login-probe.mjs",
     "build:vercel-api": "tsc -p api-ts/tsconfig.json",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && node dev/sources/typecheck.mjs",

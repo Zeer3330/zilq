@@ -40,6 +40,9 @@ class MainActivity : AppCompatActivity() {
         root.addButton("打开应用（dist-mobile）") {
             startActivity(Intent(this, AppActivity::class.java))
         }
+        root.addButton("打开应用并登录网易云（网页登录）") {
+            startActivity(Intent(this, AppActivity::class.java).putExtra(AppActivity.EXTRA_LOGIN_PROVIDER, "netease"))
+        }
         root.addButton("① 后台播放探针") {
             startActivity(ProbeWebViewActivity.intent(this, "audio-probe.html", intercept = false))
         }

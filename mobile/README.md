@@ -82,7 +82,35 @@ npm run probe:play -- kugou 周杰伦      # 换音源/关键词
 实测（2026-12-03）：网易云未登录也能取到地址并出声（`m802.music.126.net`，2.5 秒后 `currentTime` 2.43）；
 酷狗与 QQ 在未登录时明确回 `no URL` / `no play link`——这两家要登录态才给地址，不是链路问题。
 
+## 网页登录（原生登录的落地方式）
+
+"调起 App 再回跳"需要对方开放平台把我们的包名与签名加进白名单，个人项目拿不到；可行的是
+**壳里开一个 WebView 打开平台登录页，登录完成后读 cookie 交回页面**——用户不用第二台手机扫码。
+
+- `LoginWebViewActivity`：手机 UA 打开 `music.163.com/login`，每 1.5 秒读一次 `CookieManager`，
+  读到 `MUSIC_U=` 就把整段 cookie 带回（`WebLoginTarget` 里按平台配起点、域与标志名）。
+- `AppActivity`：页面可调 `window.ZilqShell.login('netease')`；结果回来后用 `evaluateJavascript`
+  调页面的 `window.__zilqLoginResult(provider, cookie)`。
+- `src/mobile/nativeLogin.ts`（只在 mobile 构建里装）：写 `online_provider:netease:cookie`，再 `omni.readAccount` 重读账号。
+- 只有网易云走这条：它的 cookie 在渲染层；酷狗与 QQ 的会话是 provider 用 `seal` 出来的加密信封，
+  要在 `sources/<id>/main` 加"导入 cookie"的 rpc 才能接（还没做）。
+- 手机上验证：开发者入口里那颗「打开应用并登录网易云（网页登录）」。
+
 ## 当前状态（2026-12-02）
+
+## 网页登录（原生登录的落地方式）
+
+"调起 App 再回跳"需要对方开放平台把我们的包名与签名加进白名单，个人项目拿不到；可行的是
+**壳里开一个 WebView 打开平台登录页，登录完成后读 cookie 交回页面**——用户不用第二台手机扫码。
+
+- `LoginWebViewActivity`：手机 UA 打开 `music.163.com/login`，每 1.5 秒读一次 `CookieManager`，
+  读到 `MUSIC_U=` 就把整段 cookie 带回（`WebLoginTarget` 里按平台配起点、域与标志名）。
+- `AppActivity`：页面可调 `window.ZilqShell.login('netease')`；结果回来后用 `evaluateJavascript`
+  调页面的 `window.__zilqLoginResult(provider, cookie)`。
+- `src/mobile/nativeLogin.ts`（只在 mobile 构建里装）：写 `online_provider:netease:cookie`，再 `omni.readAccount` 重读账号。
+- 只有网易云走这条：它的 cookie 在渲染层；酷狗与 QQ 的会话是 provider 用 `seal` 出来的加密信封，
+  要在 `sources/<id>/main` 加"导入 cookie"的 rpc 才能接（还没做）。
+- 手机上验证：开发者入口里那颗「打开应用并登录网易云（网页登录）」。
 
 ## 当前状态（2026-12-02）
 

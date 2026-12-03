@@ -31,6 +31,12 @@
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:launchMode="singleTask" />
 
+        <!-- 网页登录：壳里打开平台的登录页，登录完把 cookie 交回页面。 -->
+        <activity
+            android:name=".LoginWebViewActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
         <activity
             android:name=".ProbeWebViewActivity"
             android:exported="false"

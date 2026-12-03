@@ -75,7 +75,10 @@
 > client 模块由本机 HTTP 发出（替代 `folia-mod://`），三家都注册成功；网易云与 QQ 的 API 服务分别起在
 > 本机端口上（状态 running），`omni.searchSongs('周杰伦')` 经酷狗拿到真实结果。
 > **播放已通**：`omni.getAudioSource` → `Audio.play()`，网易云未登录即可出声（`currentTime` 2.43s @2.5s）；
-> 酷狗/QQ 未登录时明确拒绝给地址。`npm run probe:play` 可复跑。登录与后台服务仍未接。
+> 酷狗/QQ 未登录时明确拒绝给地址。`npm run probe:play` 可复跑。
+> **登录**：三家扫码在宿主上都能出图、能轮询（`npm run probe:login`，过期自动换码）；"调起 App 回跳"要开放平台
+> 资质，做不到，所以改走**壳内 WebView 网页登录 + 读 cookie**，先从网易云做通（cookie 存渲染层，不用改 `sources/`）。
+> 酷狗/QQ 要 provider 自己写加密会话，需要给 `sources/<id>/main` 加导入 cookie 的 rpc。
 
 ### M2 · 能当播放器用
 
