@@ -52,17 +52,28 @@ const createSeal = (dataDir) => {
     return {
         isEncryptionAvailable: () => true,
         encryptString: (text) => {
-            const iv = crypto.randomBytes(12);
-            const cipher = crypto.createCipheriv('aes-256-gcm', keyOf(), iv);
-            const body = Buffer.concat([cipher.update(String(text), 'utf8'), cipher.final()]);
-            return Buffer.concat([iv, cipher.getAuthTag(), body]);
+            try {
+                const iv = crypto.randomBytes(12);
+                const cipher = crypto.createCipheriv('aes-256-gcm', keyOf(), iv);
+                const body = Buffer.concat([cipher.update(String(text), 'utf8'), cipher.final()]);
+                return Buffer.concat([iv, cipher.getAuthTag(), body]);
+            } catch (error) {
+                console.warn('[mobileSources] seal.encryptString 失败', error);
+                throw error;
+            }
         },
         decryptString: (buffer) => {
-            const iv = buffer.subarray(0, 12);
-            const tag = buffer.subarray(12, 28);
-            const decipher = crypto.createDecipheriv('aes-256-gcm', keyOf(), iv);
-            decipher.setAuthTag(tag);
-            return Buffer.concat([decipher.update(buffer.subarray(28)), decipher.final()]).toString('utf8');
+            try {
+                if (!Buffer.isBuffer(buffer)) throw new TypeError('decryptString 需要一个 Buffer');
+                const iv = buffer.subarray(0, 12);
+                const tag = buffer.subarray(12, 28);
+                const decipher = crypto.createDecipheriv('aes-256-gcm', keyOf(), iv);
+                decipher.setAuthTag(tag);
+                return Buffer.concat([decipher.update(buffer.subarray(28)), decipher.final()]).toString('utf8');
+            } catch (error) {
+                console.warn('[mobileSources] seal.decryptString 失败', error);
+                throw error;
+            }
         },
     };
 };
@@ -78,7 +89,7 @@ const createSeal = (dataDir) => {
 export const loadSource = ({ modId, dataDir, send, log }) => {
     const dir = path.join(REPO, 'dist-mods', modId);
     // 音源把第三方依赖压在 deps.<hash>.asar 里（桌面由 Electron 认），纯 node 要先解出来。
-    prepareAsarDeps(path.join(REPO, 'dist-mods'), log);
+    prepareAsarDeps(path.join(REPO, 'dist-mods'), log, process.env.TMPDIR);
     const manifest = readJson(path.join(dir, 'mod.json'), null);
     if (!manifest) throw new Error(`没有找到 ${modId} 的构建产物（npm run sources:build）`);
     const row = BUILTIN_SOURCE_TABLE[modId] ?? {};
@@ -144,8 +155,16 @@ export const loadSource = ({ modId, dataDir, send, log }) => {
             store: {
                 get: (key) => (grantedKeys.has(key) ? readJson(storeOf(key), undefined) : undefined) ?? undefined,
                 set: (key, value) => {
-                    if (!grantedKeys.has(key)) throw new Error(`legacy-key-not-claimed:${key}`);
-                    writeJson(storeOf(key), value);
+                    if (!grantedKeys.has(key)) {
+                        console.warn(`[mobileSources] legacy.store 键未获授权：${key}`);
+                        throw new Error(`legacy-key-not-claimed:${key}`);
+                    }
+                    try {
+                        writeJson(storeOf(key), value);
+                    } catch (error) {
+                        console.warn('[mobileSources] legacy.store.set 失败', key, error);
+                        throw error;
+                    }
                 },
                 has: (key) => fs.existsSync(storeOf(key)),
                 delete: (key) => {

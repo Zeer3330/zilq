@@ -121,6 +121,8 @@ function createSessionPersistence({ store, safeStorage, platform, warn }) {
     };
     const report = (event, error) => warn(`[KuGouSession] ${event}`, {
         name: error instanceof Error ? error.name : 'Error',
+        // TypeError 只报个名字没法查：带上原文，桌面与手机都能看见。
+        message: error instanceof Error ? error.message : String(error),
     });
     const userIdOf = cookies => cookies?.userid || cookies?.user_id || null;
     // The account of the cookies that are on disk as far as this run knows (loaded, or last saved); null for none.

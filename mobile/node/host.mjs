@@ -29,6 +29,13 @@ const argOf = (name, fallback) => {
 const REPO = path.resolve(argOf('--repo', path.resolve(HERE, '../..')));
 
 const DATA = path.resolve(argOf('--data', path.join(REPO, '.zilq-mobile-data')));
+
+// Android 没有 /tmp，但 Node 的 os.tmpdir() 在这里会给出 /tmp：网易云的 worker 要往那儿写
+// anonymous_token / xeapi_public_key。把 TMPDIR 指到数据目录，worker 用 SHARE_ENV 会继承。
+const TMP_DIR = path.join(DATA, 'tmp');
+fs.mkdirSync(TMP_DIR, { recursive: true });
+process.env.TMPDIR = TMP_DIR;
+
 const PORT = Number(argOf('--port', '8790'));
 const LIST_ONLY = args.includes('--list');
 
