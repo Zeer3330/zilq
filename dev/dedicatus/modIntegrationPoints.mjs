@@ -39,6 +39,7 @@ export const MOD_INTEGRATION_POINTS = [
     'src/hooks/useRemoteControlActions.ts', // README 没写（待补）
     'src/karaoke/KaraokeStage.tsx',
     'src/mobile/nativeLogin.ts',
+    'src/mobile/phoneLogin.ts',
     'src/services/onlineMusic/web/foliumWebSource.ts',
     'src/services/remoteControlActions.ts',
 ];

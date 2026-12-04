@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Smartphone } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { LibraryLoginCompletion, LibraryLoginSessionSnapshot, LibraryProviderSetupSnapshot } from '../../../library/core/account/account.contract';
 import { resolveLoginSessionReportRoute, translateLoginSelfCheck } from '../../../library/core/account/useLibraryAccount';
@@ -7,6 +8,8 @@ import { providerDisplayName } from '../../../i18n/providerName';
 import type { LoginFailure } from '../../../types/loginFailure';
 import type { OnlineProviderId, ProviderAccountSummary } from '../../../types/onlineMusic';
 import { useKitReducedMotion } from '../../modal/settings/kit/motion';
+import { Button } from '../../modal/settings/kit/Button';
+import PhoneLoginForm from '../../../mobile/PhoneLoginForm';
 import { Unfold } from '../../modal/settings/kit/Reveal';
 import { LoginDoneFlight, LoginDoneFlood, LoginDoneTile, loginDoneColours, useLoginDone } from '../done/LoginDone';
 import { loginDonePlaying } from '../done/loginDoneFrame';
@@ -100,6 +103,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     setup = null, canOpenSetup = false, onOpenSetup = nothing, onSetupAction = nothingDone, onFinishSetup = nothing,
 }) => {
     const { t } = useTranslation();
+    // 手机端在二维码那一幅右下角的「手机号登录」：只在移动构建里出现，桌面一行都不变。
+    const [phoneMode, setPhoneMode] = useState(false);
     const still = useKitReducedMotion();
     const providerId = chosen?.providerId ?? null;
     const summary = rows.find(row => row.providerId === providerId) ?? null;
@@ -109,9 +114,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     const failure: LoginFailure | null = providerId ? login?.failure ?? null : null;
     const shownSetup = setup && setup.providerId === providerId ? setup : null;
     const scene = loginScene({ lead: chosen?.lead ?? null, phase: login?.phase ?? null, inBrowser, failed: Boolean(failure), providerId, setup: shownSetup !== null });
+    const phoneAvailable = import.meta.env.MODE === 'mobile'
+        && providerId === 'netease'
+        // 扫码失败时更要给退路：'failed' 也留着这颗入口。
+        && (scene === 'code' || scene === 'methods' || scene === 'browser-ready' || scene === 'preparing' || scene === 'failed');
     // 选中的登录方式自己的说明（浏览器登录的几种方式靠它说清楚差在哪）。
     const methodNote = login?.methods.find(method => method.id === login.selectedMethodId)?.noteKey;
     const texts = login?.texts ?? null;
+    useEffect(() => { setPhoneMode(false); }, [providerId, scene]);
     const retry = onStart;
     const retryLabel = t(inBrowser ? 'home.loginBrowserRetry' : 'home.retryQr');
     const switchAction: MessageAction[] = providerId && providerId !== activeProviderId
@@ -254,7 +264,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 />
             )}
             column={lie => <PlatformColumn rows={rows} chosenId={providerId} onChoose={row => onChoose(row.providerId)} onInstallSourceMod={onInstallSourceMod} lie={lie} />}
-            tile={(
+            tile={phoneMode ? (
+                // 手机号那一幅不摆二维码：那块画换成手机，表单也不再挤在二维码下面。
+                <div className="flex h-[200px] w-[200px] shrink-0 items-center justify-center rounded-xl bg-[var(--st-fill)] text-[color:var(--st-t2)]">
+                    <Smartphone size={64} strokeWidth={1.5} />
+                </div>
+            ) : (
                 <LoginTile
                     tileRef={element => { doneParts.current.tile = element; }}
                     doneLayer={playing && colours ? (source, onPaper) => (
@@ -272,24 +287,35 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     pendingText={t('home.loginMethodPending')}
                 />
             )}
-            message={scene === 'form' && providerId
-                ? <FormLogin providerId={providerId} onSubmitForm={values => onSubmitForm(providerId, values)} />
+            message={phoneMode && providerId
+                ? <PhoneLoginForm onDone={onClose} onBack={() => setPhoneMode(false)} />
                 : (
-                    <LoginMessage
-                        sceneKey={sceneKey}
-                        headline={headline}
-                        note={note}
-                        quote={quote}
-                        methods={login && login.methods.length > 0 && chosen?.lead === 'sign-in' && scene !== 'reading' && scene !== 'checking' && scene !== 'setup' ? {
-                            options: login.methods.map(method => ({ value: method.id, label: t(method.labelKey), icon: loginMethodIcon(method.iconKey) })),
-                            value: login.selectedMethodId,
-                            onChange: onSelectMethod,
-                        } : undefined}
-                        actions={actions}
-                        waitFor={waitFor}
-                        details={details ? { open: detailsOpen, onToggle: () => setDetailsOpen(open => !open) } : undefined}
-                        steps={stepMarks(scene, inBrowser, login?.checksAfterLogin ?? false)}
-                    />
+                    <div className="flex w-full flex-col gap-2">
+                        {scene === 'form' && providerId
+                            ? <FormLogin providerId={providerId} onSubmitForm={values => onSubmitForm(providerId, values)} />
+                            : (
+                                <LoginMessage
+                                    sceneKey={sceneKey}
+                                    headline={headline}
+                                    note={note}
+                                    quote={quote}
+                                    methods={login && login.methods.length > 0 && chosen?.lead === 'sign-in' && scene !== 'reading' && scene !== 'checking' && scene !== 'setup' ? {
+                                        options: login.methods.map(method => ({ value: method.id, label: t(method.labelKey), icon: loginMethodIcon(method.iconKey) })),
+                                        value: login.selectedMethodId,
+                                        onChange: onSelectMethod,
+                                    } : undefined}
+                                    actions={actions}
+                                    waitFor={waitFor}
+                                    details={details ? { open: detailsOpen, onToggle: () => setDetailsOpen(open => !open) } : undefined}
+                                    steps={stepMarks(scene, inBrowser, login?.checksAfterLogin ?? false)}
+                                />
+                            )}
+                        {phoneAvailable && (
+                            <div className="flex justify-end">
+                                <Button variant="quiet" onClick={() => setPhoneMode(true)}>{t('home.phoneLogin')}</Button>
+                            </div>
+                        )}
+                    </div>
                 )}
             below={details ? <Unfold open={detailsOpen}>{details}</Unfold> : checklist}
         />
