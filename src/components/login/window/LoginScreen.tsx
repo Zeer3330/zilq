@@ -121,7 +121,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     // 选中的登录方式自己的说明（浏览器登录的几种方式靠它说清楚差在哪）。
     const methodNote = login?.methods.find(method => method.id === login.selectedMethodId)?.noteKey;
     const texts = login?.texts ?? null;
-    useEffect(() => { setPhoneMode(false); }, [providerId, scene]);
+    // 手机号登录是用户自己点进去的一幅：二维码那边的阶段怎么变（过期、自动重取、被扫、服务报错）
+    // 都不该把人踢回扫码。只在换平台、或把登录页关掉时复位。
+    useEffect(() => { if (!isOpen) setPhoneMode(false); }, [isOpen]);
+    useEffect(() => { setPhoneMode(false); }, [providerId]);
     const retry = onStart;
     const retryLabel = t(inBrowser ? 'home.loginBrowserRetry' : 'home.retryQr');
     const switchAction: MessageAction[] = providerId && providerId !== activeProviderId
