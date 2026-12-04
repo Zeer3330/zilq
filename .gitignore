@@ -155,3 +155,6 @@ mobile/local.properties
 # 宿主与音源产物打进 APK 的那份副本
 /mobile/app/src/main/assets/node/
 /mobile/app/.cxx/
+
+# ICU 数据（31MB），由 mobile/scripts/fetch-icu.mjs 取
+/mobile/node/icudt72l.dat
