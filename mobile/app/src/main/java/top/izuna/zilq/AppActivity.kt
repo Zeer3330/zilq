@@ -207,7 +207,7 @@ class AppActivity : AppCompatActivity() {
      * 加载完等一会看页面有没有真的画出来：React 没挂上时 WebView 只显示背景色，
      * 也就是用户说的"黑屏"。这里把原因摊到屏幕上，不用连电脑也能看到。
      */
-    private fun checkRendered(web: WebView) {
+    private fun checkRendered(web: WebView, attempt: Int = 0) {
         web.evaluateJavascript(
             """(() => {
                 const root = document.getElementById('root');
@@ -220,9 +220,9 @@ class AppActivity : AppCompatActivity() {
         ) { raw ->
             record("[page] 渲染检查 $raw")
             val children = Regex("\"children\":(-?\\d+)").find(raw ?: "")?.groupValues?.get(1)?.toIntOrNull() ?: -1
-            if (children <= 0) {
-                val reason = lines.toList().takeLast(12).joinToString("\n")
-                showFailure("界面没有画出来（#root 是空的）", reason)
+            // 只记日志，不换界面：首屏在模拟器/慢设备上可能要等垫片，判早了会把好好的页面换掉。
+            if (children <= 0 && attempt < 2) {
+                web.postDelayed({ checkRendered(web, attempt + 1) }, 10000)
             }
         }
     }

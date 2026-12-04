@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '../..');
-const ABI = process.argv[2] ?? 'arm64-v8a';
+// 不带参数就两个都取：真机 arm64-v8a，模拟器 x86_64。
+const ABIS = process.argv[2] ? [process.argv[2]] : ['arm64-v8a', 'x86_64'];
 const VERSION = process.env.NODEJS_MOBILE_VERSION ?? '18.20.4';
 const MIRRORS = ['', 'https://registry.npmmirror.com'];
 const tarball = `/-/nodejs-mobile-react-native-${VERSION}.tgz`;
@@ -35,14 +36,19 @@ if (!fs.existsSync(tgzPath) || fs.statSync(tgzPath).size < 10_000_000) download(
 
 const work = path.join(REPO, '.zilq-mobile-data/njm');
 fs.mkdirSync(work, { recursive: true });
-execFileSync('tar', ['-xzf', tgzPath, '-C', work, `package/android/libnode/bin/${ABI}/libnode.so`, 'package/android/libnode/include'], { stdio: 'inherit' });
+const wanted = ABIS.map((abi) => `package/android/libnode/bin/${abi}/libnode.so`);
+// 用相对文件名 + cwd：Git Bash 的 tar 会把 F:/... 当成「远程主机 F」。
+execFileSync('tar', ['-xzf', path.basename(tgzPath), ...wanted, 'package/android/libnode/include'], { stdio: 'inherit', cwd: work });
 
-const jniDir = path.join(REPO, 'mobile/app/src/main/jniLibs', ABI);
-fs.mkdirSync(jniDir, { recursive: true });
-fs.copyFileSync(path.join(work, `package/android/libnode/bin/${ABI}/libnode.so`), path.join(jniDir, 'libnode.so'));
+for (const abi of ABIS) {
+    const jniDir = path.join(REPO, 'mobile/app/src/main/jniLibs', abi);
+    fs.mkdirSync(jniDir, { recursive: true });
+    fs.copyFileSync(path.join(work, `package/android/libnode/bin/${abi}/libnode.so`), path.join(jniDir, 'libnode.so'));
+    console.log(`[libnode] ${abi} → ${jniDir}/libnode.so`);
+}
 
 const includeTarget = path.join(REPO, 'mobile/app/src/main/cpp/include');
 fs.rmSync(path.join(includeTarget, 'node'), { recursive: true, force: true });
 fs.mkdirSync(includeTarget, { recursive: true });
 fs.cpSync(path.join(work, 'package/android/libnode/include/node'), path.join(includeTarget, 'node'), { recursive: true });
-console.log(`[libnode] 就位：${jniDir}/libnode.so（Node ${VERSION}）`);
+console.log(`[libnode] 就位（Node ${VERSION}）`);

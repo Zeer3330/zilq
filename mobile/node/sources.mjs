@@ -5,6 +5,7 @@
 //
 // 和桌面不同的地方写在每个成员的注释里；没实现的成员不提供（音源访问时会直接抛，早暴露比静默降级好）。
 import { createRequire } from 'node:module';
+import { prepareAsarDeps } from './asarDeps.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -76,6 +77,8 @@ const createSeal = (dataDir) => {
  */
 export const loadSource = ({ modId, dataDir, send, log }) => {
     const dir = path.join(REPO, 'dist-mods', modId);
+    // 音源把第三方依赖压在 deps.<hash>.asar 里（桌面由 Electron 认），纯 node 要先解出来。
+    prepareAsarDeps(path.join(REPO, 'dist-mods'), log);
     const manifest = readJson(path.join(dir, 'mod.json'), null);
     if (!manifest) throw new Error(`没有找到 ${modId} 的构建产物（npm run sources:build）`);
     const row = BUILTIN_SOURCE_TABLE[modId] ?? {};

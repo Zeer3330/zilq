@@ -119,6 +119,11 @@ const nodeAt = (config: HostConfig, path: string[]): unknown => {
         get: (_target, property) => {
             if (typeof property !== 'string') return undefined;
             if (property === 'then') return undefined; // 免得被当成 thenable 展开
+            // 函数自带的成员要透出去：调用方会写 `bridge.onXxx?.call(bridge, e)`，
+            // 这里若按路径去查，`.call` 会拿到 undefined，报 "n.call is not a function"。
+            if (property === 'call' || property === 'apply' || property === 'bind' || property === 'toString') {
+                return Reflect.get(callable, property);
+            }
             const next = [...path, property];
             // 表里没有的路径就是没有：`electron.platform` 之类的读取应该拿到 undefined（和 Web 版一致）。
             if (!KNOWN_PATHS.has(next.join('.'))) return undefined;

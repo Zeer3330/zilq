@@ -14,8 +14,9 @@ android {
     defaultConfig {
         applicationId = "top.izuna.zilq"
         ndk {
-            // nodejs-mobile 的预编包只有 64 位 ARM 与 x86_64；手机基本都是 arm64-v8a。
-            abiFilters += listOf("arm64-v8a")
+            // nodejs-mobile 的预编包有 arm64-v8a / x86_64（还有 32 位两个，用不上）：
+            // 真机走 arm64，模拟器走 x86_64。
+            abiFilters += listOf("arm64-v8a", "x86_64")
         }
         externalNativeBuild {
             cmake {
