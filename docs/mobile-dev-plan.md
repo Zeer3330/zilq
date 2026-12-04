@@ -6,7 +6,7 @@
 > 路线：**WebView 壳 + APK 内嵌 Node**（`docs/mobile-porting-fork.md` 的路线 B）。Node 监听 `127.0.0.1`，
 > `sources/*/main`、`electron/videoBackground/*`、`electron/songDownload.cjs` 原样跑。
 >
-> 当前基线：`main@7b1d1e9`，应用版本 0.9.1（Zilq）。仓库形态：同一个仓库 + `mobile` 长期分支 + `mobile/` 目录。
+> 当前基线：`main@3d56803`（2026-12-04），应用版本 0.9.1（Zilq）。仓库形态：同一个仓库 + `mobile/` 目录。
 
 ---
 
@@ -19,6 +19,43 @@
 | `preload` 暴露 197 个顶层接口：rpc 69 / native 37 / drop 91；drop 里 88 个在 `src/` 仍被引用 | `npm run probe:surface` | 能力表（capabilities）是所有后续工作的前置 |
 | 整条音频链是 Web Audio（`crossfadeGraph` 的 `createMediaElementSource`、stemMixer/vocalCapture 的 AudioWorklet） | 代码 | 后台播放是唯一的架构级不确定项 |
 | **未验证**：Android 上的 `worker_threads` / 本机端口 / 解包耗时；WebView 切后台后 AudioContext 是否推进；`shouldInterceptRequest` 能否担起洛雪出口 | 待跑（探针已就绪） | 决定 M1 的运行时选型与 M2 的播放实现 |
+
+---
+
+## 0.5 当前状态（2026-12-04）
+
+### 已经落地的
+
+| 层 | 内容 | 提交/位置 |
+| --- | --- | --- |
+| 验证 | 三个前置实验的探针；deps 归档必须解包（49MB 解 4.3s）；沙箱页 eval+解压四项过 | `dev/mobile-probe/`、`b35bf96` 前的探针提交 |
+| 工具链 | JDK 17 + SDK 34 + Gradle 8.9（全在 `F://Program//tools//android`）；`npm run probe:android` 自检 | `5bd579b` |
+| 方法表 | `shared/hostApi.json`：282 方法 / 52 事件；`npm run hostapi[:check]` | `8bc41b3` |
+| 壳 | `mobile/`：WebView + 本机静态服务（固定 8750）、`MainActivity` 开发者入口、原生登录 Activity | `9ff510a`、`f458b92` |
+| 运行时 | **libnode（Node 22 + 全 ICU）在设备上跑起来**，解包依赖 + 运行时补丁 | `b66ab92`、`0680ec6`、`b0225bd` |
+| 宿主 | 三家音源（netease/kugou/qq）在宿主里加载；播放链路打通，网易云未登录即可出声 | `e441a3e`、`9a4eaa4` |
+| 接口 | RPC 垫片（Proxy → HTTP，58/282 实现）；事件走 SSE（下载进度、宿主日志、状态“没有”） | `db3ab00`、`b35bf96` |
+| 登录 | 二维码 / 网页登录（壳内读 cookie 回传）/ 手机号验证码 | `7aa4475`、`2b24dfa`、`50b79b0` |
+| 设备 | MuMu（adb `127.0.0.1:16384`）装包、首屏、搜索播放、登录页进出 | — |
+
+### 还没做的（按“挡住什么”排序）
+
+| 优先级 | 目标 | 现状 |
+| --- | --- | --- |
+| P0 | 移动端布局 | 几乎没做：`src/` 里只有 2 处 `MODE === 'mobile'` 分支，界面是桌面布局塞进手机 |
+| P0 | 后台播放 | `PlaybackService` 是空壳：没有 MediaSession、没有通知栏控制，`AppActivity` 也不启动它 |
+| P1 | 洛雪 + 载体切换 | 完全没接（`MOBILE_SOURCE_MODS` 只有三家）；下载取链、受限歌、无损全押在它上面 |
+| P1 | 下载落盘 | 通道通了，UI 路径依赖洛雪取链，且落私有目录用户看不见（未做 SAF 导出） |
+| P1 | capabilities 收口 | 没做；91 个 drop 接口里 88 个仍被 `src/` 引用，现在靠宿主返回默认值硬撑 |
+| P2 | B 站视频背景 | 没接；依赖 videoBackground 模组 + biliProxy |
+| P2 | 事件覆盖 | 52 个事件里真正在推的只有下载进度、宿主日志和几个“没有”状态 |
+| P3 | 打包分发 | debug APK 198MB（`assets/node` 79MB + `www` 37MB）；签名、自更新、AGPL 未完 |
+| P3 | 稳定性 | 只在 MuMu 跑过；没有真机、没有国产 ROM 数据 |
+
+### 判定点
+
+- 洛雪在隐藏 WebView 里跑不动真实脚本 → 退 node 侧 `vm`，隔离模型重做。
+- 后台播放在国产 ROM 上仍被掐 → 上原生 Media3，Web Audio 只留前台增强。
 
 ---
 

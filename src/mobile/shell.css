@@ -1,0 +1,36 @@
+/* src/mobile/shell.css */
+/* 手机壳的布局差异。全部以 [data-shell='mobile'] 为前缀：桌面构建根本不会命中这些规则。
+   第一阶段只做三件事：安全区变量、去掉桌面才有的开发浮层、把滚动与点击手感调成原生。 */
+
+[data-shell='mobile'] {
+    /* 刘海与手势条的高度：壳里 WebView 是全屏的，内容要自己让开。 */
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    /* 页面本身不跟着橡皮筋滚，滚动交给里面的容器。 */
+    overscroll-behavior: none;
+}
+
+[data-shell='mobile'] body {
+    -webkit-tap-highlight-color: transparent;
+    text-rendering: optimizeSpeed;
+}
+
+/* 开发用的 suite 切换浮层（DevLibraryRendererSwitch）：手机上既没地方放也没用处。 */
+[data-shell='mobile'] [data-testid='dev-library-renderer-switch'] {
+    display: none !important;
+}
+
+/* 速记簿的桌边条与右下角浮球：桌面靠它们进出，手机上它们只是盖住内容的碎片。
+   下载队列将来在手机上有自己的入口（底部导航），不靠这个浮球。 */
+[data-shell='mobile'] .scratchpad-edge,
+[data-shell='mobile'] [data-testid='scratchpad-fab'] {
+    display: none !important;
+}
+
+/* 细滚动条在触摸屏上是噪音，按住才出现。 */
+[data-shell='mobile'] ::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+}

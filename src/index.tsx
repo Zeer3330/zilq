@@ -5,6 +5,8 @@ import { installDebugModule } from './services/debug/debugModule';
 import { installMemorySampleFeed } from './services/debug/memorySamples';
 import { isPerfCheckSurface } from './utils/appSurface';
 import { installMobileHostBridge } from './mobile/hostBridge';
+import { installMobileShell, isMobileShell } from './mobile/shell';
+import './mobile/shell.css';
 import { installNativeLoginBridge } from './mobile/nativeLogin';
 import { installPhoneLoginBridge } from './mobile/phoneLogin';
 // import { installCoverSizeAudit } from './services/debug/coverSizeSamples';
@@ -30,9 +32,10 @@ if (!isPerfCheckSurface) {
 // if (import.meta.env.DEV) installCoverSizeAudit();
 installGlobalVisualizerFrameRateLimiter();
 
-// 手机壳：宿主（node 服务）在的话装 window.electron 垫片；不在就继续走 Web 降级路径。
-// 桌面构建的 mode 不是 mobile，这一句直接跳过。
-if (import.meta.env.MODE === 'mobile') {
+// 手机壳：先给 <html> 打上 data-shell，布局差异（shell.css）按它生效；宿主（node 服务）在的话
+// 再装 window.electron 垫片，不在就继续走 Web 降级路径。桌面构建的 mode 不是 mobile，整块跳过。
+if (isMobileShell()) {
+    installMobileShell();
     void installMobileHostBridge();
     installNativeLoginBridge();
     installPhoneLoginBridge();
