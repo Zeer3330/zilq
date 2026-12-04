@@ -24,6 +24,8 @@ class LocalAssetServer(
 ) {
     companion object {
         private const val TAG = "ZilqAssetServer"
+        /** 固定源，页面 localStorage 才不会每次启动换一个。 */
+        private const val PREFERRED_PORT = 8750
         private val MIME = mapOf(
             "html" to "text/html; charset=utf-8",
             "js" to "text/javascript; charset=utf-8",
@@ -62,7 +64,13 @@ class LocalAssetServer(
 
     fun start(): Int {
         if (server != null) return port
-        val socket = ServerSocket(0, 32, InetAddress.getByName("127.0.0.1"))
+        // 端口必须固定：页面在 http://127.0.0.1:<port>/ 这个源上存 localStorage（设置、首启引导、凭据），
+        // 随机端口会让每次启动都换源，用户数据看着像"全丢了"。
+        // Android 每个应用有自己的网络命名空间，127.0.0.1:8750 不会和别人的进程撞。
+        val address = InetAddress.getByName("127.0.0.1")
+        val socket = runCatching { ServerSocket(PREFERRED_PORT, 32, address) }
+            .getOrElse { ServerSocket(0, 32, address) }
+
         server = socket
         port = socket.localPort
         worker = Thread({ acceptLoop(socket) }, "zilq-asset-server").apply {
